@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Filament\Resources\AreaResource\Pages;
+use App\Models\Area;
+use Filament\Forms;
+use Filament\Forms\Form;
+use Filament\Resources\Resource;
+use Filament\Tables;
+use Filament\Tables\Table;
+
+class AreaResource extends Resource
+{
+    protected static ?string $model = Area::class;
+
+    protected static ?string $navigationIcon = 'heroicon-o-map-pin';
+
+    protected static ?string $navigationGroup = 'HOME / SOHO';
+
+    protected static ?string $navigationLabel = 'Area / SQ Location';
+
+    protected static ?int $navigationSort = 6;
+
+    public static function form(Form $form): Form
+    {
+        return $form
+            ->schema([
+                Forms\Components\Section::make('Area / Zone Information')
+                    ->schema([
+                        Forms\Components\TextInput::make('name')
+                            ->label('Area / Zone Name')
+                            ->required()
+                            ->unique(ignoreRecord: true)
+                            ->maxLength(255)
+                            ->placeholder('e.g. Dhanmondi, Mirpur-10, Sector 3 Uttara'),
+                        Forms\Components\TextInput::make('code')
+                            ->label('Area Code / Tag')
+                            ->maxLength(50)
+                            ->placeholder('e.g. DHM-27, UTT-03'),
+                        Forms\Components\Textarea::make('description')
+                            ->label('Description / Coverage Details')
+                            ->rows(3)
+                            ->columnSpanFull()
+                            ->placeholder('Coverage notes, street boundaries, or hub information...'),
+                    ])->columns(2),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                Tables\Columns\TextColumn::make('name')
+                    ->label('Area / Zone Name')
+                    ->weight('bold')
+                    ->searchable()
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('code')
+                    ->label('Code')
+                    ->badge()
+                    ->color('info')
+                    ->searchable()
+                    ->placeholder('None'),
+                Tables\Columns\TextColumn::make('subscribers_count')
+                    ->label('Subscribers')
+                    ->counts('subscribers')
+                    ->badge()
+                    ->color('success')
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('description')
+                    ->label('Description')
+                    ->limit(50)
+                    ->toggleable(),
+                Tables\Columns\TextColumn::make('created_at')
+                    ->dateTime('d M Y')
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->filters([
+                //
+            ])
+            ->recordAction(Tables\Actions\ViewAction::class)
+            ->actions([
+                Tables\Actions\ViewAction::make(),
+                Tables\Actions\EditAction::make(),
+                Tables\Actions\DeleteAction::make(),
+            ])
+            ->bulkActions([
+                Tables\Actions\BulkActionGroup::make([
+                    Tables\Actions\DeleteBulkAction::make(),
+                ]),
+            ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            //
+        ];
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListAreas::route('/'),
+            'create' => Pages\CreateArea::route('/create'),
+            'edit' => Pages\EditArea::route('/{record}/edit'),
+        ];
+    }
+}

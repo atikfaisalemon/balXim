@@ -1,0 +1,578 @@
+<script>
+    (function () {
+        try {
+            var raw = localStorage.getItem('collapsedGroups');
+            if (raw) {
+                var stored = JSON.parse(raw);
+                if (Array.isArray(stored) && stored.length === 0) {
+                    localStorage.removeItem('collapsedGroups');
+                }
+            }
+        } catch (e) {}
+    })();
+</script>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+<style>
+    /* =========================================================
+       maXim ISP Billing Theme - Precise Replica for Signal Icon
+       ========================================================= */
+
+    :root {
+        --maxim-dark: #212529;
+        --maxim-dark-sidebar: #212529;
+        --maxim-hover-dark: #2c3b41;
+        --maxim-cyan: #17a2b8;
+        --maxim-cyan-dark: #138496;
+        --maxim-blue: #007bff;
+        --maxim-green: #28a745;
+        --maxim-yellow: #ffc107;
+        --maxim-red: #dc3545;
+        --maxim-bg-gray: #f4f6f9;
+        --maxim-border: #dee2e6;
+    }
+
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol" !important;
+        background-color: var(--maxim-bg-gray) !important;
+        color: #212529;
+    }
+
+    /* Top Navigation Bar */
+    header.fi-topbar,
+    .fi-topbar {
+        background-color: var(--maxim-dark) !important;
+        border-bottom: 1px solid #343a40 !important;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.12) !important;
+        height: 58px !important;
+    }
+
+    .fi-topbar nav {
+        background-color: var(--maxim-dark) !important;
+    }
+
+    .fi-topbar nav > div,
+    .fi-topbar nav > button,
+    .fi-topbar nav > a,
+    .fi-topbar .fi-topbar-item-btn {
+        color: #ced4da !important;
+    }
+
+    .fi-topbar nav > button:hover,
+    .fi-topbar nav > a:hover {
+        color: #ffffff !important;
+    }
+
+    .fi-topbar .fi-user-avatar {
+        background-color: #343a40 !important;
+        color: #ffffff !important;
+        border: 1px solid #495057 !important;
+    }
+
+    /* ==========================================
+       Dropdown Panels & Sign Out Menu Fix
+       ========================================== */
+    .fi-dropdown-panel {
+        background-color: #ffffff !important;
+        border: 1px solid #dee2e6 !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15) !important;
+        border-radius: 6px !important;
+        z-index: 9999 !important;
+    }
+
+    .fi-dropdown-panel * {
+        color: #212529 !important;
+    }
+
+    .fi-dropdown-header {
+        border-bottom: 1px solid #edf2f7 !important;
+        padding: 10px 14px !important;
+        background-color: #f8f9fa !important;
+        border-radius: 6px 6px 0 0 !important;
+    }
+
+    .fi-dropdown-header-label {
+        color: #111827 !important;
+        font-weight: 700 !important;
+        font-size: 13.5px !important;
+    }
+
+    .fi-dropdown-header-icon {
+        color: #6b7280 !important;
+    }
+
+    .fi-dropdown-list {
+        padding: 4px !important;
+        background-color: #ffffff !important;
+    }
+
+    .fi-dropdown-list-item,
+    .fi-dropdown-list button,
+    .fi-dropdown-list a {
+        color: #374151 !important;
+        font-size: 13px !important;
+        font-weight: 600 !important;
+        padding: 8px 12px !important;
+        border-radius: 4px !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+        width: 100% !important;
+        background: transparent !important;
+        border: none !important;
+        cursor: pointer !important;
+        text-decoration: none !important;
+        transition: background-color 0.15s, color 0.15s !important;
+    }
+
+    .fi-dropdown-list-item:hover,
+    .fi-dropdown-list button:hover,
+    .fi-dropdown-list a:hover {
+        background-color: #fee2e2 !important;
+        color: #dc2626 !important;
+    }
+
+    .fi-dropdown-list-item-label,
+    .fi-dropdown-list button span,
+    .fi-dropdown-list a span {
+        color: inherit !important;
+        font-weight: 600 !important;
+    }
+
+    .fi-dropdown-list-item-icon,
+    .fi-dropdown-list button svg,
+    .fi-dropdown-list a svg {
+        color: #6b7280 !important;
+        stroke: currentColor !important;
+    }
+
+    .fi-dropdown-list-item:hover .fi-dropdown-list-item-icon,
+    .fi-dropdown-list button:hover svg,
+    .fi-dropdown-list a:hover svg {
+        color: #dc2626 !important;
+        stroke: #dc2626 !important;
+    }
+
+    /* Logo container in topbar & sidebar header */
+    .fi-sidebar-header {
+        background-color: var(--maxim-dark-sidebar) !important;
+        border-bottom: 1px solid #343a40 !important;
+        padding: 8px 12px !important;
+        height: 60px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .fi-sidebar-header a.fi-logo,
+    .fi-sidebar-header .fi-logo {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background-color: #ffffff !important;
+        border-radius: 4px !important;
+        padding: 3px 10px !important;
+        border: 1px solid #495057 !important;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.25) !important;
+        height: 46px !important;
+        width: 100% !important;
+    }
+
+    .fi-logo img {
+        height: 40px !important;
+        width: auto !important;
+        max-width: 195px !important;
+        object-fit: contain !important;
+        display: block !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+
+    /* Login Page Logo Clean Presentation */
+    .fi-simple-page .fi-logo,
+    .fi-simple-header .fi-logo {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        height: 68px !important;
+        width: auto !important;
+        max-width: 280px !important;
+        object-fit: contain !important;
+        margin-bottom: 8px !important;
+    }
+
+    /* Left Sidebar */
+    aside.fi-sidebar,
+    .fi-sidebar {
+        background-color: var(--maxim-dark-sidebar) !important;
+        border-right: 1px solid #343a40 !important;
+        box-shadow: 2px 0 6px rgba(0,0,0,0.15) !important;
+    }
+
+    .fi-sidebar-nav {
+        padding-top: 4px !important;
+    }
+
+    /* Group Labels & Dropdown Headers (e.g. DASHBOARD, SDT / ZONE, HOME / SOHO) */
+    .fi-sidebar-group-button {
+        cursor: pointer !important;
+        border-radius: 4px !important;
+        padding: 6px 10px !important;
+        margin: 1px 4px !important;
+        transition: background-color 0.15s, color 0.15s !important;
+    }
+
+    .fi-sidebar-group-button:hover {
+        background-color: var(--maxim-hover-dark) !important;
+    }
+
+    .fi-sidebar-group-label,
+    .fi-sidebar-group-button span {
+        color: #9aa0a6 !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.6px !important;
+        text-transform: uppercase !important;
+        transition: color 0.15s !important;
+    }
+
+    .fi-sidebar-group-button:hover .fi-sidebar-group-label,
+    .fi-sidebar-group-button:hover span {
+        color: #ffffff !important;
+    }
+
+    .fi-sidebar-group-collapse-button {
+        transition: transform 0.2s ease, color 0.15s !important;
+        color: #9aa0a6 !important;
+    }
+
+    .fi-sidebar-group-button:hover .fi-sidebar-group-collapse-button,
+    .fi-sidebar-group-button:hover .fi-sidebar-group-collapse-button svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+
+    /* Navigation Items */
+    .fi-sidebar-item-button {
+        color: #d1d5db !important;
+        font-size: 13px !important;
+        font-weight: 500 !important;
+        border-radius: 3px !important;
+        padding: 7px 10px !important;
+        margin: 1px 6px !important;
+        transition: background-color 0.15s, color 0.15s !important;
+    }
+
+    .fi-sidebar-item-button span,
+    .fi-sidebar-item-label {
+        color: #d1d5db !important;
+        font-size: 13px !important;
+    }
+
+    .fi-sidebar-item-icon,
+    .fi-sidebar-item-button svg {
+        color: #9ca3af !important;
+        stroke: #9ca3af !important;
+        width: 18px !important;
+        height: 18px !important;
+        margin-right: 8px !important;
+    }
+
+    .fi-sidebar-item-button:hover {
+        background-color: var(--maxim-hover-dark) !important;
+        color: #ffffff !important;
+    }
+
+    .fi-sidebar-item-button:hover span,
+    .fi-sidebar-item-button:hover .fi-sidebar-item-label {
+        color: #ffffff !important;
+    }
+
+    .fi-sidebar-item-button:hover .fi-sidebar-item-icon,
+    .fi-sidebar-item-button:hover svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+
+    /* Active Item */
+    .fi-sidebar-item.fi-active .fi-sidebar-item-button,
+    .fi-sidebar-item-button[aria-current="page"] {
+        background-color: var(--maxim-cyan) !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+    }
+
+    .fi-sidebar-item.fi-active span,
+    .fi-sidebar-item.fi-active .fi-sidebar-item-label,
+    .fi-sidebar-item-button[aria-current="page"] span,
+    .fi-sidebar-item-button[aria-current="page"] .fi-sidebar-item-label {
+        color: #ffffff !important;
+        font-weight: 600 !important;
+    }
+
+    .fi-sidebar-item.fi-active .fi-sidebar-item-icon,
+    .fi-sidebar-item.fi-active svg,
+    .fi-sidebar-item-button[aria-current="page"] .fi-sidebar-item-icon,
+    .fi-sidebar-item-button[aria-current="page"] svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+    }
+
+    /* Main Content Background */
+    main.fi-main,
+    .fi-main {
+        background-color: var(--maxim-bg-gray) !important;
+        min-height: calc(100vh - 58px) !important;
+        padding-top: 14px !important;
+    }
+
+    /* ==========================================
+       Table Styles - The Iconic maXim Teal Headers
+       ========================================== */
+    .fi-ta-ctn {
+        border: 1px solid var(--maxim-border) !important;
+        border-radius: 4px !important;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06) !important;
+        overflow: hidden !important;
+        background-color: #ffffff !important;
+    }
+
+    /* Table Header: Solid Teal (#17a2b8) with bold white text */
+    .fi-ta-header-cell,
+    table thead th,
+    .fi-ta-table thead tr th {
+        background-color: var(--maxim-cyan) !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        font-size: 11.5px !important;
+        letter-spacing: 0.3px !important;
+        border: 1px solid var(--maxim-cyan-dark) !important;
+        padding: 9px 8px !important;
+    }
+
+    .fi-ta-header-cell span,
+    .fi-ta-header-cell button,
+    .fi-ta-header-cell svg {
+        color: #ffffff !important;
+        stroke: #ffffff !important;
+        font-weight: 700 !important;
+    }
+
+    .fi-ta-header-cell button:hover {
+        background-color: rgba(255,255,255,0.1) !important;
+    }
+
+    /* Striped alternating rows */
+    .fi-ta-table tbody tr:nth-child(even),
+    .fi-ta-row:nth-child(even) {
+        background-color: #fbfcfd !important;
+    }
+
+    .fi-ta-table tbody tr:hover,
+    .fi-ta-row:hover {
+        background-color: #eaf4f7 !important;
+    }
+
+    .fi-ta-cell {
+        border-bottom: 1px solid #edf2f7 !important;
+        border-right: 1px solid #f1f5f9 !important;
+        font-size: 12.5px !important;
+        padding: 8px 10px !important;
+        color: #2d3748 !important;
+    }
+
+    /* Buttons - maXim style */
+    .fi-btn-primary,
+    .fi-btn[type="submit"] {
+        background-color: var(--maxim-cyan) !important;
+        border-color: var(--maxim-cyan-dark) !important;
+        color: #ffffff !important;
+        font-weight: 600 !important;
+        border-radius: 3px !important;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.1) !important;
+    }
+
+    .fi-btn-primary:hover,
+    .fi-btn[type="submit"]:hover {
+        background-color: var(--maxim-cyan-dark) !important;
+    }
+
+    .fi-btn-success {
+        background-color: var(--maxim-green) !important;
+        border-color: #218838 !important;
+        color: #ffffff !important;
+    }
+
+    /* Action Toolbar & Search inputs */
+    .fi-ta-search-field input,
+    .fi-ta-filter-indicators,
+    .fi-input {
+        border-radius: 3px !important;
+        border: 1px solid #ced4da !important;
+        font-size: 12.5px !important;
+    }
+
+    .fi-input:focus,
+    .fi-ta-search-field input:focus {
+        border-color: #80bdff !important;
+        outline: 0 !important;
+        box-shadow: 0 0 0 0.2rem rgba(0,123,255,.25) !important;
+    }
+
+    /* Breadcrumbs */
+    .fi-breadcrumbs {
+        font-size: 12px !important;
+        margin-bottom: 10px !important;
+    }
+
+    /* Cards / Sections */
+    .fi-section,
+    .fi-card {
+        border: 1px solid var(--maxim-border) !important;
+        border-radius: 4px !important;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+        background-color: #ffffff !important;
+    }
+
+    .fi-section-header-title {
+        color: #343a40 !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+    }
+
+    /* Topbar Quick Action Icons Bar */
+    .maxim-top-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-right: 14px;
+    }
+
+    @media (max-width: 991px) {
+        .maxim-top-actions {
+            display: none !important;
+        }
+    }
+
+    .maxim-top-action-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #adb5bd;
+        font-size: 15px;
+        text-decoration: none;
+        padding: 5px 6px;
+        border-radius: 3px;
+        transition: color 0.15s, background-color 0.15s;
+    }
+
+    .maxim-top-action-link:hover {
+        color: #ffffff;
+        background-color: rgba(255,255,255,0.08);
+    }
+
+    .maxim-top-action-link.highlight {
+        color: #28a745;
+    }
+
+    .maxim-top-action-link.highlight:hover {
+        color: #2ee257;
+    }
+
+    /* Brand Header Indicator */
+    .maxim-brand-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-left: 8px;
+    }
+
+    .maxim-brand-arrow {
+        color: #fd7e14;
+        font-weight: bold;
+        font-size: 16px;
+    }
+
+    .maxim-brand-name {
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: 0.3px;
+    }
+
+    .maxim-brand-shield {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        color: #ffc107;
+        font-size: 18px;
+    }
+
+    .maxim-shield-badge {
+        position: absolute;
+        top: -6px;
+        right: -8px;
+        background-color: #dc3545;
+        color: #ffffff;
+        font-size: 9px;
+        font-weight: 700;
+        padding: 1px 4px;
+        border-radius: 8px;
+        line-height: 1;
+        border: 1px solid #ffffff;
+    }
+
+    /* Sidebar Quick Search Box */
+    .maxim-sidebar-search-box {
+        padding: 10px 12px;
+        background-color: #1a1e21;
+        border-bottom: 1px solid #2d3238;
+        margin-bottom: 4px;
+    }
+
+    .maxim-search-form {
+        display: flex;
+        width: 100%;
+        position: relative;
+    }
+
+    .maxim-search-input {
+        width: 100%;
+        background-color: #2b3035 !important;
+        border: 1px solid #495057 !important;
+        color: #f8f9fa !important;
+        border-radius: 3px 0 0 3px !important;
+        padding: 5px 8px !important;
+        font-size: 11.5px !important;
+        outline: none !important;
+    }
+
+    .maxim-search-input::placeholder {
+        color: #868e96 !important;
+    }
+
+    .maxim-search-input:focus {
+        border-color: #007bff !important;
+    }
+
+    .maxim-search-btn {
+        background-color: #007bff !important;
+        color: #ffffff !important;
+        border: 1px solid #007bff !important;
+        border-radius: 0 3px 3px 0 !important;
+        padding: 5px 10px !important;
+        cursor: pointer !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+    }
+
+    .maxim-search-btn:hover {
+        background-color: #0069d9 !important;
+    }
+</style>
