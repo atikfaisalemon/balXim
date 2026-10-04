@@ -1,0 +1,32 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::table('subscribers', function (Blueprint $table) {
+            $table->boolean('is_online')->default(false)->after('status');
+            $table->dateTime('last_seen_online')->nullable()->after('last_logout');
+            $table->string('uptime')->nullable()->after('last_seen_online');
+            $table->index('is_online');
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::table('subscribers', function (Blueprint $table) {
+            $table->dropIndex(['is_online']);
+            $table->dropColumn(['is_online', 'last_seen_online', 'uptime']);
+        });
+    }
+};

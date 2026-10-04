@@ -119,6 +119,114 @@
             color: #e2e8f0;
             border-color: #475569;
         }
+        .btn-box-action {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 6px !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            padding: 6px 14px !important;
+            border-radius: 4px !important;
+            cursor: pointer !important;
+            transition: all 0.15s ease-in-out !important;
+            line-height: 1.4 !important;
+            text-decoration: none !important;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.12) !important;
+        }
+        .btn-box-success {
+            background-color: #28a745 !important;
+            border: 1px solid #28a745 !important;
+            color: #ffffff !important;
+        }
+        .btn-box-success:hover {
+            background-color: #218838 !important;
+            border-color: #1e7e34 !important;
+            color: #ffffff !important;
+        }
+        .btn-box-danger {
+            background-color: #dc3545 !important;
+            border: 1px solid #dc3545 !important;
+            color: #ffffff !important;
+        }
+        .btn-box-danger:hover {
+            background-color: #c82333 !important;
+            border-color: #bd2130 !important;
+            color: #ffffff !important;
+        }
+        .btn-box-warning {
+            background-color: #ffc107 !important;
+            border: 1px solid #e0a800 !important;
+            color: #212529 !important;
+        }
+        .btn-box-warning:hover {
+            background-color: #e0a800 !important;
+            border-color: #d39e00 !important;
+            color: #212529 !important;
+        }
+        .btn-box-secondary {
+            background-color: #6c757d !important;
+            border: 1px solid #6c757d !important;
+            color: #ffffff !important;
+        }
+        .btn-box-secondary:hover {
+            background-color: #5a6268 !important;
+            border-color: #545b62 !important;
+            color: #ffffff !important;
+        }
+        .btn-box-primary {
+            background-color: #007bff !important;
+            border: 1px solid #007bff !important;
+            color: #ffffff !important;
+        }
+        .btn-box-primary:hover {
+            background-color: #0069d9 !important;
+            border-color: #0062cc !important;
+            color: #ffffff !important;
+        }
+        .maxim-console-box {
+            background-color: #0d1117 !important;
+            color: #f0f6fc !important;
+            border: 1px solid #30363d !important;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+            font-size: 12.5px !important;
+            line-height: 1.7 !important;
+            padding: 14px 16px !important;
+            border-radius: 6px !important;
+            box-shadow: inset 0 2px 5px rgba(0,0,0,0.4) !important;
+            overflow-x: auto !important;
+            user-select: text !important;
+        }
+        .maxim-console-box .console-lbl {
+            color: #8b949e !important;
+            font-weight: 600 !important;
+        }
+        .maxim-console-box .console-val-green {
+            color: #3fb950 !important;
+            font-weight: 700 !important;
+        }
+        .maxim-console-box .console-val-yellow {
+            color: #f1e05a !important;
+            font-weight: 600 !important;
+        }
+        .maxim-console-box .console-val-red {
+            color: #ff7b72 !important;
+            font-weight: 700 !important;
+        }
+        .maxim-console-box .console-val-cyan {
+            color: #79c0ff !important;
+            font-weight: 600 !important;
+        }
+        .maxim-console-box .console-val-blue {
+            color: #58a6ff !important;
+            font-weight: 600 !important;
+        }
+        .maxim-console-box .console-val-white {
+            color: #f0f6fc !important;
+        }
+        .maxim-console-box .console-val-orange {
+            color: #ffa657 !important;
+        }
         .maxim-table {
             width: 100%;
             border-collapse: collapse;
@@ -380,9 +488,10 @@
                                                 type="button"
                                                 wire:click="checkUserInMikrotik({{ $record->id }})"
                                                 title="Check User in Mikrotik"
-                                                class="text-blue-600 hover:text-blue-800 dark:text-blue-400 p-0.5 rounded hover:bg-blue-50 dark:hover:bg-blue-900/40"
+                                                class="p-1 rounded transition inline-flex items-center justify-center cursor-pointer shadow-xs"
+                                                style="background-color: #007bff !important; border: 1px solid #007bff !important; color: #ffffff !important; width: 22px; height: 22px;"
                                             >
-                                                <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                                             </button>
 
                                             @if($record->is_disabled)
@@ -406,7 +515,8 @@
                                                 type="button"
                                                 wire:click="openRegisterModal({{ $record->id }})"
                                                 title="Create in Subscriber List"
-                                                class="px-2 py-0.5 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1"
+                                                class="btn-box-action btn-box-success"
+                                                style="padding: 3px 8px !important; font-size: 11px !important; background-color: #28a745 !important; border-color: #28a745 !important; color: #ffffff !important;"
                                             >
                                                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
                                                 Add
@@ -417,7 +527,8 @@
                                                 type="button"
                                                 wire:click="toggleDisabled({{ $record->id }})"
                                                 title="{{ $record->is_disabled ? 'Enable Secret' : 'Disable & Kick' }}"
-                                                class="px-1.5 py-0.5 text-xs font-medium rounded {{ $record->is_disabled ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-gray-200 hover:bg-gray-300 text-gray-800 dark:bg-gray-700 dark:text-gray-200' }}"
+                                                class="btn-box-action {{ $record->is_disabled ? 'btn-box-warning' : 'btn-box-secondary' }}"
+                                                style="padding: 3px 8px !important; font-size: 11px !important; {{ $record->is_disabled ? 'background-color: #ffc107 !important; border-color: #e0a800 !important; color: #212529 !important;' : 'background-color: #6c757d !important; border-color: #6c757d !important; color: #ffffff !important;' }}"
                                             >
                                                 {{ $record->is_disabled ? 'Enable' : 'Disable' }}
                                             </button>
@@ -428,7 +539,8 @@
                                                 wire:click="deleteSecret({{ $record->id }})"
                                                 wire:confirm="Are you sure you want to delete secret '{{ $record->username }}' from MikroTik?"
                                                 title="Delete Secret from MikroTik"
-                                                class="p-1 text-xs text-red-600 hover:text-red-800 rounded hover:bg-red-50 dark:hover:bg-red-900/40"
+                                                class="btn-box-action btn-box-danger"
+                                                style="padding: 3px 8px !important; font-size: 11px !important; background-color: #dc3545 !important; border-color: #dc3545 !important; color: #ffffff !important;"
                                             >
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                                             </button>
@@ -457,31 +569,31 @@
     <!-- Authentic maXim Modal: User details in Mikrotik (uinfoModal) -->
     @if($showDetailModal && $selectedDetailUser)
         <div class="fixed inset-0 z-50 overflow-y-auto bg-black/60 flex items-center justify-center p-4">
-            <div class="bg-gray-200 dark:bg-gray-800 rounded-lg max-w-lg w-full shadow-2xl border border-gray-400 dark:border-gray-600 overflow-hidden animate-in fade-in zoom-in duration-150">
-                <div class="flex items-center justify-between px-4 py-3 bg-gray-300 dark:bg-gray-700 border-b border-gray-400 dark:border-gray-600">
-                    <h5 class="text-base font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2">
-                        <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <div class="bg-white dark:bg-gray-800 rounded-lg max-w-lg w-full shadow-2xl border border-gray-300 dark:border-gray-700 overflow-hidden animate-in fade-in zoom-in duration-150" style="background-color: #ffffff;">
+                <div class="flex items-center justify-between px-4 py-3 bg-gray-100 dark:bg-gray-700 border-b border-gray-300 dark:border-gray-600" style="background-color: #f8f9fa;">
+                    <h5 class="text-base font-bold text-gray-800 dark:text-gray-100 flex items-center gap-2" style="color: #212529;">
+                        <svg class="w-4 h-4 text-blue-600" style="color: #007bff;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         User details in Mikrotik
                     </h5>
-                    <button type="button" wire:click="closeDetailModal" class="text-gray-600 hover:text-gray-900 dark:text-gray-300 text-xl font-bold leading-none">&times;</button>
+                    <button type="button" wire:click="closeDetailModal" class="text-gray-500 hover:text-gray-900 text-xl font-bold leading-none cursor-pointer">&times;</button>
                 </div>
 
-                <div class="p-4">
+                <div class="p-4" style="background-color: #ffffff;">
                     <!-- Authentic terminal-style black console box from maXim -->
-                    <div class="bg-black text-gray-200 p-4 rounded font-mono text-xs leading-relaxed shadow-inner overflow-x-auto select-text border border-gray-900">
-                        <div>Name= <span class="text-green-400 font-bold">{{ $selectedDetailUser['username'] }}</span></div>
-                        <div>profile= <span class="text-yellow-300">{{ $selectedDetailUser['profile'] }}</span></div>
-                        <div>pass= <span class="text-red-400 font-bold">{{ $selectedDetailUser['password'] }}</span></div>
-                        <div>remoteaddr= <span class="text-cyan-300">{{ $selectedDetailUser['remoteaddr'] }}</span></div>
-                        <div>disabled= <span class="{{ $selectedDetailUser['disabled'] === 'true' ? 'text-red-400 font-bold' : 'text-green-400' }}">{{ $selectedDetailUser['disabled'] }}</span></div>
-                        <div>MAC= {{ $selectedDetailUser['mac'] }}</div>
-                        <div>last logout= {{ $selectedDetailUser['last_logout'] }}</div>
-                        <div>last disconnect reason= {{ $selectedDetailUser['disconnect_reason'] }}</div>
-                        <div>comment= {{ $selectedDetailUser['comment'] }}</div>
-                        <div>RTR= <span class="text-blue-300">{{ $selectedDetailUser['rtr_name'] }} ({{ $selectedDetailUser['rtr_ip'] }})</span></div>
+                    <div class="maxim-console-box select-text" style="background-color: #0d1117 !important; color: #f0f6fc !important; border: 1px solid #30363d !important; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace !important; font-size: 12.5px !important; line-height: 1.75 !important; padding: 14px 16px !important; border-radius: 6px !important; box-shadow: inset 0 2px 5px rgba(0,0,0,0.5) !important;">
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">Name=</span> <span class="console-val-green" style="color: #3fb950 !important; font-weight: 700; font-size: 13.5px;">{{ $selectedDetailUser['username'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">profile=</span> <span class="console-val-yellow" style="color: #f1e05a !important; font-weight: 600;">{{ $selectedDetailUser['profile'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">pass=</span> <span class="console-val-red" style="color: #ff7b72 !important; font-weight: 700;">{{ $selectedDetailUser['password'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">remoteaddr=</span> <span class="console-val-cyan" style="color: #79c0ff !important; font-weight: 600;">{{ $selectedDetailUser['remoteaddr'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">disabled=</span> <span style="color: {{ $selectedDetailUser['disabled'] === 'true' ? '#ff7b72' : '#3fb950' }} !important; font-weight: 700;">{{ $selectedDetailUser['disabled'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">MAC=</span> <span class="console-val-white" style="color: #f0f6fc !important;">{{ $selectedDetailUser['mac'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">last logout=</span> <span class="console-val-white" style="color: #f0f6fc !important;">{{ $selectedDetailUser['last_logout'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">last disconnect reason=</span> <span class="console-val-orange" style="color: #ffa657 !important;">{{ $selectedDetailUser['disconnect_reason'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">comment=</span> <span class="console-val-white" style="color: #c9d1d9 !important;">{{ $selectedDetailUser['comment'] }}</span></div>
+                        <div><span class="console-lbl" style="color: #8b949e !important; font-weight: 600;">RTR=</span> <span class="console-val-blue" style="color: #58a6ff !important; font-weight: 600;">{{ $selectedDetailUser['rtr_name'] }} ({{ $selectedDetailUser['rtr_ip'] }})</span></div>
                         @if($selectedDetailUser['is_online'])
-                            <div class="mt-2 text-emerald-400 font-bold flex items-center gap-1.5">
-                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                            <div class="mt-2.5 pt-2 flex items-center gap-2" style="border-top: 1px dashed #30363d; color: #3fb950 !important; font-weight: 700;">
+                                <span class="w-2.5 h-2.5 rounded-full" style="background-color: #3fb950; display: inline-block;"></span>
                                 Live Active Session Uptime: {{ $selectedDetailUser['uptime'] ?: 'Active' }}
                             </div>
                         @endif
@@ -493,9 +605,10 @@
                         <button
                             type="button"
                             wire:click="openRegisterModal({{ $selectedDetailUser['id'] }})"
-                            class="px-3 py-1.5 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1 shadow"
+                            class="btn-box-action btn-box-success"
+                            style="background-color: #28a745 !important; border-color: #28a745 !important; color: #ffffff !important;"
                         >
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
                             Create in Subscriber List
                         </button>
 
@@ -503,8 +616,10 @@
                             <button
                                 type="button"
                                 wire:click="kickSession({{ $selectedDetailUser['id'] }})"
-                                class="px-2.5 py-1.5 text-xs font-semibold rounded bg-red-600 hover:bg-red-700 text-white"
+                                class="btn-box-action btn-box-danger"
+                                style="background-color: #dc3545 !important; border-color: #dc3545 !important; color: #ffffff !important;"
                             >
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
                                 Kick Session
                             </button>
                         @endif
@@ -515,15 +630,18 @@
                             type="button"
                             wire:click="deleteSecret({{ $selectedDetailUser['id'] }})"
                             wire:confirm="Permanently delete secret from MikroTik?"
-                            class="px-2.5 py-1.5 text-xs font-medium rounded text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30"
+                            class="btn-box-action btn-box-danger"
+                            style="background-color: #dc3545 !important; border-color: #dc3545 !important; color: #ffffff !important;"
                         >
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                             Delete Secret
                         </button>
 
                         <button
                             type="button"
                             wire:click="closeDetailModal"
-                            class="px-3 py-1.5 text-xs font-medium rounded bg-gray-400 hover:bg-gray-500 text-white dark:bg-gray-600"
+                            class="btn-box-action btn-box-secondary"
+                            style="background-color: #6c757d !important; border-color: #6c757d !important; color: #ffffff !important;"
                         >
                             Close
                         </button>
@@ -537,12 +655,12 @@
     @if($showRegisterModal)
         <div class="fixed inset-0 z-50 overflow-y-auto bg-black/60 flex items-center justify-center p-4">
             <div class="bg-white dark:bg-gray-800 rounded-lg max-w-lg w-full shadow-2xl border border-gray-300 dark:border-gray-700 overflow-hidden animate-in fade-in zoom-in duration-150">
-                <div class="flex items-center justify-between px-4 py-3 bg-emerald-600 text-white">
-                    <h5 class="text-base font-bold flex items-center gap-2">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                <div class="flex items-center justify-between px-4 py-3 text-white" style="background-color: #28a745 !important; color: #ffffff !important;">
+                    <h5 class="text-base font-bold flex items-center gap-2 text-white">
+                        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
                         Create Subscriber from Secret
                     </h5>
-                    <button type="button" wire:click="closeRegisterModal" class="text-white hover:opacity-80 text-xl font-bold">&times;</button>
+                    <button type="button" wire:click="closeRegisterModal" class="text-white hover:opacity-80 text-xl font-bold cursor-pointer">&times;</button>
                 </div>
 
                 <form wire:submit="saveSubscriber" class="p-4 space-y-3">
@@ -608,8 +726,20 @@
                     </div>
 
                     <div class="flex items-center justify-end gap-2 pt-3 border-t border-gray-200 dark:border-gray-700">
-                        <button type="button" wire:click="closeRegisterModal" class="btn-maxim-secondary">Cancel</button>
-                        <button type="submit" class="btn-maxim-primary" style="background-color: #28a745; border-color: #28a745;">
+                        <button
+                            type="button"
+                            wire:click="closeRegisterModal"
+                            class="btn-box-action btn-box-secondary"
+                            style="background-color: #6c757d !important; border-color: #6c757d !important; color: #ffffff !important;"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            class="btn-box-action btn-box-success"
+                            style="background-color: #28a745 !important; border-color: #28a745 !important; color: #ffffff !important;"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                             Authorize & Save Subscriber
                         </button>
                     </div>

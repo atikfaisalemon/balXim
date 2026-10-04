@@ -39,17 +39,19 @@ window.exportMaximMatrixCsv = function() {
 </script>
 
     <!-- Top: Select Owner Box (Matches maXim #FFCC66 Card) -->
-    <div style="max-width: 480px; margin: 0 auto 12px auto; border: 1px solid #d4b106; border-radius: 4px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
-        <div style="background-color: #FFCC66; border-bottom: 1px solid #d4b106; padding: 6px 12px; text-align: center; font-weight: bold; color: #000; font-size: 13px;">
+    <div style="width: 100%; max-width: 440px; margin: 0 auto 16px auto; border: 1px solid #e0c068; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06); background-color: #ffffff;">
+        <div style="background: linear-gradient(180deg, #ffd573 0%, #fcbe42 100%); border-bottom: 1px solid #dfa832; padding: 8px 16px; text-align: center; font-weight: 700; color: #1e293b; font-size: 13.5px; letter-spacing: 0.3px;">
             Select Owner
         </div>
-        <div style="background-color: #f0f0f0; padding: 8px 14px; text-align: center;">
-            <select wire:change="selectOwner($event.target.value)" style="width: 100%; padding: 5px 8px; border: 1px solid #aaa; border-radius: 3px; font-size: 13px; color: #111; background-color: #fff; font-weight: 500;">
-                <option value=""></option>
-                @foreach($owners as $owner)
-                    <option value="{{ $owner->id }}" @selected($selectedOwner == $owner->id)>{{ $owner->owner_label ?? $owner->name }}</option>
-                @endforeach
-            </select>
+        <div style="background-color: #f8f9fa; padding: 12px 16px; text-align: center;">
+            <div style="position: relative; width: 100%;">
+                <select wire:change="selectOwner($event.target.value)" style="width: 100%; height: 38px; padding: 6px 36px 6px 14px; border: 1px solid #ced4da; border-radius: 5px; font-size: 13px; color: #1e293b; background-color: #ffffff; font-weight: 500; cursor: pointer; outline: none; box-shadow: 0 1px 2px rgba(0,0,0,0.04); appearance: none; -webkit-appearance: none; -moz-appearance: none; background-image: url(&quot;data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e&quot;); background-position: right 12px center; background-repeat: no-repeat; background-size: 16px 16px;">
+                    <option value="">-- Select Owner --</option>
+                    @foreach($owners as $owner)
+                        <option value="{{ $owner->id }}" @selected($selectedOwner == $owner->id)>{{ $owner->owner_label ?? $owner->name }}</option>
+                    @endforeach
+                </select>
+            </div>
         </div>
     </div>
 

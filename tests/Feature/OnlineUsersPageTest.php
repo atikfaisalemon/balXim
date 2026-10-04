@@ -70,6 +70,7 @@ class OnlineUsersPageTest extends TestCase
             'router_id' => $this->router->id,
             'package_id' => $package->id,
             'status' => 'active',
+            'is_online' => true,
             'balance' => 0,
             'expiry_date' => now()->addDays(20),
         ]);

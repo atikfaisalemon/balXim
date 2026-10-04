@@ -260,8 +260,8 @@
                     <td class="maxim-val">
                         <b><big><font color="green" id="loggin_id">{{ $subscriber->pppoe_username }}</font></big></b>
                         &nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('checkRouterStatus')" title="Check Router Live Status">
-                            <i class="fa fa-lightbulb" style="font-size: 20px; color: gold;"></i>
+                        <a href="javascript:void(0)" wire:click="mountAction('checkRouterStatus')" title="Check Router Live Status ({{ $subscriber->is_online ? 'Online' : 'Offline' }})">
+                            <i class="fa fa-lightbulb" style="font-size: 20px; color: {{ $subscriber->is_online ? 'gold' : '#a0aec0' }};"></i>
                         </a>
                         &nbsp;
                         <font color="gray">pass: {{ $subscriber->pppoe_password }}</font>
@@ -626,8 +626,16 @@
                 <tr>
                     <td class="maxim-lbl"><b>Online Session Details:</b>&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
-                        <i class="fa fa-lightbulb" style="font-size: 18px; color: gold;"></i>
+                        <i class="fa fa-lightbulb" style="font-size: 18px; color: {{ $subscriber->is_online ? 'gold' : '#a0aec0' }};"></i>
+                        &nbsp;
+                        <b style="color: {{ $subscriber->is_online ? '#16a34a' : '#6b7280' }};">{{ $subscriber->is_online ? 'ONLINE' : 'OFFLINE' }}</b>
                         <br>
+                        @if($subscriber->is_online && $subscriber->uptime)
+                            <b>Uptime:</b> {{ $subscriber->uptime }}<br>
+                        @endif
+                        @if($subscriber->last_seen_online)
+                            <b>Last Seen:</b> {{ $subscriber->last_seen_online->format('Y-m-d H:i:s') }}<br>
+                        @endif
                         <b>MAC:</b> {{ $subscriber->mac_address ?: 'D8:32:14:4F:02:69' }}<br>
                         <b>IP:</b> {{ $subscriber->static_ip ?: 'Dynamic / Pool' }}<br>
                         <b>Router Gateway:</b> {{ $router?->name ?? 'SIGNAL-ICON-Access' }}<br>

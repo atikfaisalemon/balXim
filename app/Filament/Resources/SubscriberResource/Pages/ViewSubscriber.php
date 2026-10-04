@@ -524,27 +524,57 @@ class ViewSubscriber extends ViewRecord
                 ->icon('heroicon-o-magnifying-glass')
                 ->color('primary')
                 ->modalHeading(fn (): string => "MikroTik Router Secret & Session Status: {$this->record->pppoe_username}")
+                ->modalSubmitActionLabel('Sync / Re-push Secret')
                 ->form([
                     Forms\Components\Placeholder::make('mkt_status')
                         ->label('')
-                        ->content(function () {
+                        ->content(function (MikrotikService $mikrotik) {
                             $sub = $this->record;
                             $router = $sub->router;
 
+                            if (! $router) {
+                                return new HtmlString("<div style='color:#ef4444; font-family:monospace; padding:12px; background:#0f172a; border-radius:6px;'>No router assigned to this subscriber.</div>");
+                            }
+
+                            $data = $mikrotik->getSecretAndSession($router, $sub->pppoe_username);
+                            if (! $data['success']) {
+                                return new HtmlString("<div style='color:#ef4444; font-family:monospace; padding:12px; background:#0f172a; border-radius:6px;'>Unable to communicate with MikroTik router ({$router->name}): ".e($data['error']).'</div>');
+                            }
+
+                            $sec = $data['secret'];
+                            $act = $data['active'];
+
                             $html = "<div style='font-family:monospace; background:#0f172a; color:#38bdf8; padding:16px; border-radius:6px; font-size:12px; line-height:1.6;'>";
-                            $html .= '<div>[PPP SECRET RECORD]</div>';
-                            $html .= "<div>Username       : <strong>{$sub->pppoe_username}</strong></div>";
-                            $html .= "<div>Password       : {$sub->pppoe_password}</div>";
-                            $html .= '<div>Service        : pppoe</div>';
-                            $html .= "<div>Profile        : {$sub->package?->mikrotik_profile}</div>";
-                            $html .= '<div>Disabled       : '.($sub->is_locked ? 'yes [LOCKED]' : 'no [ACTIVE]').'</div>';
-                            $html .= "<div>Comment        : Exp: {$sub->expiry_date?->format('Y-m-d')}</div>";
-                            $html .= "<div style='margin-top:10px;'>[ACTIVE SESSION STATUS]</div>";
-                            $html .= "<div>Status         : <span style='color:#4ade80;'>ACTIVE ONLINE</span></div>";
-                            $html .= '<div>Caller ID (MAC): '.($sub->mac_address ?: 'D8:32:14:4F:02:69').'</div>';
-                            $html .= '<div>Assigned IP    : '.($sub->static_ip ?: '172.24.2.30').'</div>';
-                            $html .= '<div>Uptime         : 1d 09:46:49</div>';
-                            $html .= "<div>Router Gateway : {$router?->name} ({$router?->ip_address})</div>";
+                            $html .= "<div style='color:#94a3b8; font-weight:bold;'>[ROUTER GATEWAY]</div>";
+                            $html .= '<div>Router         : <strong>'.e($router->name).'</strong> ('.e($router->ip_address).':'.e((string) $router->api_port).')</div>';
+                            $html .= '<div>RouterOS       : '.e((string) $router->routeros_version).' (Identity: '.e((string) $router->identity).')</div>';
+
+                            $html .= "<div style='margin-top:12px; color:#94a3b8; font-weight:bold;'>[PPP SECRET RECORD ON MIKROTIK]</div>";
+                            if ($sec) {
+                                $isDisabled = ($sec['disabled'] ?? 'false') === 'true' || ($sec['disabled'] ?? '') === 'yes';
+                                $statusLabel = $isDisabled ? "<span style='color:#ef4444;'>DISABLED [YES]</span>" : "<span style='color:#22c55e;'>ENABLED [NO]</span>";
+                                $html .= "<div>Found on Router: <span style='color:#22c55e; font-weight:bold;'>YES (.id: ".e($sec['.id']).')</span></div>';
+                                $html .= '<div>Username       : <strong>'.e($sec['name']).'</strong></div>';
+                                $html .= '<div>Profile        : '.e($sec['profile']).'</div>';
+                                $html .= '<div>Service        : '.e($sec['service'] ?? 'pppoe').'</div>';
+                                $html .= "<div>Status         : {$statusLabel}</div>";
+                                $html .= '<div>Comment        : '.e($sec['comment'] ?? 'None').'</div>';
+                                $html .= '<div>Caller ID      : '.e($sec['caller-id'] ?: 'Any').'</div>';
+                            } else {
+                                $html .= "<div>Found on Router: <span style='color:#ef4444; font-weight:bold;'>NO (Secret does not exist on MikroTik)</span></div>";
+                                $html .= "<div style='color:#f59e0b;'>Click 'Sync / Re-push Secret' below to create this secret on the router.</div>";
+                            }
+
+                            $html .= "<div style='margin-top:12px; color:#94a3b8; font-weight:bold;'>[ACTIVE SESSION STATUS]</div>";
+                            if ($act) {
+                                $html .= "<div>Session Status : <span style='color:#22c55e; font-weight:bold;'>ONLINE / ACTIVE</span></div>";
+                                $html .= "<div>Assigned IP    : <span style='color:#38bdf8;'>".e($act['address'] ?? 'N/A').'</span></div>';
+                                $html .= '<div>Caller ID (MAC): '.e($act['caller-id'] ?? ($act['mac-address'] ?? 'N/A')).'</div>';
+                                $html .= '<div>Uptime         : '.e($act['uptime'] ?? 'N/A').'</div>';
+                            } else {
+                                $html .= "<div>Session Status : <span style='color:#94a3b8;'>OFFLINE / DISCONNECTED</span></div>";
+                            }
+
                             $html .= '</div>';
 
                             return new HtmlString($html);
@@ -553,15 +583,27 @@ class ViewSubscriber extends ViewRecord
                 ->action(function (MikrotikService $mikrotik) {
                     $sub = $this->record;
                     if ($sub->router && $sub->package) {
-                        $mikrotik->syncSecret(
+                        $synced = $mikrotik->syncSecret(
                             router: $sub->router,
                             username: $sub->pppoe_username,
                             password: $sub->pppoe_password,
                             profile: $sub->package->mikrotik_profile,
                             comment: "Exp: {$sub->expiry_date?->format('Y-m-d')}",
-                            disabled: $sub->is_locked
+                            disabled: $sub->is_locked || in_array($sub->status, ['disabled', 'expired'], true)
                         );
-                        Notification::make()->title('Secret Re-Synchronized')->body("Pushed to {$sub->router->name}.")->success()->send();
+                        if ($synced) {
+                            Notification::make()
+                                ->title('Secret Re-Synchronized')
+                                ->body("Pushed {$sub->pppoe_username} to {$sub->router->name}.")
+                                ->success()
+                                ->send();
+                        } else {
+                            Notification::make()
+                                ->title('Sync Failed')
+                                ->body("Failed to push to {$sub->router->name}. Please verify that profile '{$sub->package->mikrotik_profile}' exists on the router.")
+                                ->danger()
+                                ->send();
+                        }
                     }
                 }),
 

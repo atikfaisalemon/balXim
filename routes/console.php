@@ -18,3 +18,8 @@ Schedule::command('isp:check-expirations')
 Schedule::command('isp:generate-invoices --notify')
     ->monthlyOn(1, '06:00')
     ->runInBackground();
+
+// Sync live MikroTik PPPoE online/offline status
+Schedule::command('isp:sync-online-status')
+    ->everyMinute()
+    ->runInBackground();

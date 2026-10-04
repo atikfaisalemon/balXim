@@ -4,6 +4,8 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PackageResource\Pages;
 use App\Models\Package;
+use App\Models\Router;
+use App\Services\MikrotikService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
@@ -54,8 +56,20 @@ class PackageResource extends Resource
                             ->required(),
                         Forms\Components\TextInput::make('mikrotik_profile')
                             ->label('MikroTik Profile Name')
-                            ->helperText('Exact name of PPP Profile configured on MikroTik')
-                            ->placeholder('e.g. 10M_Profile')
+                            ->helperText('Exact name of PPP Profile configured on MikroTik (e.g. 500-TK, 600-TK, 1000-TK, 400-TK)')
+                            ->placeholder('e.g. 500-TK')
+                            ->datalist(function () {
+                                $router = Router::where('is_active', true)->first();
+                                if ($router) {
+                                    try {
+                                        return app(MikrotikService::class)->getProfiles($router);
+                                    } catch (\Throwable $e) {
+                                        return ['default', '500-TK', '600-TK', '1000-TK', '400-TK'];
+                                    }
+                                }
+
+                                return ['default', '500-TK', '600-TK', '1000-TK', '400-TK'];
+                            })
                             ->required(),
                         Forms\Components\TextInput::make('validity_days')
                             ->label('Validity (Days)')

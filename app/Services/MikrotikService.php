@@ -6,6 +6,7 @@ use App\Models\Router;
 use App\Models\Subscriber;
 use App\Models\UnauthorizedCustomer;
 use Exception;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RouterOS\Client;
 use RouterOS\Query;
@@ -26,6 +27,8 @@ class MikrotikService
             'port' => (int) $router->api_port,
             'ssl' => (bool) $router->use_ssl,
             'timeout' => $timeout,
+            'socket_timeout' => $timeout * 3,
+            'attempts' => 2,
         ]);
     }
 
@@ -103,7 +106,12 @@ class MikrotikService
                     ->equal('comment', $comment)
                     ->equal('disabled', $disabled ? 'yes' : 'no');
 
-                $client->query($updateQuery)->read();
+                $res = $client->query($updateQuery)->read();
+                if (isset($res['after']['message'])) {
+                    Log::error("Failed to update PPPoE secret for {$username} on router {$router->name}: ".$res['after']['message']);
+
+                    return false;
+                }
             } else {
                 // Create new secret
                 $createQuery = (new Query('/ppp/secret/add'))
@@ -114,7 +122,12 @@ class MikrotikService
                     ->equal('comment', $comment)
                     ->equal('disabled', $disabled ? 'yes' : 'no');
 
-                $client->query($createQuery)->read();
+                $res = $client->query($createQuery)->read();
+                if (isset($res['after']['message'])) {
+                    Log::error("Failed to create PPPoE secret for {$username} on router {$router->name}: ".$res['after']['message']);
+
+                    return false;
+                }
             }
 
             return true;
@@ -142,7 +155,12 @@ class MikrotikService
                     ->equal('.id', $id)
                     ->equal('disabled', $disable ? 'yes' : 'no');
 
-                $client->query($setQuery)->read();
+                $res = $client->query($setQuery)->read();
+                if (isset($res['after']['message'])) {
+                    Log::error("Failed to toggle PPPoE secret for {$username} on router {$router->name}: ".$res['after']['message']);
+
+                    return false;
+                }
 
                 // If disabled, also drop active session immediately
                 if ($disable) {
@@ -181,6 +199,10 @@ class MikrotikService
                 }
             }
 
+            Subscriber::where('router_id', $router->id)
+                ->where('pppoe_username', $username)
+                ->update(['is_online' => false, 'uptime' => null, 'last_logout' => now()]);
+
             return true;
         } catch (Exception $e) {
             Log::error("Failed to drop active PPPoE session for {$username}: ".$e->getMessage());
@@ -190,20 +212,96 @@ class MikrotikService
     }
 
     /**
-     * Get all active PPPoE sessions from the router.
+     * Get all active PPP sessions from the router.
      */
-    public function getActiveSessions(Router $router): array
+    public function getActiveSessions(Router $router, ?string $service = null): array
     {
-        try {
-            $client = $this->getClient($router);
-            $query = (new Query('/ppp/active/print'))->where('service', 'pppoe');
-
-            return $client->query($query)->read();
-        } catch (Exception $e) {
-            Log::error("Failed to fetch active sessions from router {$router->name}: ".$e->getMessage());
-
-            return [];
+        $client = $this->getClient($router, 4);
+        $query = new Query('/ppp/active/print');
+        if ($service) {
+            $query->where('service', $service);
         }
+
+        return $client->query($query)->read();
+    }
+
+    /**
+     * Sync online/offline status of subscribers from MikroTik active sessions.
+     *
+     * @return array{online_count: int, offline_count: int, routers_synced: int, errors: array}
+     */
+    public function syncSubscribersOnlineStatus(?Router $specificRouter = null, bool $forceRefresh = false): array
+    {
+        $routers = $specificRouter ? collect([$specificRouter]) : Router::where('is_active', true)->get();
+        $totalOnline = 0;
+        $totalOffline = 0;
+        $routersSynced = 0;
+        $errors = [];
+
+        foreach ($routers as $router) {
+            $cacheKey = "mikrotik_active_sessions_router_{$router->id}";
+            $activeSessions = null;
+
+            if (! $forceRefresh) {
+                $activeSessions = Cache::get($cacheKey);
+            }
+
+            if ($activeSessions === null) {
+                try {
+                    $activeSessions = $this->getActiveSessions($router);
+                    Cache::put($cacheKey, $activeSessions, now()->addSeconds(30));
+                } catch (\Throwable $e) {
+                    $errors[] = "Router {$router->name} connection error: ".$e->getMessage();
+                    Log::warning("MikroTik sync error for {$router->name}: ".$e->getMessage());
+
+                    continue;
+                }
+            }
+
+            $routersSynced++;
+
+            // Index active sessions by username (case-insensitive)
+            $activeMap = [];
+            foreach ($activeSessions as $session) {
+                if (! empty($session['name'])) {
+                    $activeMap[strtolower(trim($session['name']))] = $session;
+                }
+            }
+
+            $subscribers = Subscriber::where('router_id', $router->id)->get();
+
+            foreach ($subscribers as $subscriber) {
+                $uname = strtolower(trim($subscriber->pppoe_username));
+                $session = $activeMap[$uname] ?? null;
+
+                if ($session) {
+                    $subscriber->update([
+                        'is_online' => true,
+                        'last_seen_online' => now(),
+                        'uptime' => $session['uptime'] ?? $subscriber->uptime,
+                    ]);
+                    $totalOnline++;
+                } else {
+                    $subscriber->update([
+                        'is_online' => false,
+                        'uptime' => null,
+                    ]);
+                    $totalOffline++;
+                }
+            }
+        }
+
+        // Subscribers without valid router cannot be online
+        Subscriber::whereNull('router_id')
+            ->where('is_online', true)
+            ->update(['is_online' => false, 'uptime' => null]);
+
+        return [
+            'online_count' => $totalOnline,
+            'offline_count' => $totalOffline,
+            'routers_synced' => $routersSynced,
+            'errors' => $errors,
+        ];
     }
 
     /**
@@ -260,7 +358,13 @@ class MikrotikService
 
             if (! empty($existing) && isset($existing[0]['.id'])) {
                 $removeQuery = (new Query('/ppp/secret/remove'))->equal('.id', $existing[0]['.id']);
-                $client->query($removeQuery)->read();
+                $res = $client->query($removeQuery)->read();
+                if (isset($res['after']['message'])) {
+                    Log::error("Failed to delete PPPoE secret for {$username} on {$router->name}: ".$res['after']['message']);
+
+                    return false;
+                }
+
                 $this->dropActiveSession($router, $username);
 
                 return true;
@@ -271,6 +375,50 @@ class MikrotikService
             Log::error("Failed to delete PPPoE secret for {$username} on {$router->name}: ".$e->getMessage());
 
             return false;
+        }
+    }
+
+    /**
+     * Get secret details and active session for a specific username from MikroTik.
+     */
+    public function getSecretAndSession(Router $router, string $username): array
+    {
+        try {
+            $client = $this->getClient($router, 4);
+
+            $secretRes = $client->query((new Query('/ppp/secret/print'))->where('name', $username))->read();
+            $secret = ! empty($secretRes) && isset($secretRes[0]['name']) ? $secretRes[0] : null;
+
+            $activeRes = $client->query((new Query('/ppp/active/print'))->where('name', $username))->read();
+            $active = ! empty($activeRes) && isset($activeRes[0]['name']) ? $activeRes[0] : null;
+
+            $isOnline = ! empty($active);
+
+            // Sync subscriber record in database if exists
+            Subscriber::where('router_id', $router->id)
+                ->where('pppoe_username', $username)
+                ->update([
+                    'is_online' => $isOnline,
+                    'last_seen_online' => $isOnline ? now() : Subscriber::raw('last_seen_online'),
+                    'uptime' => $isOnline ? ($active['uptime'] ?? null) : null,
+                ]);
+
+            return [
+                'success' => true,
+                'secret' => $secret,
+                'active' => $active,
+                'is_online' => $isOnline,
+            ];
+        } catch (Exception $e) {
+            Log::error("Failed to fetch secret/session for {$username} from router {$router->name}: ".$e->getMessage());
+
+            return [
+                'success' => false,
+                'error' => $e->getMessage(),
+                'secret' => null,
+                'active' => null,
+                'is_online' => false,
+            ];
         }
     }
 

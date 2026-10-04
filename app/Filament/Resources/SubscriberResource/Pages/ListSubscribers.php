@@ -14,6 +14,7 @@ use App\Models\Pop;
 use App\Models\SmsLog;
 use App\Models\Subscriber;
 use App\Models\User;
+use App\Services\MikrotikService;
 use App\Services\SmsService;
 use Filament\Actions;
 use Filament\Notifications\Notification;
@@ -140,6 +141,12 @@ class ListSubscribers extends ListRecords
         }
         if (request()->filled('matrixBillCycle')) {
             $this->bill_cycle = (string) request('matrixBillCycle');
+        }
+
+        try {
+            app(MikrotikService::class)->syncSubscribersOnlineStatus();
+        } catch (\Throwable $e) {
+            // Router communication standby
         }
     }
 
@@ -761,8 +768,11 @@ class ListSubscribers extends ListRecords
         $status = $this->matrixFilter ?: $this->s_exp;
         match ($status) {
             'ok', 'NE' => $query->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false),
-            'online', 'ON', 'AC' => $query->where('status', 'active'),
-            'OF' => $query->where('status', '!=', 'active'),
+            'online', 'ON' => $query->where('is_online', true),
+            'AC' => $query->where('status', 'active'),
+            'OF' => $query->where('is_online', false),
+            'OA' => $query->where('status', 'active')->where('is_online', false),
+            'O-D' => $query->where('status', '!=', 'disabled')->where('is_online', false),
             'unpaid', 'UP', 'DU' => $query->where('balance', '<', 0),
             'AD' => $query->where('balance', '>', 0),
             'expired', 'EX' => $query->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now())),
@@ -930,7 +940,7 @@ class ListSubscribers extends ListRecords
             }
             $totalRate += (float) ($sub->package?->price ?? $sub->net_monthly_bill);
 
-            if ($sub->status === 'active') {
+            if ($sub->is_online) {
                 $onlineCount++;
             } else {
                 $offlineCount++;
@@ -977,6 +987,19 @@ class ListSubscribers extends ListRecords
         }
 
         return array_merge($actions, [
+            Actions\Action::make('syncMikrotik')
+                ->label('Sync MikroTik')
+                ->icon('heroicon-o-arrow-path')
+                ->color('info')
+                ->action(function () {
+                    $result = app(MikrotikService::class)->syncSubscribersOnlineStatus(forceRefresh: true);
+                    Notification::make()
+                        ->title('MikroTik Status Synced')
+                        ->body("Online: {$result['online_count']}, Offline: {$result['offline_count']} across {$result['routers_synced']} router(s).")
+                        ->success()
+                        ->send();
+                    $this->resetTable();
+                }),
             Actions\Action::make('smsAll')
                 ->label('SMS To ALL')
                 ->icon('heroicon-o-envelope')

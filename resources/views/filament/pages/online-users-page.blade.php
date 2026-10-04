@@ -100,6 +100,7 @@
     <!-- Action Bar: Buttons -->
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
         <div style="display: inline-flex; border: 1px solid #ccc; border-radius: 3px; overflow: hidden; background: #fff;">
+            <button type="button" wire:click="syncFromMikrotik" style="background: #17a2b8; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #fff; font-weight: 600;">🔄 Sync MikroTik</button>
             <button type="button" @click="copyTable()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Copy</button>
             <button type="button" @click="exportCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
             <button type="button" @click="exportCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>

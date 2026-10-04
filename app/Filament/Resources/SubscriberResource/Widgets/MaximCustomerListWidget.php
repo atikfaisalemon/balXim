@@ -234,9 +234,7 @@ class MaximCustomerListWidget extends Widget
 
             $total = (clone $baseQuery)->count();
             $ok = (clone $baseQuery)->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false)->count();
-            $online = (clone $baseQuery)->where('status', 'active')->count();
-            // Estimate active online if live session table not populated
-            $online = $online > 0 ? (int) round($online * 0.95) : 0;
+            $online = (clone $baseQuery)->where('is_online', true)->count();
             $unpaid = (clone $baseQuery)->where('balance', '<', 0)->count();
             $expired = (clone $baseQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->count();
             $expiredUnlocked = (clone $baseQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->where('is_locked', false)->count();
@@ -263,8 +261,7 @@ class MaximCustomerListWidget extends Widget
                 $cQuery = (clone $baseQuery)->where('billing_cycle_day', $day);
                 $cTotal = (clone $cQuery)->count();
                 $cOk = (clone $cQuery)->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false)->count();
-                $cOnline = (clone $cQuery)->where('status', 'active')->count();
-                $cOnline = $cOnline > 0 ? (int) round($cOnline * 0.95) : 0;
+                $cOnline = (clone $cQuery)->where('is_online', true)->count();
                 $cUnpaid = (clone $cQuery)->where('balance', '<', 0)->count();
                 $cExpired = (clone $cQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->count();
                 $cExpiredUnlocked = (clone $cQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->where('is_locked', false)->count();

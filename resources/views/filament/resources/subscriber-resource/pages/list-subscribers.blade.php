@@ -38,17 +38,19 @@
             @endphp
 
             {{-- Top: Select Owner Box (Matches maXim #FFCC66 Card - Always on top) --}}
-            <div style="max-width: 480px; margin: 0 auto 12px auto; border: 1px solid #d4b106; border-radius: 4px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
-                <div style="background-color: #FFCC66; border-bottom: 1px solid #d4b106; padding: 6px 12px; text-align: center; font-weight: bold; color: #000; font-size: 13px;">
+            <div style="width: 100%; max-width: 440px; margin: 0 auto 16px auto; border: 1px solid #e0c068; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06); background-color: #ffffff;">
+                <div style="background: linear-gradient(180deg, #ffd573 0%, #fcbe42 100%); border-bottom: 1px solid #dfa832; padding: 8px 16px; text-align: center; font-weight: 700; color: #1e293b; font-size: 13.5px; letter-spacing: 0.3px;">
                     Select Owner
                 </div>
-                <div style="background-color: #f0f0f0; padding: 8px 14px; text-align: center;">
-                    <select wire:change="selectOwner($event.target.value)" style="width: 100%; padding: 5px 8px; border: 1px solid #aaa; border-radius: 3px; font-size: 13px; color: #111; background-color: #fff; font-weight: 500;">
-                        <option value=""></option>
-                        @foreach($this->getAvailableOwners() as $owner)
-                            <option value="{{ $owner->id }}" @selected(($this->matrixPopId ?: $this->pop_id) == $owner->id)>{{ $owner->owner_label ?? $owner->name }}</option>
-                        @endforeach
-                    </select>
+                <div style="background-color: #f8f9fa; padding: 12px 16px; text-align: center;">
+                    <div style="position: relative; width: 100%;">
+                        <select wire:change="selectOwner($event.target.value)" style="width: 100%; height: 38px; padding: 6px 36px 6px 14px; border: 1px solid #ced4da; border-radius: 5px; font-size: 13px; color: #1e293b; background-color: #ffffff; font-weight: 500; cursor: pointer; outline: none; box-shadow: 0 1px 2px rgba(0,0,0,0.04); appearance: none; -webkit-appearance: none; -moz-appearance: none; background-image: url(&quot;data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e&quot;); background-position: right 12px center; background-repeat: no-repeat; background-size: 16px 16px;">
+                            <option value="">-- Select Owner --</option>
+                            @foreach($this->getAvailableOwners() as $owner)
+                                <option value="{{ $owner->id }}" @selected(($this->matrixPopId ?: $this->pop_id) == $owner->id)>{{ $owner->owner_label ?? $owner->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                 </div>
             </div>
 
@@ -245,34 +247,6 @@
                 </div>
             @endif
 
-            {{-- 5. Sub-actions Bar: [DIS Old] [DIS 2022] [Download ALL] [Customer Backup] SMS To ALL SMS To Selected Customer [Payment Slip] [Print Invoice] --}}
-            <div style="background-color: #ffffff; border: 1px solid #dee2e6; border-radius: 4px; padding: 8px 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">
-                <div style="display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 13px;">
-                    <a href="?viewMode=list&matrixFilter=disabled" style="color: #007bff; text-decoration: none; font-weight: 500;">[DIS Old]</a>
-                    <a href="?viewMode=list&matrixFilter=disabled" style="color: #007bff; text-decoration: none; font-weight: 500;">[DIS 2022]</a>
-                    <a href="{{ route('subscribers.export-csv') }}" target="_blank" style="color: #007bff; text-decoration: none; font-weight: 500;">[Download ALL]</a>
-                    <a href="{{ route('subscribers.export-csv') }}" target="_blank" style="color: #007bff; text-decoration: none; font-weight: 500;">[Customer Backup]</a>
-
-                    <a href="javascript:void(0)" wire:click="openSmsModal(1)" style="display: inline-flex; align-items: center; gap: 4px; color: #333; text-decoration: none;">
-                        <i class="fa fa-envelope fa-2x" style="color: chocolate;"></i>
-                        <small style="font-weight: 600;">SMS To ALL</small>
-                    </a>
-
-                    <a href="javascript:void(0)" wire:click="openSmsModal(2)" style="display: inline-flex; align-items: center; gap: 4px; color: #333; text-decoration: none;">
-                        <i class="fa fa-envelope fa-2x" style="color: #F1C40F;"></i>
-                        <small style="font-weight: 600;">SMS To Selected Customer</small>
-                    </a>
-
-                    <a href="{{ route('subscribers.export-csv') }}" target="_blank" class="btn btn-sm btn-warning" title="Payment Slip" style="background-color: #ffc107; border: 1px solid #d39e00; color: #000; padding: 4px 10px; border-radius: 3px; font-size: 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;">
-                        <i class="fa fa-print"></i>
-                    </a>
-
-                    <a href="{{ route('subscribers.export-csv') }}" target="_blank" class="btn btn-sm btn-danger" title="Print Invoice" style="background-color: #dc3545; border: 1px solid #bd2130; color: #fff; padding: 4px 10px; border-radius: 3px; font-size: 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;">
-                        <i class="fa fa-file-invoice"></i>
-                    </a>
-                </div>
-            </div>
-
             {{-- 6. Checkbox Batch Actions Bar (Shows when rows are selected) --}}
             <div style="text-align: center; margin-bottom: 10px;">
                 <div style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;">
@@ -450,7 +424,7 @@
                                 </td>
                                 <td style="padding: 4px 6px; border: 1px solid #dee2e6;">
                                     {{-- Lightbulb online/offline --}}
-                                    <i class="fa fa-lightbulb" style="font-size: 16px; color: {{ $sub->status === 'active' ? 'gold' : 'lightgray' }}; margin-right: 3px;" title="{{ $sub->status === 'active' ? 'Online' : 'Offline' }}"></i>
+                                    <i class="fa fa-lightbulb" style="font-size: 16px; color: {{ $sub->is_online ? 'gold' : '#a0aec0' }}; margin-right: 3px;" title="{{ $sub->is_online ? 'Online (MikroTik Active)' : 'Offline' }}"></i>
                                     {{-- Lock icon --}}
                                     <font color="{{ $sub->is_locked ? 'red' : 'green' }}">
                                         <i class="fa {{ $sub->is_locked ? 'fa-lock' : 'fa-lock-open' }}" style="font-size: 16px; margin-right: 4px;" title="{{ $sub->is_locked ? 'Locked' : 'Unlocked' }}"></i>

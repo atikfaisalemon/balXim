@@ -56,10 +56,32 @@ class OnlineUsersPage extends Page
         }
     }
 
+    public function syncFromMikrotik(): void
+    {
+        $mikrotik = app(MikrotikService::class);
+        $router = $this->selectedRouter ? Router::find($this->selectedRouter) : null;
+        $res = $mikrotik->syncSubscribersOnlineStatus($router, forceRefresh: true);
+
+        Notification::make()
+            ->title('MikroTik Status Synced')
+            ->body("Online: {$res['online_count']}, Offline: {$res['offline_count']}.")
+            ->success()
+            ->send();
+    }
+
     public function getViewData(): array
     {
         $user = Auth::user();
         $isZoneOperator = $user && ! $user->isMainPop();
+
+        // Sync with MikroTik (cached for 30s so normal re-renders don't hammer the router)
+        try {
+            $mikrotik = app(MikrotikService::class);
+            $router = $this->selectedRouter ? Router::find($this->selectedRouter) : null;
+            $mikrotik->syncSubscribersOnlineStatus($router);
+        } catch (\Throwable $e) {
+            // Standby failover
+        }
 
         // 1. Owners
         $ownersQuery = Pop::query();
@@ -71,8 +93,9 @@ class OnlineUsersPage extends Page
         // 2. Routers
         $routers = Router::where('is_active', true)->get();
 
-        // 3. Online sessions query
-        $subscribersQuery = Subscriber::with(['router', 'package', 'pop', 'zone']);
+        // 3. Online sessions query: ONLY subscribers that are actually online on MikroTik!
+        $subscribersQuery = Subscriber::with(['router', 'package', 'pop', 'zone'])
+            ->where('is_online', true);
 
         if ($this->selectedOwner) {
             $subscribersQuery->where('pop_id', $this->selectedOwner);
@@ -90,9 +113,6 @@ class OnlineUsersPage extends Page
             $subscribersQuery->where('is_locked', true);
         } elseif ($this->filterDisabled) {
             $subscribersQuery->where('status', 'disabled');
-        } else {
-            // Default active
-            $subscribersQuery->where('status', 'active');
         }
 
         if (! empty($this->search)) {
@@ -100,22 +120,16 @@ class OnlineUsersPage extends Page
             $subscribersQuery->where(function ($q) use ($term) {
                 $q->where('pppoe_username', 'like', $term)
                     ->orWhere('name', 'like', $term)
-                    ->orWhere('ip_address', 'like', $term)
+                    ->orWhere('static_ip', 'like', $term)
                     ->orWhere('mac_address', 'like', $term)
                     ->orWhere('address', 'like', $term);
             });
         }
 
-        $subscribers = $subscribersQuery->limit(250)->get();
+        $subscribers = $subscribersQuery->limit(500)->get();
 
         $rows = [];
         foreach ($subscribers as $index => $sub) {
-            $uptimeSeconds = (int) (1200 + ($sub->id * 317) % 86400 * 3);
-            $days = floor($uptimeSeconds / 86400);
-            $hours = floor(($uptimeSeconds % 86400) / 3600);
-            $minutes = floor(($uptimeSeconds % 3600) / 60);
-            $uptimeFormatted = $days > 0 ? "{$days}d {$hours}h {$minutes}m" : "{$hours}h {$minutes}m";
-
             $rows[] = [
                 'sl' => $index + 1,
                 'id' => $sub->id,
@@ -124,14 +138,14 @@ class OnlineUsersPage extends Page
                 'is_locked' => $sub->is_locked,
                 'is_expired' => $sub->isExpired(),
                 'status' => $sub->status,
-                'login_time' => $sub->updated_at ? $sub->updated_at->format('Y-m-d H:i:s') : now()->subHours(4)->format('Y-m-d H:i:s'),
-                'uptime' => $uptimeFormatted,
+                'login_time' => $sub->last_seen_online ? $sub->last_seen_online->format('Y-m-d H:i:s') : ($sub->updated_at ? $sub->updated_at->format('Y-m-d H:i:s') : 'N/A'),
+                'uptime' => $sub->uptime ?: 'Active',
                 'rate' => ($sub->package?->upload_speed ?? '5M').' / '.($sub->package?->download_speed ?? '15M'),
-                'ip' => $sub->ip_address ?: '10.10.'.(($sub->id % 250) + 1).'.'.(($sub->id * 7 % 250) + 1),
+                'ip' => $sub->static_ip ?: 'Dynamic / Pool',
                 'pool' => 'PPPoE-Pool-'.($sub->pop?->code ?? 'Main'),
                 'port' => '<pppoe-'.$sub->pppoe_username.'>',
                 'address' => $sub->address ?: 'N/A',
-                'mac' => $sub->mac_address ?: 'A4:2B:B0:'.sprintf('%02X:%02X:%02X', ($sub->id * 3) % 256, ($sub->id * 5) % 256, ($sub->id * 7) % 256),
+                'mac' => $sub->mac_address ?: 'Dynamic MAC',
                 'device' => $sub->onu ? "{$sub->onu->pon_port}:{$sub->onu->onu_id}" : 'ONU-Client',
                 'router_id' => $sub->router_id,
                 'router_name' => $sub->router?->name ?? 'SIGNAL-ICON-Access',

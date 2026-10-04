@@ -393,13 +393,13 @@ class SubscriberResource extends Resource
                     ->placeholder('N/A'),
                 Tables\Columns\IconColumn::make('is_online')
                     ->label('')
-                    ->tooltip(fn (Subscriber $record): string => $record->status === 'active' ? 'Active / Online' : 'Offline')
+                    ->tooltip(fn (Subscriber $record): string => $record->is_online ? 'MikroTik: Online' : 'MikroTik: Offline')
                     ->boolean()
                     ->trueIcon('heroicon-s-light-bulb')
                     ->falseIcon('heroicon-o-light-bulb')
                     ->trueColor('warning')
                     ->falseColor('gray')
-                    ->state(fn (Subscriber $record): bool => $record->status === 'active'),
+                    ->state(fn (Subscriber $record): bool => (bool) $record->is_online),
                 Tables\Columns\IconColumn::make('is_locked')
                     ->label('')
                     ->tooltip(fn (Subscriber $record): string => $record->is_locked ? 'Locked' : 'Unlocked')
@@ -590,6 +590,17 @@ class SubscriberResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
+                Tables\Filters\SelectFilter::make('is_online')
+                    ->label('MikroTik Status')
+                    ->options([
+                        '1' => 'Online',
+                        '0' => 'Offline',
+                    ])
+                    ->query(fn (Builder $query, array $data) => match ($data['value'] ?? null) {
+                        '1' => $query->where('is_online', true),
+                        '0' => $query->where('is_online', false),
+                        default => $query,
+                    }),
                 Tables\Filters\SelectFilter::make('status')
                     ->options([
                         'active' => 'Active',

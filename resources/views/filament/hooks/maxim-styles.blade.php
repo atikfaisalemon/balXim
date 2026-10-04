@@ -429,6 +429,173 @@
         color: #ffffff !important;
     }
 
+    .fi-btn-danger {
+        background-color: var(--maxim-red) !important;
+        border-color: #bd2130 !important;
+        color: #ffffff !important;
+    }
+
+    .fi-btn-warning {
+        background-color: var(--maxim-yellow) !important;
+        border-color: #d39e00 !important;
+        color: #212529 !important;
+    }
+
+    /* =========================================================
+       Modal & Card Box Action Buttons - maXim Global Utility Styles
+       ========================================================= */
+    .btn-box-action {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        padding: 6px 14px !important;
+        border-radius: 4px !important;
+        cursor: pointer !important;
+        transition: all 0.15s ease-in-out !important;
+        line-height: 1.4 !important;
+        text-decoration: none !important;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.12) !important;
+    }
+
+    .btn-box-success {
+        background-color: #28a745 !important;
+        border: 1px solid #28a745 !important;
+        color: #ffffff !important;
+    }
+    .btn-box-success:hover {
+        background-color: #218838 !important;
+        border-color: #1e7e34 !important;
+        color: #ffffff !important;
+    }
+
+    .btn-box-danger {
+        background-color: #dc3545 !important;
+        border: 1px solid #dc3545 !important;
+        color: #ffffff !important;
+    }
+    .btn-box-danger:hover {
+        background-color: #c82333 !important;
+        border-color: #bd2130 !important;
+        color: #ffffff !important;
+    }
+
+    .btn-box-warning {
+        background-color: #ffc107 !important;
+        border: 1px solid #e0a800 !important;
+        color: #212529 !important;
+    }
+    .btn-box-warning:hover {
+        background-color: #e0a800 !important;
+        border-color: #d39e00 !important;
+        color: #212529 !important;
+    }
+
+    .btn-box-secondary {
+        background-color: #6c757d !important;
+        border: 1px solid #6c757d !important;
+        color: #ffffff !important;
+    }
+    .btn-box-secondary:hover {
+        background-color: #5a6268 !important;
+        border-color: #545b62 !important;
+        color: #ffffff !important;
+    }
+
+    .btn-box-primary {
+        background-color: #007bff !important;
+        border: 1px solid #007bff !important;
+        color: #ffffff !important;
+    }
+    .btn-box-primary:hover {
+        background-color: #0069d9 !important;
+        border-color: #0062cc !important;
+        color: #ffffff !important;
+    }
+
+    .btn-box-cyan {
+        background-color: #17a2b8 !important;
+        border: 1px solid #17a2b8 !important;
+        color: #ffffff !important;
+    }
+    .btn-box-cyan:hover {
+        background-color: #138496 !important;
+        border-color: #117a8b !important;
+        color: #ffffff !important;
+    }
+
+    /* Tailwind missing color utilities across modals and panels */
+    .bg-emerald-600, .bg-emerald-700 { background-color: #28a745 !important; color: #ffffff !important; }
+    .hover\:bg-emerald-700:hover, .hover\:bg-emerald-800:hover { background-color: #218838 !important; }
+    .bg-emerald-500 { background-color: #28a745 !important; }
+    .text-emerald-400, .text-emerald-500 { color: #28a745 !important; }
+
+    .bg-green-600, .bg-green-700 { background-color: #28a745 !important; color: #ffffff !important; }
+    .hover\:bg-green-700:hover { background-color: #218838 !important; }
+
+    .bg-red-600, .bg-red-700 { background-color: #dc3545 !important; color: #ffffff !important; }
+    .hover\:bg-red-700:hover { background-color: #c82333 !important; }
+
+    .bg-blue-600, .bg-blue-700 { background-color: #007bff !important; color: #ffffff !important; }
+    .hover\:bg-blue-700:hover { background-color: #0069d9 !important; }
+
+    .bg-cyan-600, .bg-cyan-700 { background-color: #17a2b8 !important; color: #ffffff !important; }
+    .hover\:bg-cyan-700:hover { background-color: #138496 !important; }
+
+    .bg-amber-500, .bg-amber-600 { background-color: #ffc107 !important; color: #212529 !important; }
+    .hover\:bg-amber-600:hover { background-color: #e0a800 !important; color: #212529 !important; }
+
+    .bg-gray-400 { background-color: #6c757d !important; color: #ffffff !important; }
+    .hover\:bg-gray-500:hover { background-color: #5a6268 !important; }
+
+    .bg-black { background-color: #000000 !important; }
+
+    .maxim-console-box {
+        background-color: #0d1117 !important;
+        color: #f0f6fc !important;
+        border: 1px solid #30363d !important;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
+        font-size: 12.5px !important;
+        line-height: 1.75 !important;
+        padding: 14px 16px !important;
+        border-radius: 6px !important;
+        box-shadow: inset 0 2px 5px rgba(0,0,0,0.5) !important;
+        overflow-x: auto !important;
+        user-select: text !important;
+    }
+    .maxim-console-box .console-lbl {
+        color: #8b949e !important;
+        font-weight: 600 !important;
+    }
+    .maxim-console-box .console-val-green {
+        color: #3fb950 !important;
+        font-weight: 700 !important;
+    }
+    .maxim-console-box .console-val-yellow {
+        color: #f1e05a !important;
+        font-weight: 600 !important;
+    }
+    .maxim-console-box .console-val-red {
+        color: #ff7b72 !important;
+        font-weight: 700 !important;
+    }
+    .maxim-console-box .console-val-cyan {
+        color: #79c0ff !important;
+        font-weight: 600 !important;
+    }
+    .maxim-console-box .console-val-blue {
+        color: #58a6ff !important;
+        font-weight: 600 !important;
+    }
+    .maxim-console-box .console-val-white {
+        color: #f0f6fc !important;
+    }
+    .maxim-console-box .console-val-orange {
+        color: #ffa657 !important;
+    }
+
     /* Action Toolbar & Search inputs */
     .fi-ta-search-field input,
     .fi-ta-filter-indicators,

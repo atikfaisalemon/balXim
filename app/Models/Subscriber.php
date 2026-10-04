@@ -49,6 +49,9 @@ class Subscriber extends Model
         'grace_period_days',
         'grace_until',
         'status',
+        'is_online',
+        'last_seen_online',
+        'uptime',
         'is_locked',
         'is_free',
         'is_vip',
@@ -63,11 +66,17 @@ class Subscriber extends Model
         'comment',
     ];
 
+    protected $attributes = [
+        'is_online' => false,
+    ];
+
     protected $casts = [
         'is_corporate' => 'boolean',
+        'is_online' => 'boolean',
         'expiry_date' => 'datetime',
         'grace_until' => 'datetime',
         'last_logout' => 'datetime',
+        'last_seen_online' => 'datetime',
         'date_of_birth' => 'date',
         'balance' => 'decimal:2',
         'monthly_discount' => 'decimal:2',
@@ -288,6 +297,45 @@ class Subscriber extends Model
     public function scopeRegular($query)
     {
         return $query->where('is_vip', false)->where('is_free', false);
+    }
+
+    public function scopeOnline($query)
+    {
+        return $query->where('is_online', true);
+    }
+
+    public function scopeOffline($query)
+    {
+        return $query->where('is_online', false);
+    }
+
+    public function isOnline(): bool
+    {
+        return (bool) $this->is_online;
+    }
+
+    /**
+     * Check and update live online status directly from assigned MikroTik router.
+     */
+    public function checkOnlineStatus(?MikrotikService $service = null): bool
+    {
+        if (! $this->router) {
+            $this->update(['is_online' => false]);
+
+            return false;
+        }
+
+        $service = $service ?? app(MikrotikService::class);
+        $data = $service->getSecretAndSession($this->router, $this->pppoe_username);
+        $isOnline = ! empty($data['active']);
+
+        $this->update([
+            'is_online' => $isOnline,
+            'last_seen_online' => $isOnline ? now() : $this->last_seen_online,
+            'uptime' => $data['active']['uptime'] ?? ($isOnline ? $this->uptime : null),
+        ]);
+
+        return $isOnline;
     }
 
     public function getNetMonthlyBillAttribute(): float

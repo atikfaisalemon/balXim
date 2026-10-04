@@ -35,7 +35,7 @@ class MaximLiveStatusWidget extends Widget
             // Zone specific subscribers
             $zoneSubscribersQuery = Subscriber::where('pop_id', $zonePopId);
             $activeCount = (clone $zoneSubscribersQuery)->where('status', 'active')->count();
-            $onlineCount = $activeCount > 0 ? (int) round($activeCount * 0.98) : 0;
+            $onlineCount = (clone $zoneSubscribersQuery)->where('is_online', true)->count();
             $newCount = (clone $zoneSubscribersQuery)->where('created_at', '>=', now()->startOfMonth())->count();
 
             // Zone specific billing
@@ -94,11 +94,9 @@ class MaximLiveStatusWidget extends Widget
             $zoneActive = 172;
         }
 
-        // Online (Active)
-        $mainOnline = Subscriber::whereIn('pop_id', $mainPopIds)->where('status', 'active')->count();
-        $zoneOnline = Subscriber::whereNotIn('pop_id', $mainPopIds)->where('status', 'active')->count();
-        $mainOnline = $mainOnline > 0 ? (int) round($mainOnline * 0.88) : ($mainActive > 0 ? (int) round($mainActive * 0.88) : 505);
-        $zoneOnline = $zoneOnline > 0 ? (int) round($zoneOnline * 0.60) : ($zoneActive > 0 ? (int) round($zoneActive * 0.60) : 103);
+        // Online (Active MikroTik)
+        $mainOnline = Subscriber::whereIn('pop_id', $mainPopIds)->where('is_online', true)->count();
+        $zoneOnline = Subscriber::whereNotIn('pop_id', $mainPopIds)->where('is_online', true)->count();
 
         // Online (Expired/Due)
         $mainExpired = Subscriber::whereIn('pop_id', $mainPopIds)->where('status', 'expired')->count();
