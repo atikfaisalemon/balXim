@@ -118,8 +118,7 @@ class SubscriberListPopIndexModeTest extends TestCase
         Livewire::test(ListSubscribers::class)
             ->call('showCustomerList')
             ->assertSet('viewMode', 'list')
-            // Customer list header, back button, and stats are displayed
-            ->assertSee('POP Summary / Index')
+            // Customer list stats are displayed
             ->assertSee('Total Due')
             ->assertSee('Total Advance')
             ->assertSee('Total Bill (Rate)')
@@ -139,9 +138,6 @@ class SubscriberListPopIndexModeTest extends TestCase
             ->assertSet('matrixFilter', 'ok')
             ->assertSet('matrixPopId', $this->mainPop->id)
             ->assertSet('matrixBillCycle', 10)
-            // Filter pills visible
-            ->assertSee('Cycle Day: 10')
-            ->assertSee('Filter: OK')
             // Only active/ok subscriber appears, expired is filtered out
             ->assertSee('tomal@signalicon')
             ->assertDontSee('expired@signalicon');

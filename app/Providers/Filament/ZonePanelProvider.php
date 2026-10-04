@@ -34,6 +34,10 @@ class ZonePanelProvider extends PanelProvider
                 'primary' => Color::Rose,
             ])
             ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn () => view('filament.hooks.maxim-styles'),
+            )
+            ->renderHook(
                 PanelsRenderHook::PAGE_START,
                 fn () => view('filament.hooks.zone-header').view('filament.hooks.impersonation-banner'),
             )

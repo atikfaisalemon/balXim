@@ -78,6 +78,64 @@ class Subscriber extends Model
         'is_vip' => 'boolean',
     ];
 
+    protected static function booted(): void
+    {
+        static::saving(function (Subscriber $subscriber) {
+            // Auto-sync POP and Zone / SDT relationship (maXim billing model)
+            if (! empty($subscriber->zone_id) && empty($subscriber->pop_id)) {
+                $popId = Zone::where('id', $subscriber->zone_id)->value('pop_id')
+                    ?? Pop::where('zone_id', $subscriber->zone_id)->value('id');
+                if ($popId) {
+                    $subscriber->pop_id = $popId;
+                }
+            } elseif (! empty($subscriber->pop_id) && empty($subscriber->zone_id)) {
+                $zoneId = Pop::where('id', $subscriber->pop_id)->value('zone_id');
+                if ($zoneId) {
+                    $subscriber->zone_id = $zoneId;
+                }
+            }
+
+            // Ensure every subscriber always belongs to a POP (defaults to Main POP)
+            if (empty($subscriber->pop_id)) {
+                $mainPopId = Pop::where('is_main', true)->value('id') ?? Pop::first()?->id;
+                if ($mainPopId) {
+                    $subscriber->pop_id = $mainPopId;
+                }
+            }
+        });
+    }
+
+    /**
+     * Resolve the effective Owner / SDT for this subscriber.
+     */
+    public function getOwnerNameAttribute(): string
+    {
+        if ($this->zone) {
+            return $this->zone->name;
+        }
+
+        if ($this->pop?->owner) {
+            return $this->pop->owner->name;
+        }
+
+        return 'Signal Icon';
+    }
+
+    public function getOwnerContactAttribute(): ?string
+    {
+        return $this->zone?->contact_name ?? $this->pop?->owner?->contact_name;
+    }
+
+    public function getEffectivePopAttribute(): ?Pop
+    {
+        return $this->pop ?? $this->zone?->pop ?? ($this->zone_id ? Pop::where('zone_id', $this->zone_id)->first() : null) ?? Pop::where('is_main', true)->first() ?? Pop::first();
+    }
+
+    public function getPopNameAttribute(): string
+    {
+        return $this->effective_pop?->name ?? 'Main_POP';
+    }
+
     public function router()
     {
         return $this->belongsTo(Router::class);

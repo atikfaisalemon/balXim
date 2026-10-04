@@ -25,6 +25,10 @@ Route::match(['get', 'post'], '/mainPage.jsp', function (Request $request) {
     $billCycle = $request->query('bill_cycle') ?: $request->input('bill_cycle');
     $filter = $request->query('s_exp') ?: $request->input('s_exp');
 
+    if ($linkname === 'unauthuser') {
+        return redirect('/admin/unauthorized-customers-page');
+    }
+
     if (in_array($linkname, ['listicustomers0', 'listcust-2'], true)) {
         $params = [];
         if ($linkname === 'listcust-2') {
@@ -44,6 +48,14 @@ Route::match(['get', 'post'], '/mainPage.jsp', function (Request $request) {
     }
 
     return redirect('/admin');
+});
+
+// Friendly aliases for unauthorized customers page
+Route::get('/admin/unauthuser', function () {
+    return redirect('/admin/unauthorized-customers-page');
+});
+Route::get('/admin/unauthorized-customers', function () {
+    return redirect('/admin/unauthorized-customers-page');
 });
 
 // Printable Invoices & Money Receipts

@@ -563,7 +563,21 @@
                 <tr>
                     <td class="maxim-lbl"><b>Owner:</b>&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
-                        <b>Signal Icon</b>
+                        @if($zone)
+                            <b>{{ $zone->name }}</b>
+                            <i class="fa fa-users" style="color: #28a745; margin-left: 5px;" title="Zone / SDT Operator"></i>
+                            @if($zone->contact_name)
+                                &nbsp;<span style="color: #555; font-size: 11px;">({{ $zone->contact_name }} &bull; SDT {{ $zone->sdt_id }})</span>
+                            @endif
+                        @elseif($pop?->owner)
+                            <b>{{ $pop->owner->name }}</b>
+                            <i class="fa fa-users" style="color: #28a745; margin-left: 5px;" title="Zone / SDT Operator"></i>
+                            @if($pop->owner->contact_name)
+                                &nbsp;<span style="color: #555; font-size: 11px;">({{ $pop->owner->contact_name }} &bull; SDT {{ $pop->owner->sdt_id }})</span>
+                            @endif
+                        @else
+                            <b>Signal Icon</b>
+                        @endif
                     </td>
                 </tr>
 
@@ -575,11 +589,9 @@
                         </a>
                         &nbsp;&nbsp;
                         <b>{{ $pop?->name ?? 'Main_POP' }}</b>
-                        &nbsp;&bull;&nbsp;
-                        <span>{{ $subscriber->area?->name ?? 'Gulshan 1' }}</span>
-                        @if($zone)
+                        @if($subscriber->area?->name)
                             &nbsp;&bull;&nbsp;
-                            <span>Zone: {{ $zone->name }} (SDT {{ $zone->sdt_id }})</span>
+                            <span>{{ $subscriber->area->name }}</span>
                         @endif
                     </td>
                 </tr>
@@ -649,6 +661,24 @@
                 </tr>
             </tbody>
         </table>
+
+        {{-- Authentic maXim POP Name footer bar --}}
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 6px; font-size: 13px; color: #333;" class="dark:text-gray-300">
+            <div>
+                <b>POP Name:</b>&nbsp;
+                <span style="font-weight: bold; color: #007bff;">{{ $pop?->name ?? 'Main_POP' }}</span>
+                @if($zone)
+                    <span style="margin-left: 8px; color: #28a745; font-size: 12px;">
+                        <b>[Owner:</b> {{ $zone->name }}@if($zone->contact_name) &bull; {{ $zone->contact_name }}@endif &bull; SDT {{ $zone->sdt_id }}<b>]</b>
+                    </span>
+                @endif
+            </div>
+            <div>
+                <button type="button" class="maxim-btn-mini" style="padding: 4px 12px; font-size: 12px; cursor: pointer;">
+                    Show Login Msg
+                </button>
+            </div>
+        </div>
     </div>
 
     {{-- Relation Managers (Invoices & Payments Ledgers) --}}

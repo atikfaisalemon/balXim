@@ -191,7 +191,10 @@ class PopResource extends Resource
 
                         Forms\Components\Toggle::make('is_main')
                             ->label('Designate as Main POP (Central HQ)')
-                            ->helperText('The Main POP possesses complete, unrestricted rights across all subscribers, routers, billing, and settings.')
+                            ->helperText(fn (?Pop $record): string => $record && $record->is_main
+                                ? 'This is the active Main POP. Exactly one Main POP exists in the system. Designating another POP will transfer Main POP rights.'
+                                : 'Designating this POP as Main POP will grant full HQ rights and automatically demote the current Main POP.')
+                            ->disabled(fn (?Pop $record): bool => (bool) ($record && $record->is_main && Pop::where('is_main', true)->count() <= 1))
                             ->live(),
 
                         Forms\Components\CheckboxList::make('permissions')

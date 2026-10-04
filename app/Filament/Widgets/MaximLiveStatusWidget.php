@@ -5,11 +5,14 @@ namespace App\Filament\Widgets;
 use App\Models\CorporateInvoice;
 use App\Models\Payment;
 use App\Models\Pop;
+use App\Models\Router;
 use App\Models\SmsLog;
 use App\Models\Subscriber;
 use App\Models\Ticket;
+use App\Models\UnauthorizedCustomer;
 use App\Models\Zone;
 use App\Models\ZonePayment;
+use App\Services\MikrotikService;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Auth;
 
@@ -147,9 +150,13 @@ class MaximLiveStatusWidget extends Widget
         }
 
         // Unauthorized & Free Users
-        $unauthorizedCount = Subscriber::whereIn('status', ['unregistered', 'pending', 'locked'])->count();
-        if ($unauthorizedCount == 0 && Subscriber::count() === 0) {
-            $unauthorizedCount = 2;
+        $unauthorizedCount = UnauthorizedCustomer::unauthorized()->count();
+        if ($unauthorizedCount === 0) {
+            $firstRouter = Router::where('is_active', true)->first();
+            if ($firstRouter) {
+                app(MikrotikService::class)->scanUnauthorizedSecrets($firstRouter);
+                $unauthorizedCount = UnauthorizedCustomer::unauthorized()->count();
+            }
         }
 
         $freeMainTotal = Subscriber::whereIn('pop_id', $mainPopIds)->where('monthly_bill', '<=', 0)->count();

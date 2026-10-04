@@ -4,6 +4,7 @@ namespace App\Filament\Resources\SubscriberResource\Widgets;
 
 use App\Models\Pop;
 use App\Models\Subscriber;
+use App\Models\Zone;
 use Filament\Widgets\Widget;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
@@ -69,7 +70,7 @@ class MaximCustomerListWidget extends Widget
         $this->selectedOwner = $popId !== null && $popId !== '' ? (int) $popId : null;
         $this->activeFilterPopId = $this->selectedOwner;
         $this->resolveFilterLabel();
-        $this->dispatch('matrix-filter-updated', filter: $this->activeFilter, popId: $this->selectedOwner, billCycle: $this->activeBillCycle);
+        $this->dispatch('owner-selected', popId: $this->selectedOwner);
     }
 
     public function applyFilter(string $filter, ?int $popId = null, ?int $billCycle = null): void
@@ -111,7 +112,8 @@ class MaximCustomerListWidget extends Widget
             return;
         }
 
-        $popName = $this->activeFilterPopId ? Pop::find($this->activeFilterPopId)?->name : 'All POPs';
+        $pop = $this->activeFilterPopId ? Pop::with('zone')->find($this->activeFilterPopId) : null;
+        $popName = $pop ? ($pop->zone ? "{$pop->zone->name} ({$pop->name})" : $pop->name) : 'All POPs';
         $cycleText = $this->activeBillCycle ? " (Cycle Day: {$this->activeBillCycle})" : '';
         $filterNames = [
             'all' => 'All Customers',
@@ -141,7 +143,7 @@ class MaximCustomerListWidget extends Widget
         $isZoneOperator = $user && ! $user->isMainPop();
 
         // 1. Available owners for Select Owner dropdown: list sub-owners (excluding Main POP, which is default)
-        $ownersQuery = Pop::query();
+        $ownersQuery = Pop::with('zone');
         if ($isZoneOperator) {
             $zonePopId = $user->pop_id ?? null;
             if ($zonePopId) {
@@ -150,12 +152,37 @@ class MaximCustomerListWidget extends Widget
         } else {
             $ownersQuery->where('is_main', false);
         }
-        $owners = $ownersQuery->orderBy('name')->get();
+        $owners = $ownersQuery->orderBy('name')->get()->map(function (Pop $pop) {
+            $zone = $pop->zone;
+            if ($zone) {
+                $resellerId = $zone->reseller_id ?: $zone->sdt_id;
+                $pop->owner_label = $resellerId ? "{$zone->name} ({$resellerId})" : $zone->name;
+            } else {
+                $pop->owner_label = $pop->name;
+            }
+
+            return $pop;
+        });
 
         // 2. Query POPs to display in the matrix: default is ONLY Main_POP (matches maXim listicustomers0)
         $popsToDisplayQuery = Pop::query();
         if ($this->selectedOwner) {
-            $popsToDisplayQuery->where('id', $this->selectedOwner);
+            $matchedPop = Pop::find($this->selectedOwner);
+            if ($matchedPop) {
+                $popsToDisplayQuery->where('id', $matchedPop->id);
+            } else {
+                $matchedZone = Zone::find($this->selectedOwner);
+                if ($matchedZone) {
+                    $popsToDisplayQuery->where(function ($q) use ($matchedZone) {
+                        $q->where('zone_id', $matchedZone->id);
+                        if ($matchedZone->pop_id) {
+                            $q->orWhere('id', $matchedZone->pop_id);
+                        }
+                    });
+                } else {
+                    $popsToDisplayQuery->where('id', $this->selectedOwner);
+                }
+            }
         } elseif ($isZoneOperator) {
             $zonePopId = $user->pop_id ?? null;
             if ($zonePopId) {
@@ -170,149 +197,121 @@ class MaximCustomerListWidget extends Widget
             }
         }
 
+        // 3. Resolve branding company / owner name (maXim #009900 header)
+        if ($isZoneOperator) {
+            $userZone = Zone::where('pop_id', $user->pop_id)
+                ->orWhere('login_username', $user->username)
+                ->first();
+            $displayName = $userZone?->name ?? $user->pop?->name ?? 'Signal Icon';
+        } elseif ($this->selectedOwner) {
+            $selectedPop = Pop::with('zone')->find($this->selectedOwner);
+            if ($selectedPop) {
+                $displayName = $selectedPop->zone?->name ?? $selectedPop->name;
+            } else {
+                $selectedZone = Zone::find($this->selectedOwner);
+                $displayName = $selectedZone?->name ?? 'Signal Icon';
+            }
+        } else {
+            $displayName = 'Signal Icon';
+        }
+
         $pops = $popsToDisplayQuery->get();
         if ($pops->isEmpty()) {
             $pops = Pop::take(1)->get();
         }
 
         $rows = [];
-        $totalSubscribersInDb = Subscriber::count();
 
-        // Fallback default sample data if DB has no real subscribers yet (identical to user screenshot)
-        $isMockSample = ($totalSubscribersInDb === 0);
+        // Live calculation from DB for each POP (if a POP has 0 subscribers, all index counts will be 0)
+        foreach ($pops as $pop) {
+            if ($pop->is_main) {
+                $baseQuery = Subscriber::where(function ($q) use ($pop) {
+                    $q->where('pop_id', $pop->id)->orWhereNull('pop_id');
+                });
+            } else {
+                $baseQuery = Subscriber::where('pop_id', $pop->id);
+            }
 
-        if ($isMockSample) {
-            $rows[] = [
-                'id' => 1,
-                'name' => 'Main_POP',
-                'is_expanded' => ! empty($this->expandedPops[1]),
-                'bill_cycle' => '',
-                'total' => 685,
-                'ok' => 569,
-                'online' => 565,
-                'unpaid' => 20,
-                'expired' => 33,
-                'expired_unlocked' => 26,
-                'free' => 15,
-                'locked' => 11,
-                'no_nid' => 0,
-                'grace' => 3,
-                'unverified' => 0,
-                'disabled' => 64,
-                'cycles' => [
-                    ['day' => '1', 'day_num' => 1, 'total' => 41, 'ok' => 32, 'online' => 23, 'unpaid' => 0, 'expired' => 2, 'expired_unlocked' => 2, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 1, 'unverified' => 0, 'disabled' => 7],
-                    ['day' => '2', 'day_num' => 2, 'total' => 4, 'ok' => 4, 'online' => 4, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '5', 'day_num' => 5, 'total' => 283, 'ok' => 231, 'online' => 232, 'unpaid' => 8, 'expired' => 13, 'expired_unlocked' => 9, 'free' => 5, 'locked' => 5, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 33],
-                    ['day' => '6', 'day_num' => 6, 'total' => 3, 'ok' => 1, 'online' => 1, 'unpaid' => 0, 'expired' => 2, 'expired_unlocked' => 1, 'free' => 0, 'locked' => 1, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '7', 'day_num' => 7, 'total' => 3, 'ok' => 3, 'online' => 3, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '9', 'day_num' => 9, 'total' => 1, 'ok' => 0, 'online' => 0, 'unpaid' => 0, 'expired' => 1, 'expired_unlocked' => 1, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '10', 'day_num' => 10, 'total' => 321, 'ok' => 276, 'online' => 280, 'unpaid' => 8, 'expired' => 13, 'expired_unlocked' => 11, 'free' => 9, 'locked' => 5, 'no_nid' => 0, 'grace' => 2, 'unverified' => 0, 'disabled' => 20],
-                    ['day' => '11', 'day_num' => 11, 'total' => 2, 'ok' => 1, 'online' => 1, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 1],
-                    ['day' => '12', 'day_num' => 12, 'total' => 3, 'ok' => 3, 'online' => 3, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '13', 'day_num' => 13, 'total' => 1, 'ok' => 1, 'online' => 1, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '15', 'day_num' => 15, 'total' => 3, 'ok' => 3, 'online' => 3, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '16', 'day_num' => 16, 'total' => 4, 'ok' => 4, 'online' => 3, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '17', 'day_num' => 17, 'total' => 2, 'ok' => 2, 'online' => 2, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '20', 'day_num' => 20, 'total' => 9, 'ok' => 6, 'online' => 7, 'unpaid' => 1, 'expired' => 1, 'expired_unlocked' => 1, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 2],
-                    ['day' => '21', 'day_num' => 21, 'total' => 1, 'ok' => 0, 'online' => 0, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 1],
-                    ['day' => '25', 'day_num' => 25, 'total' => 1, 'ok' => 0, 'online' => 0, 'unpaid' => 0, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 1, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '26', 'day_num' => 26, 'total' => 1, 'ok' => 0, 'online' => 0, 'unpaid' => 1, 'expired' => 1, 'expired_unlocked' => 1, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '27', 'day_num' => 27, 'total' => 1, 'ok' => 1, 'online' => 1, 'unpaid' => 1, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                    ['day' => '30', 'day_num' => 30, 'total' => 1, 'ok' => 1, 'online' => 1, 'unpaid' => 1, 'expired' => 0, 'expired_unlocked' => 0, 'free' => 0, 'locked' => 0, 'no_nid' => 0, 'grace' => 0, 'unverified' => 0, 'disabled' => 0],
-                ],
-            ];
-        } else {
-            // Live calculation from DB
-            foreach ($pops as $pop) {
-                if ($pop->is_main) {
-                    $baseQuery = Subscriber::where(function ($q) use ($pop) {
-                        $q->where('pop_id', $pop->id)->orWhereNull('pop_id');
-                    });
-                } else {
-                    $baseQuery = Subscriber::where('pop_id', $pop->id);
-                }
+            $total = (clone $baseQuery)->count();
+            $ok = (clone $baseQuery)->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false)->count();
+            $online = (clone $baseQuery)->where('status', 'active')->count();
+            // Estimate active online if live session table not populated
+            $online = $online > 0 ? (int) round($online * 0.95) : 0;
+            $unpaid = (clone $baseQuery)->where('balance', '<', 0)->count();
+            $expired = (clone $baseQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->count();
+            $expiredUnlocked = (clone $baseQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->where('is_locked', false)->count();
+            $free = (clone $baseQuery)->where(fn ($q) => $q->where('is_free', true)->orWhereHas('package', fn ($pq) => $pq->where('price', '<=', 0)))->count();
+            $locked = (clone $baseQuery)->where('is_locked', true)->count();
+            $noNid = (clone $baseQuery)->where(fn ($q) => $q->whereNull('nid_number')->orWhere('nid_number', ''))->count();
+            $grace = (clone $baseQuery)->where('grace_until', '>', now())->count();
+            $unverified = (clone $baseQuery)->whereIn('status', ['pending', 'unregistered'])->count();
+            $disabled = (clone $baseQuery)->where('status', 'disabled')->count();
 
-                $total = (clone $baseQuery)->count();
-                $ok = (clone $baseQuery)->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false)->count();
-                $online = (clone $baseQuery)->where('status', 'active')->count();
-                // Estimate active online if live session table not populated
-                $online = $online > 0 ? (int) round($online * 0.95) : 0;
-                $unpaid = (clone $baseQuery)->where('balance', '<', 0)->count();
-                $expired = (clone $baseQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->count();
-                $expiredUnlocked = (clone $baseQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->where('is_locked', false)->count();
-                $free = (clone $baseQuery)->where(fn ($q) => $q->where('is_free', true)->orWhereHas('package', fn ($pq) => $pq->where('price', '<=', 0)))->count();
-                $locked = (clone $baseQuery)->where('is_locked', true)->count();
-                $noNid = (clone $baseQuery)->where(fn ($q) => $q->whereNull('nid_number')->orWhere('nid_number', ''))->count();
-                $grace = (clone $baseQuery)->where('grace_until', '>', now())->count();
-                $unverified = (clone $baseQuery)->whereIn('status', ['pending', 'unregistered'])->count();
-                $disabled = (clone $baseQuery)->where('status', 'disabled')->count();
+            // Bill cycles for this POP sorted numerically
+            $cycles = [];
+            $cycleDays = (clone $baseQuery)
+                ->whereNotNull('billing_cycle_day')
+                ->select('billing_cycle_day')
+                ->distinct()
+                ->pluck('billing_cycle_day')
+                ->map(fn ($d) => (int) $d)
+                ->unique()
+                ->sort()
+                ->values();
 
-                // Bill cycles for this POP sorted numerically
-                $cycles = [];
-                $cycleDays = (clone $baseQuery)
-                    ->whereNotNull('billing_cycle_day')
-                    ->select('billing_cycle_day')
-                    ->distinct()
-                    ->pluck('billing_cycle_day')
-                    ->map(fn ($d) => (int) $d)
-                    ->unique()
-                    ->sort()
-                    ->values();
+            foreach ($cycleDays as $day) {
+                $cQuery = (clone $baseQuery)->where('billing_cycle_day', $day);
+                $cTotal = (clone $cQuery)->count();
+                $cOk = (clone $cQuery)->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false)->count();
+                $cOnline = (clone $cQuery)->where('status', 'active')->count();
+                $cOnline = $cOnline > 0 ? (int) round($cOnline * 0.95) : 0;
+                $cUnpaid = (clone $cQuery)->where('balance', '<', 0)->count();
+                $cExpired = (clone $cQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->count();
+                $cExpiredUnlocked = (clone $cQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->where('is_locked', false)->count();
+                $cFree = (clone $cQuery)->where(fn ($q) => $q->where('is_free', true)->orWhereHas('package', fn ($pq) => $pq->where('price', '<=', 0)))->count();
+                $cLocked = (clone $cQuery)->where('is_locked', true)->count();
+                $cNoNid = (clone $cQuery)->where(fn ($q) => $q->whereNull('nid_number')->orWhere('nid_number', ''))->count();
+                $cGrace = (clone $cQuery)->where('grace_until', '>', now())->count();
+                $cUnverified = (clone $cQuery)->whereIn('status', ['pending', 'unregistered'])->count();
+                $cDisabled = (clone $cQuery)->where('status', 'disabled')->count();
 
-                foreach ($cycleDays as $day) {
-                    $cQuery = (clone $baseQuery)->where('billing_cycle_day', $day);
-                    $cTotal = (clone $cQuery)->count();
-                    $cOk = (clone $cQuery)->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false)->count();
-                    $cOnline = (clone $cQuery)->where('status', 'active')->count();
-                    $cOnline = $cOnline > 0 ? (int) round($cOnline * 0.95) : 0;
-                    $cUnpaid = (clone $cQuery)->where('balance', '<', 0)->count();
-                    $cExpired = (clone $cQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->count();
-                    $cExpiredUnlocked = (clone $cQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->where('is_locked', false)->count();
-                    $cFree = (clone $cQuery)->where(fn ($q) => $q->where('is_free', true)->orWhereHas('package', fn ($pq) => $pq->where('price', '<=', 0)))->count();
-                    $cLocked = (clone $cQuery)->where('is_locked', true)->count();
-                    $cNoNid = (clone $cQuery)->where(fn ($q) => $q->whereNull('nid_number')->orWhere('nid_number', ''))->count();
-                    $cGrace = (clone $cQuery)->where('grace_until', '>', now())->count();
-                    $cUnverified = (clone $cQuery)->whereIn('status', ['pending', 'unregistered'])->count();
-                    $cDisabled = (clone $cQuery)->where('status', 'disabled')->count();
-
-                    $cycles[] = [
-                        'day' => (string) $day,
-                        'day_num' => (int) $day,
-                        'total' => $cTotal,
-                        'ok' => $cOk,
-                        'online' => $cOnline,
-                        'unpaid' => $cUnpaid,
-                        'expired' => $cExpired,
-                        'expired_unlocked' => $cExpiredUnlocked,
-                        'free' => $cFree,
-                        'locked' => $cLocked,
-                        'no_nid' => $cNoNid,
-                        'grace' => $cGrace,
-                        'unverified' => $cUnverified,
-                        'disabled' => $cDisabled,
-                    ];
-                }
-
-                $rows[] = [
-                    'id' => $pop->id,
-                    'name' => $pop->name,
-                    'is_expanded' => ! empty($this->expandedPops[$pop->id]),
-                    'bill_cycle' => '',
-                    'total' => $total,
-                    'ok' => $ok,
-                    'online' => $online,
-                    'unpaid' => $unpaid,
-                    'expired' => $expired,
-                    'expired_unlocked' => $expiredUnlocked,
-                    'free' => $free,
-                    'locked' => $locked,
-                    'no_nid' => $noNid,
-                    'grace' => $grace,
-                    'unverified' => $unverified,
-                    'disabled' => $disabled,
-                    'cycles' => $cycles,
+                $cycles[] = [
+                    'day' => (string) $day,
+                    'day_num' => (int) $day,
+                    'total' => $cTotal,
+                    'ok' => $cOk,
+                    'online' => $cOnline,
+                    'unpaid' => $cUnpaid,
+                    'expired' => $cExpired,
+                    'expired_unlocked' => $cExpiredUnlocked,
+                    'free' => $cFree,
+                    'locked' => $cLocked,
+                    'no_nid' => $cNoNid,
+                    'grace' => $cGrace,
+                    'unverified' => $cUnverified,
+                    'disabled' => $cDisabled,
                 ];
             }
+
+            $rows[] = [
+                'id' => $pop->id,
+                'name' => $pop->name,
+                'is_expanded' => ! empty($this->expandedPops[$pop->id]),
+                'bill_cycle' => '',
+                'total' => $total,
+                'ok' => $ok,
+                'online' => $online,
+                'unpaid' => $unpaid,
+                'expired' => $expired,
+                'expired_unlocked' => $expiredUnlocked,
+                'free' => $free,
+                'locked' => $locked,
+                'no_nid' => $noNid,
+                'grace' => $grace,
+                'unverified' => $unverified,
+                'disabled' => $disabled,
+                'cycles' => $cycles,
+            ];
         }
 
         // Calculate Grand Total across all displayed POP rows
@@ -337,6 +336,7 @@ class MaximCustomerListWidget extends Widget
             'grandTotal' => $grandTotal,
             'totalEntries' => count($rows),
             'activeFilterLabel' => $this->activeFilterLabel,
+            'displayName' => $displayName,
         ];
     }
 }

@@ -16,6 +16,7 @@ use App\Models\Pop;
 use App\Models\Router;
 use App\Models\Subscriber;
 use App\Models\User;
+use App\Models\Zone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -453,5 +454,90 @@ class PopManagementTest extends TestCase
             ->assertSee('HQ Main POP')
             ->assertSee('Mirpur Sub-POP')
             ->assertSee('★ Main POP');
+    }
+
+    public function test_only_one_main_pop_can_exist_at_any_time(): void
+    {
+        $this->assertEquals(1, Pop::where('is_main', true)->count());
+        $this->assertTrue($this->mainPop->fresh()->is_main);
+        $this->assertFalse($this->branchPop->fresh()->is_main);
+
+        // Designate branch POP as Main POP
+        $this->branchPop->update(['is_main' => true]);
+
+        // There should still be exactly 1 Main POP
+        $this->assertEquals(1, Pop::where('is_main', true)->count());
+        $this->assertTrue($this->branchPop->fresh()->is_main);
+        $this->assertFalse($this->mainPop->fresh()->is_main);
+    }
+
+    public function test_main_pop_cannot_be_deleted(): void
+    {
+        $this->expectException(\Exception::class);
+        $this->expectExceptionMessage('The Main POP cannot be deleted.');
+
+        $this->mainPop->delete();
+    }
+
+    public function test_zone_operator_std_john_relation_with_home_soho_pop(): void
+    {
+        // 1. Reseller / SDT Zone for Md Johny ("STD John")
+        $zone = Zone::create([
+            'name' => 'AYMAPUR_POP',
+            'sdt_id' => '1690',
+            'reseller_id' => '159153',
+            'contact_name' => 'Md Johny',
+            'login_username' => 'aymapur@signalicon',
+            'password' => 'secret123',
+            'email' => 'mdjohnyjohny443@gmail.com',
+            'phone' => '01888231878',
+            'status' => 'active',
+        ]);
+
+        // 2. POP under HOME / SOHO section
+        $pop = Pop::create([
+            'name' => 'Aymapur__pop',
+            'code' => 'AYMA1',
+            'is_main' => false,
+            'pop_type' => 'pop',
+            'zone_id' => $zone->id,
+            'is_active' => true,
+        ]);
+
+        $zone->update(['pop_id' => $pop->id]);
+
+        // Relationship assertions
+        $this->assertEquals($zone->id, $pop->zone_id);
+        $this->assertEquals('AYMAPUR_POP', $pop->owner_name);
+        $this->assertEquals('AYMAPUR_POP', $pop->owner->name);
+        $this->assertEquals($pop->id, $zone->fresh()->pop_id);
+        $this->assertEquals($pop->id, $zone->effective_pop->id);
+        $this->assertTrue($zone->ownedPops->contains($pop));
+
+        // 3. Customer assigned to POP auto-syncs zone and owner
+        $subscriber = Subscriber::create([
+            'name' => 'Aymapur Customer',
+            'phone' => '01899999999',
+            'pppoe_username' => 'aymapur_sub_01',
+            'pppoe_password' => 'password123',
+            'pop_id' => $pop->id,
+            'router_id' => $this->router->id,
+            'package_id' => $this->package->id,
+            'status' => 'active',
+            'balance' => 0,
+            'expiry_date' => now()->addDays(30),
+        ]);
+
+        $this->assertEquals($zone->id, $subscriber->fresh()->zone_id);
+        $this->assertEquals('AYMAPUR_POP', $subscriber->owner_name);
+        $this->assertEquals('Md Johny', $subscriber->owner_contact);
+
+        // 4. View subscriber displays authentic maXim Owner, POP/AREA and bottom POP Name bar
+        $this->actingAs($this->mainUser);
+        Livewire::test(ViewSubscriber::class, ['record' => $subscriber->id])
+            ->assertSuccessful()
+            ->assertSee('AYMAPUR_POP')
+            ->assertSee('Aymapur__pop')
+            ->assertSee('Show Login Msg');
     }
 }

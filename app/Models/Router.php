@@ -31,4 +31,9 @@ class Router extends Model
     {
         return $this->hasMany(Subscriber::class);
     }
+
+    public function unauthorizedCustomers()
+    {
+        return $this->hasMany(UnauthorizedCustomer::class);
+    }
 }

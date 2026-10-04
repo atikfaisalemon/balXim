@@ -9,6 +9,7 @@ use App\Models\Pop;
 use App\Models\Router;
 use App\Models\Subscriber;
 use App\Models\User;
+use App\Models\Zone;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -326,5 +327,58 @@ class MaximCustomerListWidgetTest extends TestCase
             'matrixBillCycle' => 5,
             'matrixFilter' => 'NE',
         ]));
+    }
+
+    public function test_maxim_widget_displays_zone_owner_branding_and_pops(): void
+    {
+        $zone = Zone::create([
+            'name' => 'AYMAPUR_POP',
+            'sdt_id' => '1690',
+            'reseller_id' => '159153',
+            'contact_name' => 'Md Johny',
+            'login_username' => 'aymapur@signalicon',
+            'password' => 'secret123',
+            'status' => 'active',
+        ]);
+
+        $aymapurPop = Pop::create([
+            'name' => 'Aymapur__pop',
+            'code' => 'AYM-POP',
+            'is_main' => false,
+            'zone_id' => $zone->id,
+        ]);
+
+        $zone->update(['pop_id' => $aymapurPop->id]);
+
+        Subscriber::create([
+            'name' => 'Johny Customer',
+            'phone' => '01888231878',
+            'pppoe_username' => 'aymapur_cust_1',
+            'pppoe_password' => 'secret123',
+            'pop_id' => $aymapurPop->id,
+            'router_id' => $this->router->id,
+            'package_id' => $this->package->id,
+            'status' => 'active',
+            'balance' => 0,
+            'expiry_date' => now()->addDays(20),
+        ]);
+
+        $operatorUser = User::where('username', 'aymapur@signalicon')->first();
+        $this->assertNotNull($operatorUser);
+        $this->assertEquals($aymapurPop->id, $operatorUser->pop_id);
+
+        // 1. Admin selecting AYMAPUR_POP owner shows AYMAPUR_POP green branding and Aymapur__pop row
+        $this->actingAs($this->admin);
+        Livewire::test(MaximCustomerListWidget::class)
+            ->call('selectOwner', $aymapurPop->id)
+            ->assertSee('AYMAPUR_POP')
+            ->assertSee('Aymapur__pop');
+
+        // 2. Zone Operator logged in automatically sees their AYMAPUR_POP branding and Aymapur__pop row
+        $this->actingAs($operatorUser);
+        Livewire::test(MaximCustomerListWidget::class)
+            ->assertSee('AYMAPUR_POP')
+            ->assertSee('Aymapur__pop')
+            ->assertDontSee('Main_POP');
     }
 }

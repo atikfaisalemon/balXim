@@ -1,48 +1,42 @@
 <x-filament-widgets::widget>
-<div x-data="{
-    search: '',
-    copyTable() {
-        const el = document.getElementById('maxim_matrix_table');
-        if (!el) return;
-        let text = '';
-        for (let row of el.rows) {
-            let rowText = [];
-            for (let cell of row.cells) {
-                rowText.push(cell.innerText.trim().replace(/\n/g, ' '));
-            }
-            text += rowText.join('\t') + '\n';
+<div x-data="{ search: '' }" class="w-full bg-white dark:bg-gray-900 rounded-lg p-3 shadow-sm border border-gray-200 dark:border-gray-800 font-sans text-xs">
+<script>
+window.copyMaximMatrixTable = function() {
+    const el = document.getElementById('maxim_matrix_table');
+    if (!el) return;
+    let text = '';
+    for (let row of el.rows) {
+        let rowText = [];
+        for (let cell of row.cells) {
+            rowText.push(cell.innerText.trim().replace(/\n/g, ' '));
         }
-        navigator.clipboard.writeText(text).then(() => {
-            alert('Table copied to clipboard!');
-        });
-    },
-    exportCsv() {
-        const el = document.getElementById('maxim_matrix_table');
-        if (!el) return;
-        let csv = [];
-        for (let row of el.rows) {
-            let rowData = [];
-            for (let cell of row.cells) {
-                let cellText = cell.innerText.trim().replace(/\n/g, ' ').replace(/\"/g, '\"\"');
-                rowData.push('\"' + cellText + '\"');
-            }
-            csv.push(rowData.join(','));
-        }
-        let csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv.join('\n'));
-        let link = document.createElement('a');
-        link.setAttribute('href', csvContent);
-        link.setAttribute('download', 'listicustomers_summary.csv');
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    },
-    exportExcel() {
-        this.exportCsv();
-    },
-    printPdf() {
-        window.print();
+        text += rowText.join('\t') + '\n';
     }
-}" class="w-full bg-white dark:bg-gray-900 rounded-lg p-3 shadow-sm border border-gray-200 dark:border-gray-800 font-sans text-xs">
+    navigator.clipboard.writeText(text).then(() => {
+        alert('Table copied to clipboard!');
+    });
+};
+window.exportMaximMatrixCsv = function() {
+    const el = document.getElementById('maxim_matrix_table');
+    if (!el) return;
+    let csv = [];
+    for (let row of el.rows) {
+        let rowData = [];
+        for (let cell of row.cells) {
+            let cellText = cell.innerText.trim().replace(/\n/g, ' ').replace(/"/g, '""');
+            rowData.push('"' + cellText + '"');
+        }
+        csv.push(rowData.join(','));
+    }
+    let csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv.join('\n'));
+    let link = document.createElement('a');
+    link.setAttribute('href', csvContent);
+    link.setAttribute('download', 'listicustomers_summary.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+};
+</script>
 
     <!-- Top: Select Owner Box (Matches maXim #FFCC66 Card) -->
     <div style="max-width: 480px; margin: 0 auto 12px auto; border: 1px solid #d4b106; border-radius: 4px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
@@ -53,19 +47,15 @@
             <select wire:change="selectOwner($event.target.value)" style="width: 100%; padding: 5px 8px; border: 1px solid #aaa; border-radius: 3px; font-size: 13px; color: #111; background-color: #fff; font-weight: 500;">
                 <option value=""></option>
                 @foreach($owners as $owner)
-                    <option value="{{ $owner->id }}" @selected($selectedOwner == $owner->id)>{{ $owner->name }}</option>
+                    <option value="{{ $owner->id }}" @selected($selectedOwner == $owner->id)>{{ $owner->owner_label ?? $owner->name }}</option>
                 @endforeach
             </select>
         </div>
     </div>
 
-    @php
-        $selectedOwnerModel = $selectedOwner ? \App\Models\Pop::find($selectedOwner) : null;
-        $displayName = $selectedOwnerModel ? $selectedOwnerModel->name : 'Signal Icon';
-    @endphp
     <!-- Green Company Branding (#009900) -->
     <div style="text-align: center; margin-bottom: 10px;">
-        <span style="color: #009900; font-size: 22px; font-weight: bold; letter-spacing: 0.5px;">{{ $displayName }}</span>
+        <span style="color: #009900; font-size: 22px; font-weight: bold; letter-spacing: 0.5px;">{{ $displayName ?? 'Signal Icon' }}</span>
     </div>
 
     <!-- Active Filter Indicator Banner -->
@@ -89,10 +79,10 @@
                 </button>
             @endif
             <div style="display: inline-flex; border: 1px solid #aaa; border-radius: 3px; overflow: hidden; background: #fff;">
-                <button type="button" @click="copyTable()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Copy</button>
-                <button type="button" @click="exportExcel()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
-                <button type="button" @click="exportCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
-                <button type="button" @click="printPdf()" style="background: #fdfdfd; border: none; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
+                <button type="button" onclick="window.copyMaximMatrixTable()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Copy</button>
+                <button type="button" onclick="window.exportMaximMatrixCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
+                <button type="button" onclick="window.exportMaximMatrixCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
+                <button type="button" onclick="window.print()" style="background: #fdfdfd; border: none; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
             </div>
         </div>
         <div style="display: flex; align-items: center;">

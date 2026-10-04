@@ -25,18 +25,23 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. POP Infrastructure
-        $mainPop = Pop::firstOrCreate(
-            ['code' => 'POP-MAIN'],
+        // 1. POP Infrastructure (Authentic maXim Central Main POP)
+        $mainPop = Pop::updateOrCreate(
+            ['code' => 'MAIN'],
             [
-                'name' => 'Main Headquarters POP',
+                'name' => 'Main_POP',
+                'customer_prefix' => 'MAIN',
                 'is_main' => true,
+                'pop_type' => 'pop',
                 'manager_name' => 'Md. Atik Faisal',
                 'phone' => '01700000001',
                 'email' => 'hq@signal.com',
                 'address' => 'Core Datacenter, Mohakhali, Dhaka',
                 'permissions' => null, // Main POP has all permissions inherently
                 'is_active' => true,
+                'mac_require' => true,
+                'mac_auth' => false,
+                'enable_expiry' => true,
             ]
         );
 
@@ -310,21 +315,10 @@ class DatabaseSeeder extends Seeder
         );
 
         // 6.1 Authentic maXim POPs
-        $popMain = Pop::updateOrCreate(
-            ['code' => 'MAIN'],
-            [
-                'name' => 'Main_POP',
-                'is_main' => true,
-                'pop_type' => 'pop',
-                'zone_id' => null,
-                'router_id' => $router->id,
-                'is_active' => true,
-                'customer_prefix' => 'MAIN',
-                'mac_require' => true,
-                'mac_auth' => false,
-                'enable_expiry' => true,
-            ]
-        );
+        $popMain = $mainPop;
+        $popMain->update([
+            'router_id' => $router->id,
+        ]);
 
         $popAladipur = Pop::updateOrCreate(
             ['code' => 'ALAD'],
@@ -394,6 +388,11 @@ class DatabaseSeeder extends Seeder
                 'enable_expiry' => true,
             ]
         );
+
+        // Link Zones to their respective POPs
+        $zoneAladipur->update(['pop_id' => $popAladipur->id]);
+        $zoneAymapur->update(['pop_id' => $popAymapur1->id]);
+        $zoneMortuzapur->update(['pop_id' => $popMortuzapur->id]);
 
         // 6.1.1 Zone Operator Users for login
         User::updateOrCreate(

@@ -161,12 +161,15 @@ class ZoneOperatorSeeder extends Seeder
                 ->orWhere('login_username', $data['login_username'])
                 ->first();
 
+            $matchingPop = Pop::where('zone_id', $zone?->id)->first()
+                ?? Pop::where('name', $data['name'])->first();
+
             $payload = [
                 'name' => $data['name'],
                 'sdt_id' => $data['sdt_id'],
                 'reseller_id' => $data['reseller_id'],
                 'cid' => $data['cid'],
-                'pop_id' => $zone?->pop_id ?? $mainPop?->id,
+                'pop_id' => $matchingPop?->id ?? $zone?->pop_id ?? $mainPop?->id,
                 'login_username' => $data['login_username'],
                 'contact_name' => $data['contact_name'],
                 'email' => $data['email'],

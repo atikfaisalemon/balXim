@@ -169,9 +169,53 @@ class ListSubscribers extends ListRecords
         if ($billCycle !== null) {
             $this->bill_cycle = (string) $billCycle;
         }
-        if ($filter !== null || $popId !== null || $billCycle !== null) {
+        if ($filter !== null) {
             $this->viewMode = 'list';
         }
+        $this->pageNumber = 1;
+        $this->resetTable();
+    }
+
+    #[On('owner-selected')]
+    public function updateSelectedOwner(?int $popId = null): void
+    {
+        $this->matrixPopId = $popId;
+        $this->pop_id = $popId ? (string) $popId : '';
+        $this->resetTable();
+    }
+
+    public function getAvailableOwners(): Collection
+    {
+        $user = Auth::user();
+        $isZoneOperator = $user && ! $user->isMainPop();
+
+        $ownersQuery = Pop::with('zone');
+        if ($isZoneOperator) {
+            $zonePopId = $user->pop_id ?? null;
+            if ($zonePopId) {
+                $ownersQuery->where('id', $zonePopId);
+            }
+        } else {
+            $ownersQuery->where('is_main', false);
+        }
+
+        return $ownersQuery->orderBy('name')->get()->map(function (Pop $pop) {
+            $zone = $pop->zone;
+            if ($zone) {
+                $resellerId = $zone->reseller_id ?: $zone->sdt_id;
+                $pop->owner_label = $resellerId ? "{$zone->name} ({$resellerId})" : $zone->name;
+            } else {
+                $pop->owner_label = $pop->name;
+            }
+
+            return $pop;
+        });
+    }
+
+    public function selectOwner(?string $popId = null): void
+    {
+        $this->pop_id = $popId !== null && $popId !== '' ? (string) $popId : '';
+        $this->matrixPopId = $this->pop_id ? (int) $this->pop_id : null;
         $this->pageNumber = 1;
         $this->resetTable();
     }
@@ -790,9 +834,22 @@ class ListSubscribers extends ListRecords
             }
         }
 
-        // 9. Reseller / Owner
+        // 9. Reseller / Owner (SDT / Zone)
         if (! empty($this->reseller_id) && $this->reseller_id !== '-1') {
-            $query->where('pop_id', (int) $this->reseller_id);
+            $zone = Zone::where('reseller_id', $this->reseller_id)
+                ->orWhere('id', (int) $this->reseller_id)
+                ->first();
+            if ($zone) {
+                $zonePopId = $zone->pop_id ?? Pop::where('zone_id', $zone->id)->value('id');
+                $query->where(function ($q) use ($zone, $zonePopId) {
+                    $q->where('zone_id', $zone->id);
+                    if ($zonePopId) {
+                        $q->orWhere('pop_id', $zonePopId);
+                    }
+                });
+            } else {
+                $query->where('pop_id', (int) $this->reseller_id);
+            }
         }
 
         // 10. Search

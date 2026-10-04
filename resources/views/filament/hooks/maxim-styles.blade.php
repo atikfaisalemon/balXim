@@ -214,6 +214,24 @@
 
     .fi-sidebar-nav {
         padding-top: 4px !important;
+        padding-bottom: 16px !important;
+        gap: 3px !important;
+        row-gap: 3px !important;
+    }
+
+    .fi-sidebar-nav-groups {
+        gap: 2px !important;
+        row-gap: 2px !important;
+    }
+
+    .fi-sidebar-group {
+        gap: 1px !important;
+        row-gap: 1px !important;
+    }
+
+    .fi-sidebar-group-items {
+        gap: 1px !important;
+        row-gap: 1px !important;
     }
 
     /* Group Labels & Dropdown Headers (e.g. DASHBOARD, SDT / ZONE, HOME / SOHO) */
@@ -261,8 +279,8 @@
         font-size: 13px !important;
         font-weight: 500 !important;
         border-radius: 3px !important;
-        padding: 7px 10px !important;
-        margin: 1px 6px !important;
+        padding: 6px 10px !important;
+        margin: 1px 4px !important;
         transition: background-color 0.15s, color 0.15s !important;
     }
 
@@ -386,6 +404,10 @@
     }
 
     /* Buttons - maXim style */
+    .fi-btn {
+        border-radius: 3px !important;
+    }
+
     .fi-btn-primary,
     .fi-btn[type="submit"] {
         background-color: var(--maxim-cyan) !important;
@@ -423,10 +445,140 @@
         box-shadow: 0 0 0 0.2rem rgba(0,123,255,.25) !important;
     }
 
+    /* =========================================================
+       Page Header, Breadcrumbs & Header Actions - Compact maXim
+       ========================================================= */
+
+    /* Compact Page Section Spacing */
+    .fi-page > section {
+        padding-top: 4px !important;
+        padding-bottom: 16px !important;
+        row-gap: 10px !important;
+        gap: 10px !important;
+    }
+
+    /* Compact Header Container */
+    .fi-header {
+        gap: 6px !important;
+        row-gap: 6px !important;
+        margin-bottom: 0 !important;
+        padding: 0 !important;
+    }
+
     /* Breadcrumbs */
     .fi-breadcrumbs {
-        font-size: 12px !important;
-        margin-bottom: 10px !important;
+        font-size: 11px !important;
+        margin-bottom: 2px !important;
+        line-height: 1.2 !important;
+    }
+
+    .fi-breadcrumbs ol,
+    .fi-breadcrumbs li {
+        font-size: 11px !important;
+        line-height: 1.2 !important;
+        gap: 4px !important;
+    }
+
+    .fi-breadcrumbs a,
+    .fi-breadcrumbs span {
+        font-size: 11px !important;
+        color: #6c757d !important;
+        font-weight: 500 !important;
+    }
+
+    .fi-breadcrumbs a:hover {
+        color: var(--maxim-cyan) !important;
+    }
+
+    .fi-breadcrumbs svg,
+    .fi-breadcrumbs .fi-breadcrumbs-item-separator {
+        width: 10px !important;
+        height: 10px !important;
+        color: #adb5bd !important;
+    }
+
+    /* Page Heading (Title) */
+    .fi-header-heading {
+        font-size: 18px !important;
+        font-weight: 700 !important;
+        line-height: 1.2 !important;
+        letter-spacing: -0.2px !important;
+        color: #212529 !important;
+        margin: 0 !important;
+    }
+
+    /* Page Subheading */
+    .fi-header-subheading {
+        font-size: 11.5px !important;
+        margin-top: 2px !important;
+        color: #6c757d !important;
+        line-height: 1.3 !important;
+    }
+
+    /* Header Actions Container - Reset Tailwind sm:mt-7 offset */
+    .fi-header > div:last-child {
+        margin-top: 0 !important;
+        align-self: center !important;
+    }
+
+    .fi-header .fi-ac,
+    .fi-header-actions {
+        gap: 5px !important;
+        row-gap: 5px !important;
+        align-items: center !important;
+    }
+
+    /* Header Action Buttons - Small, Sleek & Compact */
+    .fi-header .fi-btn {
+        padding: 4px 9px !important;
+        min-height: 28px !important;
+        height: 28px !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        line-height: 1 !important;
+        border-radius: 3px !important;
+        gap: 4.5px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
+        white-space: nowrap !important;
+        letter-spacing: 0.1px !important;
+    }
+
+    .fi-header .fi-btn .fi-btn-label {
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        line-height: 1 !important;
+    }
+
+    .fi-header .fi-btn .fi-btn-icon,
+    .fi-header .fi-btn svg {
+        width: 13px !important;
+        height: 13px !important;
+        min-width: 13px !important;
+        max-width: 13px !important;
+    }
+
+    .fi-header .fi-btn .fi-btn-loading-indicator {
+        width: 13px !important;
+        height: 13px !important;
+    }
+
+    .fi-header .fi-btn .fi-badge {
+        font-size: 10px !important;
+        padding: 1px 4px !important;
+    }
+
+    /* Header Icon-only Buttons */
+    .fi-header .fi-icon-btn {
+        width: 28px !important;
+        height: 28px !important;
+        min-height: 28px !important;
+        padding: 4px !important;
+        border-radius: 3px !important;
+    }
+
+    .fi-header .fi-icon-btn svg {
+        width: 13px !important;
+        height: 13px !important;
     }
 
     /* Cards / Sections */
@@ -528,10 +680,10 @@
 
     /* Sidebar Quick Search Box */
     .maxim-sidebar-search-box {
-        padding: 10px 12px;
+        padding: 8px 10px !important;
         background-color: #1a1e21;
         border-bottom: 1px solid #2d3238;
-        margin-bottom: 4px;
+        margin-bottom: 2px !important;
     }
 
     .maxim-search-form {

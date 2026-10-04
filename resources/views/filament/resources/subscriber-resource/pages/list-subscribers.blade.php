@@ -8,87 +8,49 @@
         {{-- Index Mode: Only the POP Index Matrix is displayed (rendered via getHeaderWidgets). The customer list table is completely hidden. --}}
     @else
         {{-- List Mode: Customer List Page (Exact replica of maXim listcust-2) --}}
-        <div x-data="{
-            exportCsv() {
-                const el = document.getElementById('customer_table');
-                if (!el) return;
-                let csv = [];
-                for (let row of el.rows) {
-                    let rowData = [];
-                    for (let cell of row.cells) {
-                        let cellText = cell.innerText.trim().replace(/\n/g, ' ').replace(/\"/g, '\"\"');
-                        rowData.push('\"' + cellText + '\"');
-                    }
-                    csv.push(rowData.join(','));
+        <div class="flex flex-col gap-y-3 font-sans text-xs">
+        <script>
+        window.exportCustomerListCsv = function() {
+            const el = document.getElementById('customer_table');
+            if (!el) return;
+            let csv = [];
+            for (let row of el.rows) {
+                let rowData = [];
+                for (let cell of row.cells) {
+                    let cellText = cell.innerText.trim().replace(/\n/g, ' ').replace(/"/g, '""');
+                    rowData.push('"' + cellText + '"');
                 }
-                let csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv.join('\n'));
-                let link = document.createElement('a');
-                link.setAttribute('href', csvContent);
-                link.setAttribute('download', 'maxim_customer_list.csv');
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-            },
-            exportExcel() {
-                this.exportCsv();
-            },
-            printPdf() {
-                window.print();
+                csv.push(rowData.join(','));
             }
-        }" class="flex flex-col gap-y-3 font-sans text-xs">
-
-            {{-- 1. Navigation & Filter Breadcrumb Bar --}}
-            <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded px-4 py-2.5 shadow-sm">
-                <div class="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        wire:click="showPopIndex"
-                        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded shadow-sm transition"
-                        title="Return to POP Index"
-                    >
-                        <i class="fa fa-arrow-left"></i>
-                        POP Summary / Index
-                    </button>
-
-                    @php
-                        $popName = $this->matrixPopId ? \App\Models\Pop::find($this->matrixPopId)?->name : ($this->pop_id && $this->pop_id !== '-1' ? \App\Models\Pop::find($this->pop_id)?->name : 'All POPs / Main_POP');
-                    @endphp
-                    <button
-                        type="button"
-                        wire:click="showPopIndex"
-                        class="px-3 py-1.5 text-xs font-bold text-gray-800 dark:text-gray-200 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded border border-gray-300 dark:border-gray-700 transition"
-                    >
-                        {{ $popName }}
-                    </button>
-
-                    @if($this->matrixBillCycle || ($this->bill_cycle && $this->bill_cycle !== '-1'))
-                        <span class="inline-flex items-center px-2.5 py-1 text-xs font-semibold text-amber-800 bg-amber-100 dark:bg-amber-900/60 dark:text-amber-300 rounded border border-amber-300 dark:border-amber-700">
-                            Cycle Day: {{ $this->matrixBillCycle ?: $this->bill_cycle }}
-                        </span>
-                    @endif
-
-                    @if($this->matrixFilter || ($this->s_exp && $this->s_exp !== 'ND'))
-                        <span class="inline-flex items-center px-2.5 py-1 text-xs font-semibold text-indigo-800 bg-indigo-100 dark:bg-indigo-900/60 dark:text-indigo-300 rounded border border-indigo-300 dark:border-indigo-700">
-                            Filter: {{ strtoupper($this->matrixFilter ?: $this->s_exp) }}
-                        </span>
-                    @endif
-                </div>
-
-                <div class="flex items-center gap-2">
-                    <button
-                        type="button"
-                        wire:click="showPopIndex"
-                        class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 border border-gray-300 dark:border-gray-700 rounded transition"
-                    >
-                        ✖ Reset / Back to POP Index
-                    </button>
-                </div>
-            </div>
+            let csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv.join('\n'));
+            let link = document.createElement('a');
+            link.setAttribute('href', csvContent);
+            link.setAttribute('download', 'maxim_customer_list.csv');
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+        </script>
 
             @php
                 $stats = $this->getCustomerListStats();
                 $customers = $this->subscribersList;
             @endphp
+
+            {{-- Top: Select Owner Box (Matches maXim #FFCC66 Card - Always on top) --}}
+            <div style="max-width: 480px; margin: 0 auto 12px auto; border: 1px solid #d4b106; border-radius: 4px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
+                <div style="background-color: #FFCC66; border-bottom: 1px solid #d4b106; padding: 6px 12px; text-align: center; font-weight: bold; color: #000; font-size: 13px;">
+                    Select Owner
+                </div>
+                <div style="background-color: #f0f0f0; padding: 8px 14px; text-align: center;">
+                    <select wire:change="selectOwner($event.target.value)" style="width: 100%; padding: 5px 8px; border: 1px solid #aaa; border-radius: 3px; font-size: 13px; color: #111; background-color: #fff; font-weight: 500;">
+                        <option value=""></option>
+                        @foreach($this->getAvailableOwners() as $owner)
+                            <option value="{{ $owner->id }}" @selected(($this->matrixPopId ?: $this->pop_id) == $owner->id)>{{ $owner->owner_label ?? $owner->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </div>
 
             {{-- 2. Funnel Icon Button (Toggle Filter Area) --}}
             <div style="margin-top: 6px; margin-bottom: 6px;">
@@ -168,7 +130,7 @@
                                 <div>
                                     <label style="font-weight: bold; font-size: 12px; display: block; margin-bottom: 4px; color: #212529;">POP</label>
                                     <select wire:model="pop_id" class="form-control" style="width: 100%; height: 31px; padding: 3px 6px; font-size: 12px; border: 1px solid #ced4da; border-radius: 4px; background: #fff; color: #333;">
-                                        <option value="">Select POP</option>
+                                        <option value="">ALL POPs</option>
                                         @foreach($this->popsList as $p)
                                             <option value="{{ $p->id }}">{{ $p->name }}</option>
                                         @endforeach
@@ -351,9 +313,9 @@
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
                     <div class="dt-buttons" style="display: inline-flex; border: 1px solid #aaa; border-radius: 3px; overflow: hidden; background: #fff;">
-                        <button type="button" @click="exportExcel()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
-                        <button type="button" @click="exportCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
-                        <button type="button" @click="printPdf()" style="background: #fdfdfd; border: none; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
+                        <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
+                        <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
+                        <button type="button" onclick="window.print()" style="background: #fdfdfd; border: none; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
                     </div>
 
                     <div style="font-size: 12.5px; color: #333;">
@@ -435,7 +397,7 @@
                             <th style="padding: 7px 8px; border: 1px solid #138496; cursor: pointer; user-select: none;">
                                 ↑ IP ↓
                             </th>
-                            <th style="padding: 7px 8px; border: 1px solid #138496; cursor: pointer; user-select: none;">
+                            <th wire:click="sortBy('pop_id')" style="padding: 7px 8px; border: 1px solid #138496; cursor: pointer; user-select: none;">
                                 ↑ POP ↓
                             </th>
                             <th style="padding: 7px 8px; border: 1px solid #138496; cursor: pointer; user-select: none;">
@@ -548,7 +510,11 @@
                                 <td style="padding: 4px 6px; border: 1px solid #dee2e6;">{{ $sub->road_no }}</td>
                                 <td style="padding: 4px 6px; border: 1px solid #dee2e6;">{{ $sub->area?->name ?? $sub->address }}</td>
                                 <td style="padding: 4px 6px; border: 1px solid #dee2e6;">{{ $sub->static_ip }}</td>
-                                <td style="padding: 4px 6px; border: 1px solid #dee2e6;">{{ $sub->pop?->name ?? 'Main_POP' }}</td>
+                                <td style="padding: 4px 6px; border: 1px solid #dee2e6; white-space: nowrap;">
+                                    <a href="javascript:void(0)" wire:click="showCustomerList({{ $sub->effective_pop?->id ?? $sub->pop_id ?? 1 }}, 'all')" style="color: #0044cc; text-decoration: underline; font-weight: 500;" title="Filter customers for {{ $sub->pop_name }}">
+                                        {{ $sub->pop_name }}
+                                    </a>
+                                </td>
                                 <td style="padding: 4px 6px; border: 1px solid #dee2e6;">{{ \App\Models\Subscriber::CONNECTION_TYPES[$sub->connection_type] ?? ($sub->connection_type ?? 'Home (PPPoE)') }}</td>
                                 <td style="padding: 4px 6px; border: 1px solid #dee2e6; text-align: right;">{{ number_format($sub->is_free ? 0 : ($sub->package?->price ?? $sub->net_monthly_bill ?? 450), 0) }}</td>
                                 <td style="padding: 4px 6px; border: 1px solid #dee2e6;">{{ $sub->box?->name }}</td>

@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\Subscriber;
+use App\Models\UnauthorizedCustomer;
 use App\Services\MikrotikService;
 use Illuminate\Support\Facades\Log;
 
@@ -16,6 +17,7 @@ class SubscriberObserver
     public function created(Subscriber $subscriber): void
     {
         $this->syncWithRouter($subscriber);
+        UnauthorizedCustomer::where('username', $subscriber->pppoe_username)->delete();
     }
 
     /**

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Pop extends Model
 {
@@ -48,6 +50,37 @@ class Pop extends Model
         'is_store' => 'boolean',
         'uplink_length' => 'decimal:2',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Pop $pop) {
+            if ($pop->is_main) {
+                // Demote all other POPs so there is always only one Main POP
+                static::where('id', '!=', $pop->id ?? 0)
+                    ->where('is_main', true)
+                    ->update(['is_main' => false]);
+            }
+        });
+
+        static::saved(function (Pop $pop) {
+            // When a POP is linked to a Zone (Owner), ensure the Zone is associated with this POP
+            if ($pop->zone_id) {
+                $mainPopId = static::where('is_main', true)->value('id');
+                Zone::where('id', $pop->zone_id)
+                    ->where(function ($q) use ($mainPopId) {
+                        $q->whereNull('pop_id')
+                            ->orWhere('pop_id', $mainPopId);
+                    })
+                    ->update(['pop_id' => $pop->id]);
+            }
+        });
+
+        static::deleting(function (Pop $pop) {
+            if ($pop->is_main) {
+                throw new \Exception('The Main POP cannot be deleted.');
+            }
+        });
+    }
 
     /**
      * Authentic maXim POP types
@@ -121,22 +154,22 @@ class Pop extends Model
         return $this->hasMany(DistributionBox::class);
     }
 
-    public function zone()
+    public function zone(): BelongsTo
     {
         return $this->belongsTo(Zone::class, 'zone_id');
     }
 
-    public function owner()
+    public function owner(): BelongsTo
     {
         return $this->belongsTo(Zone::class, 'zone_id');
     }
 
-    public function parent()
+    public function parent(): BelongsTo
     {
         return $this->belongsTo(Pop::class, 'parent_id');
     }
 
-    public function children()
+    public function children(): HasMany
     {
         return $this->hasMany(Pop::class, 'parent_id');
     }
@@ -154,6 +187,11 @@ class Pop extends Model
     public function getOwnerLabelAttribute(): string
     {
         return $this->zone?->name ?? 'Signal Icon';
+    }
+
+    public function getOwnerNameAttribute(): ?string
+    {
+        return $this->zone?->name ?? ($this->is_main ? 'Signal Icon' : null);
     }
 
     public function getRouterLabelAttribute(): string

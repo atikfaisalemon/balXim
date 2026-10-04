@@ -197,6 +197,7 @@ class SubscriberResource extends Resource
                             ->relationship('pop', 'name')
                             ->searchable()
                             ->preload()
+                            ->live()
                             ->default(function () {
                                 $user = Auth::user();
                                 if ($user && $user->isMainPop()) {
@@ -207,6 +208,14 @@ class SubscriberResource extends Resource
                             })
                             ->disabled(fn () => ! (Auth::user()?->isMainPop() ?? true))
                             ->dehydrated()
+                            ->afterStateUpdated(function (Forms\Set $set, ?int $state) {
+                                if ($state) {
+                                    $pop = Pop::find($state);
+                                    if ($pop?->zone_id) {
+                                        $set('zone_id', $pop->zone_id);
+                                    }
+                                }
+                            })
                             ->helperText('Main POP can reassign or transfer POP.'),
                         Forms\Components\Select::make('zone_id')
                             ->label('Zone / SDT')
@@ -214,6 +223,26 @@ class SubscriberResource extends Resource
                             ->searchable()
                             ->preload()
                             ->live()
+                            ->default(function () {
+                                $user = Auth::user();
+                                if ($user && ! $user->isMainPop()) {
+                                    return Zone::where('login_username', $user->username)->value('id')
+                                        ?? Zone::where('pop_id', $user->pop_id)->value('id');
+                                }
+
+                                return null;
+                            })
+                            ->disabled(fn () => ! (Auth::user()?->isMainPop() ?? true))
+                            ->dehydrated()
+                            ->afterStateUpdated(function (Forms\Set $set, ?int $state) {
+                                if ($state) {
+                                    $zone = Zone::find($state);
+                                    $popId = $zone?->pop_id ?? Pop::where('zone_id', $state)->value('id');
+                                    if ($popId) {
+                                        $set('pop_id', $popId);
+                                    }
+                                }
+                            })
                             ->createOptionForm([
                                 Forms\Components\TextInput::make('name')->label('Zone Name')->required(),
                                 Forms\Components\TextInput::make('sdt_id')->label('SDT ID'),
@@ -1536,6 +1565,11 @@ class SubscriberResource extends Resource
                 Infolists\Components\Section::make('Installation Location & Distribution Assignment')
                     ->icon('heroicon-o-map-pin')
                     ->schema([
+                        Infolists\Components\TextEntry::make('owner_label')
+                            ->label('Owner / Operator')
+                            ->state(fn (Subscriber $record): string => $record->zone ? "{$record->zone->name} (".($record->zone->contact_name ?: 'SDT '.$record->zone->sdt_id).')' : ($record->pop?->owner ? "{$record->pop->owner->name} ({$record->pop->owner->contact_name})" : 'Signal Icon (Main)'))
+                            ->badge()
+                            ->color('success'),
                         Infolists\Components\TextEntry::make('pop.name')
                             ->label('Assigned POP')
                             ->badge()

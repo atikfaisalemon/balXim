@@ -366,7 +366,7 @@
                 </div>
                 <div style="height: 20px; margin-top: 4px;"></div>
             </div>
-            <a href="/admin/subscribers" style="background: rgba(0, 0, 0, 0.16); padding: 7px 14px; display: flex; justify-content: space-between; align-items: center; color: #ffffff; font-size: 13.5px; font-weight: 700; text-decoration: none;">
+            <a href="/admin/unauthorized-customers-page" style="background: rgba(0, 0, 0, 0.16); padding: 7px 14px; display: flex; justify-content: space-between; align-items: center; color: #ffffff; font-size: 13.5px; font-weight: 700; text-decoration: none;">
                 <span>UnAuthorized Customers</span>
                 <span style="font-size: 15px; font-weight: 900;">&rsaquo;</span>
             </a>

@@ -122,7 +122,15 @@ class Zone extends Model
                 $user->mobile = $zone->phone;
                 $user->role = 'Operations';
                 $user->status = $zone->status === 'inactive' ? 'deactivated' : 'active';
-                $user->pop_id = $zone->pop_id;
+                $effectivePopId = $zone->pop_id;
+                if (! $effectivePopId || $effectivePopId === Pop::where('is_main', true)->value('id')) {
+                    $ownedPopId = Pop::where('zone_id', $zone->id)->value('id');
+                    if ($ownedPopId) {
+                        $effectivePopId = $ownedPopId;
+                        $zone->updateQuietly(['pop_id' => $ownedPopId]);
+                    }
+                }
+                $user->pop_id = $effectivePopId;
                 $user->district = $zone->district;
                 $user->thana = $zone->thana;
                 $user->address = $zone->address;
@@ -184,6 +192,16 @@ class Zone extends Model
     public function pop(): BelongsTo
     {
         return $this->belongsTo(Pop::class);
+    }
+
+    public function ownedPops(): HasMany
+    {
+        return $this->hasMany(Pop::class, 'zone_id');
+    }
+
+    public function getEffectivePopAttribute(): ?Pop
+    {
+        return $this->pop ?? $this->ownedPops()->first();
     }
 
     public function boxes(): HasMany
