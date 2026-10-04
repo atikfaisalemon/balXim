@@ -12,6 +12,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
@@ -26,6 +27,34 @@ class UserResource extends Resource
     protected static ?string $navigationLabel = 'List Users';
 
     protected static ?int $navigationSort = 1;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('users')) ?? false;
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('users')) ?? false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('users')) ?? false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('users')) ?? false;
+    }
 
     public static function getEloquentQuery(): Builder
     {

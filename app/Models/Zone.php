@@ -135,15 +135,9 @@ class Zone extends Model
                 $user->thana = $zone->thana;
                 $user->address = $zone->address;
 
-                if (! empty($zone->menu_permissions)) {
-                    $user->menu_permissions = $zone->menu_permissions;
-                }
-                if (! empty($zone->action_permissions)) {
-                    $user->action_permissions = $zone->action_permissions;
-                }
-                if (! empty($zone->account_heads)) {
-                    $user->account_heads = $zone->account_heads;
-                }
+                $user->menu_permissions = $zone->menu_permissions;
+                $user->action_permissions = $zone->action_permissions;
+                $user->account_heads = $zone->account_heads;
 
                 if (! empty($zone->password)) {
                     $user->password = $zone->password;
@@ -157,11 +151,8 @@ class Zone extends Model
             }
 
             if ($zone->pop) {
-                $combined = array_unique(array_merge(
-                    $zone->permissions ?? [],
-                    $zone->action_permissions ?? []
-                ));
-                $zone->pop->update(['permissions' => $combined]);
+                $targetPermissions = $zone->action_permissions ?? ($zone->permissions ?? []);
+                $zone->pop->update(['permissions' => $targetPermissions]);
             }
 
             // Auto-provision a dedicated cash collection drawer for this Zone

@@ -181,32 +181,36 @@ class User extends Authenticatable implements FilamentUser
         return $this->pop?->isMain() ?? false;
     }
 
+    public const PERMISSION_ALIASES = [
+        'create_subscribers' => 'add_subscriber',
+        'add_subscriber' => 'create_subscribers',
+        'edit_subscribers' => 'edit_subscriber',
+        'edit_subscriber' => 'edit_subscribers',
+        'delete_subscribers' => 'delete_subscriber',
+        'delete_subscriber' => 'delete_subscribers',
+        'renew_subscribers' => 'renew_subscriber',
+        'renew_subscriber' => 'renew_subscribers',
+        'change_passwords' => 'reset_passwords',
+        'change_password' => 'reset_passwords',
+        'reset_passwords' => 'change_password',
+        'collect_payments' => 'add_payment',
+        'add_payment' => 'collect_payments',
+        'manage_routers' => 'sync_mikrotik',
+        'sync_mikrotik' => 'manage_routers',
+        'manage_packages' => 'change_package',
+        'change_package' => 'manage_packages',
+    ];
+
     /**
      * Check if user's POP / Zone has permission for a specific feature.
      */
     public function hasPopPermission(string $permission): bool
     {
-        if ($this->isMainPop()) {
+        if ($this->isMainPop() && empty($this->action_permissions)) {
             return true;
         }
 
-        $zone = Zone::where('login_username', $this->username)->first()
-            ?? ($this->pop_id ? Zone::where('pop_id', $this->pop_id)->first() : null);
-
-        if ($zone) {
-            if (is_array($zone->action_permissions) && in_array($permission, $zone->action_permissions, true)) {
-                return true;
-            }
-            if (is_array($zone->permissions) && in_array($permission, $zone->permissions, true)) {
-                return true;
-            }
-        }
-
-        if (is_array($this->action_permissions) && in_array($permission, $this->action_permissions, true)) {
-            return true;
-        }
-
-        return $this->pop?->hasPermission($permission) ?? false;
+        return $this->hasActionPermission($permission);
     }
 
     /**
@@ -221,13 +225,15 @@ class User extends Authenticatable implements FilamentUser
         $zone = Zone::where('login_username', $this->username)->first()
             ?? ($this->pop_id ? Zone::where('pop_id', $this->pop_id)->first() : null);
 
-        if ($zone && is_array($zone->menu_permissions) && ! empty($zone->menu_permissions)) {
-            return in_array($menu, $zone->menu_permissions, true);
+        if ($zone && $zone->menu_permissions !== null) {
+            return in_array($menu, (array) $zone->menu_permissions, true);
         }
 
-        $perms = $this->menu_permissions ?? [];
+        if ($this->menu_permissions !== null) {
+            return in_array($menu, (array) $this->menu_permissions, true);
+        }
 
-        return in_array($menu, $perms, true);
+        return false;
     }
 
     /**
@@ -239,21 +245,48 @@ class User extends Authenticatable implements FilamentUser
             return true;
         }
 
+        $alias = self::PERMISSION_ALIASES[$action] ?? null;
+
         $zone = Zone::where('login_username', $this->username)->first()
             ?? ($this->pop_id ? Zone::where('pop_id', $this->pop_id)->first() : null);
 
-        if ($zone) {
-            if (is_array($zone->action_permissions) && in_array($action, $zone->action_permissions, true)) {
+        // If the Zone has explicit action permissions configured, strictly enforce them
+        if ($zone && $zone->action_permissions !== null) {
+            $perms = (array) $zone->action_permissions;
+            if (in_array($action, $perms, true) || ($alias && in_array($alias, $perms, true))) {
                 return true;
             }
-            if (is_array($zone->permissions) && in_array($action, $zone->permissions, true)) {
+
+            return false;
+        }
+
+        // If user has direct action_permissions set
+        if ($this->action_permissions !== null) {
+            $perms = (array) $this->action_permissions;
+            if (in_array($action, $perms, true) || ($alias && in_array($alias, $perms, true))) {
+                return true;
+            }
+
+            return false;
+        }
+
+        // Fallback for legacy zone permissions
+        if ($zone && is_array($zone->permissions)) {
+            if (in_array($action, $zone->permissions, true) || ($alias && in_array($alias, $zone->permissions, true))) {
+                return true;
+            }
+
+            return false;
+        }
+
+        if ($this->pop) {
+            $popPerms = (array) ($this->pop->permissions ?? []);
+            if (in_array($action, $popPerms, true) || ($alias && in_array($alias, $popPerms, true))) {
                 return true;
             }
         }
 
-        $perms = $this->action_permissions ?? [];
-
-        return in_array($action, $perms, true);
+        return false;
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Pop;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
 
 class PopManagerCollectionReportPage extends Page
 {
@@ -16,6 +17,13 @@ class PopManagerCollectionReportPage extends Page
     protected static ?int $navigationSort = 4;
 
     protected static string $view = 'filament.pages.pop-manager-collection-report-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('reports')) ?? false;
+    }
 
     public function getViewData(): array
     {

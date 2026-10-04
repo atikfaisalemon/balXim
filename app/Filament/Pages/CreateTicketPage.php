@@ -28,6 +28,13 @@ class CreateTicketPage extends Page implements HasForms
 
     protected static string $view = 'filament.pages.create-ticket-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasActionPermission('create_ticket')) ?? false;
+    }
+
     public ?array $data = [];
 
     public ?Subscriber $selectedSubscriber = null;

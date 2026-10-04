@@ -8,6 +8,7 @@ use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class VendorPaymentHistoryPage extends Page implements HasTable
 {
@@ -22,6 +23,13 @@ class VendorPaymentHistoryPage extends Page implements HasTable
     protected static ?int $navigationSort = 2;
 
     protected static string $view = 'filament.pages.vendor-payment-history-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('vendor')) ?? false;
+    }
 
     public function table(Table $table): Table
     {

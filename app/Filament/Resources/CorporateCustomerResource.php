@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class CorporateCustomerResource extends Resource
 {
@@ -26,6 +27,13 @@ class CorporateCustomerResource extends Resource
     protected static ?string $navigationLabel = 'List Customer';
 
     protected static ?int $navigationSort = 1;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('corporate') || $user?->hasActionPermission('new_corp_conn')) ?? false;
+    }
 
     public static function getEloquentQuery(): Builder
     {

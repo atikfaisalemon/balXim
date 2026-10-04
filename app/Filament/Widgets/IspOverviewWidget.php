@@ -17,6 +17,20 @@ class IspOverviewWidget extends BaseWidget
 {
     protected static ?int $sort = 1;
 
+    public static function canView(): bool
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('dashboard') || $user->hasActionPermission('view_reports');
+    }
+
     protected function getStats(): array
     {
         $activeCount = Subscriber::where('status', 'active')->count();

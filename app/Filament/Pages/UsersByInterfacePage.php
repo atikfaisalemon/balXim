@@ -18,6 +18,20 @@ class UsersByInterfacePage extends Page
 
     protected static string $view = 'filament.pages.users-by-interface-page';
 
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('dashboard') || $user->hasMenuPermission('reports');
+    }
+
     public function getViewData(): array
     {
         $router = Router::where('is_active', true)->first();

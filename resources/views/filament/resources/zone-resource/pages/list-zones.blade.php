@@ -549,51 +549,61 @@
                             <!-- 12. Links Column (Menu Permissions, View Pass, Change Pass) -->
                             <td class="text-center whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        wire:click="openModal({{ $zone->id }}, 'menu')"
-                                        class="btn-maxim-action text-gray-900 dark:text-gray-100"
-                                        title="Allow/Remove Menu Links"
-                                    >
-                                        <i class="fa fa-plus-square fa-2x-cpm"></i>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        wire:click="openModal({{ $zone->id }}, 'viewPass')"
-                                        class="btn-maxim-action text-blue-600"
-                                        title="View Password"
-                                    >
-                                        <i class="fa fa-eye fa-2x-cpm"></i>
-                                    </button>
-                                    <button
-                                        type="button"
-                                        wire:click="openModal({{ $zone->id }}, 'changePass')"
-                                        class="btn-maxim-action text-gray-900 dark:text-gray-100"
-                                        title="Password Change"
-                                    >
-                                        <i class="fa fa-key fa-2x-cpm"></i>
-                                    </button>
+                                    @if(Auth::user()?->isMainPop() || Auth::user()?->hasActionPermission('user_edit_links'))
+                                        <button
+                                            type="button"
+                                            wire:click="openModal({{ $zone->id }}, 'menu')"
+                                            class="btn-maxim-action text-gray-900 dark:text-gray-100"
+                                            title="Allow/Remove Menu Links"
+                                        >
+                                            <i class="fa fa-plus-square fa-2x-cpm"></i>
+                                        </button>
+                                    @endif
+                                    @if(Auth::user()?->isMainPop() || Auth::user()?->hasActionPermission('view_passwords'))
+                                        <button
+                                            type="button"
+                                            wire:click="openModal({{ $zone->id }}, 'viewPass')"
+                                            class="btn-maxim-action text-blue-600"
+                                            title="View Password"
+                                        >
+                                            <i class="fa fa-eye fa-2x-cpm"></i>
+                                        </button>
+                                    @endif
+                                    @if(Auth::user()?->isMainPop() || Auth::user()?->hasActionPermission('reset_passwords'))
+                                        <button
+                                            type="button"
+                                            wire:click="openModal({{ $zone->id }}, 'changePass')"
+                                            class="btn-maxim-action text-gray-900 dark:text-gray-100"
+                                            title="Password Change"
+                                        >
+                                            <i class="fa fa-key fa-2x-cpm"></i>
+                                        </button>
+                                    @endif
                                 </div>
                             </td>
 
                             <!-- 13. Permission Column (Action Permissions, Edit Info) -->
                             <td class="text-center whitespace-nowrap">
                                 <div class="inline-flex items-center gap-1.5">
-                                    <button
-                                        type="button"
-                                        wire:click="openModal({{ $zone->id }}, 'action')"
-                                        class="btn-maxim-action text-gray-900 dark:text-gray-100"
-                                        title="Allow/Remove Action Permission"
-                                    >
-                                        <i class="fa fa-plus fa-2x-cpm"></i>
-                                    </button>
-                                    <a
-                                        href="{{ \App\Filament\Resources\ZoneResource::getUrl('edit', ['record' => $zone]) }}"
-                                        class="btn-maxim-action text-blue-600"
-                                        title="Edit Info"
-                                    >
-                                        <i class="fa fa-edit fa-2x-cpm"></i>
-                                    </a>
+                                    @if(Auth::user()?->isMainPop() || Auth::user()?->hasActionPermission('user_edit_action'))
+                                        <button
+                                            type="button"
+                                            wire:click="openModal({{ $zone->id }}, 'action')"
+                                            class="btn-maxim-action text-gray-900 dark:text-gray-100"
+                                            title="Allow/Remove Action Permission"
+                                        >
+                                            <i class="fa fa-plus fa-2x-cpm"></i>
+                                        </button>
+                                    @endif
+                                    @if(Auth::user()?->isMainPop())
+                                        <a
+                                            href="{{ \App\Filament\Resources\ZoneResource::getUrl('edit', ['record' => $zone]) }}"
+                                            class="btn-maxim-action text-blue-600"
+                                            title="Edit Info"
+                                        >
+                                            <i class="fa fa-edit fa-2x-cpm"></i>
+                                        </a>
+                                    @endif
                                 </div>
                             </td>
 

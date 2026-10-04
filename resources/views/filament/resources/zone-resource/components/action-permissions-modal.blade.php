@@ -1,6 +1,24 @@
 @php
     $allActions = \App\Models\User::ACTION_PERMISSIONS;
-    $assignedActions = $zone->action_permissions ?? ($zone->permissions ?? []);
+    $rawAssigned = $zone->action_permissions ?? ($zone->permissions ?? []);
+    $legacyMap = [
+        'create_subscribers' => 'add_subscriber',
+        'edit_subscribers' => 'edit_subscriber',
+        'delete_subscribers' => 'delete_subscriber',
+        'renew_subscribers' => 'renew_subscriber',
+        'change_passwords' => 'reset_passwords',
+        'change_password' => 'reset_passwords',
+        'collect_payments' => 'add_payment',
+        'manage_routers' => 'sync_mikrotik',
+    ];
+    $assignedActions = [];
+    foreach ((array) $rawAssigned as $perm) {
+        $key = $legacyMap[$perm] ?? $perm;
+        if (isset($allActions[$key])) {
+            $assignedActions[] = $key;
+        }
+    }
+    $assignedActions = array_values(array_unique($assignedActions));
 @endphp
 
 <div
@@ -16,7 +34,7 @@
         },
         savePermissions() {
             this.saving = true;
-            $wire.executeSaveActionPermissions({{ $zone->id }}, this.selectedActions).then(() => {
+            $wire.executeSaveActionPermissions({{ $zone->id }}, Object.values(this.selectedActions)).then(() => {
                 this.saving = false;
             });
         }
@@ -27,7 +45,12 @@
     <div class="bg-cyan-600 text-white font-bold py-2.5 px-4 text-sm flex justify-between items-center">
         <span><i class="fa fa-shield-alt mr-1.5"></i> Allow/Remove Action Permission &mdash; {{ $zone->name }}</span>
         <label class="text-xs font-normal flex items-center gap-1.5 cursor-pointer bg-cyan-700 hover:bg-cyan-800 px-2 py-0.5 rounded">
-            <input type="checkbox" @change="toggleAll($event.target.checked)" class="rounded text-cyan-600" />
+            <input
+                type="checkbox"
+                :checked="selectedActions.length === {{ count($allActions) }}"
+                @change="toggleAll($event.target.checked)"
+                class="rounded text-cyan-600"
+            />
             <span>Select All</span>
         </label>
     </div>

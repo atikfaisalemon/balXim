@@ -3,6 +3,7 @@
 use App\Http\Controllers\CustomerPortalController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\SubscriberExportController;
+use App\Http\Controllers\SubscriberTrafficController;
 use App\Http\Controllers\UserExportController;
 use App\Http\Controllers\ZoneExportController;
 use App\Http\Controllers\ZoneImpersonationController;
@@ -65,6 +66,7 @@ Route::get('/payments/{payment}/print', [ReceiptController::class, 'printPayment
 // SDT / Zone, User & Customer CSV Exports & Zone Impersonation
 Route::middleware(['auth'])->group(function () {
     Route::get('/subscribers/export/csv', [SubscriberExportController::class, 'exportSubscribers'])->name('subscribers.export-csv');
+    Route::get('/subscribers/{subscriber}/live-traffic', [SubscriberTrafficController::class, 'getLiveTraffic'])->name('subscribers.live-traffic');
     Route::get('/zones/export/csv', [ZoneExportController::class, 'exportZones'])->name('zones.export-csv');
     Route::get('/zone-payments/export/csv', [ZoneExportController::class, 'exportPayments'])->name('zone-payments.export-csv');
     Route::get('/users/export/csv', [UserExportController::class, 'exportUsers'])->name('users.export-csv');

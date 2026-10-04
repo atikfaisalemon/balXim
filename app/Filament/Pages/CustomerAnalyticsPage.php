@@ -23,6 +23,13 @@ class CustomerAnalyticsPage extends Page
 
     protected static string $view = 'filament.pages.customer-analytics-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('reports') || $user?->hasActionPermission('view_reports')) ?? false;
+    }
+
     public function getViewData(): array
     {
         $user = Auth::user();

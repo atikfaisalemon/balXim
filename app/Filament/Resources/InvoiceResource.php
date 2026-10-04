@@ -28,6 +28,13 @@ class InvoiceResource extends Resource
 
     protected static ?int $navigationSort = 4;
 
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('payments') || $user?->hasActionPermission('btrc_form_view') || $user?->hasActionPermission('view_reports')) ?? false;
+    }
+
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();

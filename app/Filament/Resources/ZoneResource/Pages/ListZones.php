@@ -122,6 +122,27 @@ class ListZones extends ListRecords
 
     public function openModal(int $zoneId, string $type): void
     {
+        $user = Auth::user();
+        $isMain = $user?->isMainPop() ?? false;
+
+        if (in_array($type, ['action', 'menu'], true) && ! ($isMain || $user?->hasActionPermission('user_edit_action') || $user?->hasActionPermission('user_edit_links'))) {
+            Notification::make()->title('Permission Denied')->danger()->send();
+
+            return;
+        }
+
+        if (in_array($type, ['viewPass', 'changePass'], true) && ! ($isMain || $user?->hasActionPermission('view_passwords') || $user?->hasActionPermission('reset_passwords'))) {
+            Notification::make()->title('Permission Denied')->danger()->send();
+
+            return;
+        }
+
+        if (in_array($type, ['od', 'payment'], true) && ! ($isMain || $user?->hasActionPermission('adjust_od') || $user?->hasActionPermission('add_payment'))) {
+            Notification::make()->title('Permission Denied')->danger()->send();
+
+            return;
+        }
+
         $this->activeModalZoneId = $zoneId;
         $this->activeModalType = $type;
     }
@@ -305,12 +326,28 @@ class ListZones extends ListRecords
 
     public function executeSaveMenuPermissions(int $zoneId, array $permissions): void
     {
+        $user = Auth::user();
+        if (! ($user?->isMainPop() || $user?->hasActionPermission('user_edit_links'))) {
+            Notification::make()->title('Unauthorized')->danger()->send();
+
+            return;
+        }
+
         $zone = Zone::findOrFail($zoneId);
-        $zone->update(['menu_permissions' => $permissions]);
+        $validKeys = array_keys(User::MENU_PERMISSIONS);
+        $sanitized = array_values(array_intersect($permissions, $validKeys));
+
+        $zone->update(['menu_permissions' => $sanitized]);
+
+        if (! empty($zone->login_username)) {
+            User::where('username', $zone->login_username)->update([
+                'menu_permissions' => $sanitized,
+            ]);
+        }
 
         Notification::make()
             ->title('Menu Links Updated')
-            ->body("Allowed menu links for {$zone->name} updated.")
+            ->body("Allowed menu links for {$zone->name} updated (".count($sanitized).' granted).')
             ->success()
             ->send();
 
@@ -319,19 +356,35 @@ class ListZones extends ListRecords
 
     public function executeSaveActionPermissions(int $zoneId, array $permissions): void
     {
+        $user = Auth::user();
+        if (! ($user?->isMainPop() || $user?->hasActionPermission('user_edit_action'))) {
+            Notification::make()->title('Unauthorized')->danger()->send();
+
+            return;
+        }
+
         $zone = Zone::findOrFail($zoneId);
+        $validKeys = array_keys(User::ACTION_PERMISSIONS);
+        $sanitized = array_values(array_intersect($permissions, $validKeys));
+
         $zone->update([
-            'action_permissions' => $permissions,
-            'permissions' => $permissions,
+            'action_permissions' => $sanitized,
+            'permissions' => $sanitized,
         ]);
 
         if ($zone->pop) {
-            $zone->pop->update(['permissions' => $permissions]);
+            $zone->pop->update(['permissions' => $sanitized]);
+        }
+
+        if (! empty($zone->login_username)) {
+            User::where('username', $zone->login_username)->update([
+                'action_permissions' => $sanitized,
+            ]);
         }
 
         Notification::make()
             ->title('Action Permissions Updated')
-            ->body("Operational permissions for {$zone->name} updated.")
+            ->body("Operational permissions for {$zone->name} updated (".count($sanitized).' granted).')
             ->success()
             ->send();
 

@@ -30,6 +30,25 @@ class ZoneResource extends Resource
 
     protected static ?int $navigationSort = 1;
 
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('sdt_zone');
+    }
+
+    public static function canCreate(): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
+    }
+
     public static function getNavigationItems(): array
     {
         return [
@@ -37,11 +56,13 @@ class ZoneResource extends Resource
                 ->group('SDT / ZONE')
                 ->icon('heroicon-o-user-plus')
                 ->url(static::getUrl('create'))
+                ->visible(fn (): bool => static::canCreate())
                 ->sort(1),
             NavigationItem::make('List ZONE')
                 ->group('SDT / ZONE')
                 ->icon('heroicon-o-users')
                 ->url(static::getUrl('index'))
+                ->visible(fn (): bool => static::canViewAny())
                 ->isActiveWhen(fn () => request()->routeIs('filament.admin.resources.zones.index', 'filament.admin.resources.zones.view', 'filament.admin.resources.zones.edit'))
                 ->sort(2),
         ];
@@ -954,13 +975,19 @@ class ZoneResource extends Resource
                                 ->columns(2),
                         ])
                         ->action(function (Zone $record, array $data) {
-                            $perms = $data['action_permissions'] ?? [];
+                            $validKeys = array_keys(User::ACTION_PERMISSIONS);
+                            $perms = array_values(array_intersect($data['action_permissions'] ?? [], $validKeys));
                             $record->update([
                                 'action_permissions' => $perms,
                                 'permissions' => $perms,
                             ]);
                             if ($record->pop) {
                                 $record->pop->update(['permissions' => $perms]);
+                            }
+                            if (! empty($record->login_username)) {
+                                User::where('username', $record->login_username)->update([
+                                    'action_permissions' => $perms,
+                                ]);
                             }
                             Notification::make()->title('Action Permissions Updated')->success()->send();
                         }),

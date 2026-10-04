@@ -27,6 +27,13 @@ class ScheduledActionsPage extends Page implements HasTable
 
     protected static string $view = 'filament.pages.scheduled-actions-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('users')) ?? false;
+    }
+
     public function table(Table $table): Table
     {
         return $table

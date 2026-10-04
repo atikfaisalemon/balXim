@@ -120,4 +120,53 @@ class ExpirationSchedulerTest extends TestCase
         $this->artisan('isp:check-expirations')
             ->assertSuccessful();
     }
+
+    public function test_crossing_expired_date_changes_profile_to_expired_and_removes_active_session(): void
+    {
+        $mockMikrotik = Mockery::mock(MikrotikService::class);
+
+        // When active subscriber expires, syncSecret must receive profile 'Expired' and disabled = false
+        $mockMikrotik->shouldReceive('syncSecret')
+            ->with(
+                Mockery::type(Router::class),
+                'expired_pppoe_user',
+                'secret123',
+                'Expired',
+                Mockery::any(),
+                false
+            )
+            ->once()
+            ->andReturn(true);
+
+        // Active session must be dropped from ppp/active
+        $mockMikrotik->shouldReceive('dropActiveSession')
+            ->with(
+                Mockery::type(Router::class),
+                'expired_pppoe_user'
+            )
+            ->once()
+            ->andReturn(true);
+
+        $this->app->instance(MikrotikService::class, $mockMikrotik);
+
+        // Create an active subscriber whose expiry date is in the past
+        $subscriber = Subscriber::withoutEvents(function () {
+            return Subscriber::create([
+                'name' => 'John Expired',
+                'phone' => '01711000099',
+                'pppoe_username' => 'expired_pppoe_user',
+                'pppoe_password' => 'secret123',
+                'router_id' => $this->router->id,
+                'package_id' => $this->package->id,
+                'expiry_date' => now()->subHours(1),
+                'status' => 'active',
+            ]);
+        });
+
+        $this->artisan('isp:check-expirations')
+            ->assertSuccessful();
+
+        $this->assertEquals('expired', $subscriber->fresh()->status);
+        $this->assertEquals('Expired', $subscriber->fresh()->getMikrotikProfile());
+    }
 }

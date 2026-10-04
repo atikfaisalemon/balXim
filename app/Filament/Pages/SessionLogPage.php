@@ -7,6 +7,7 @@ use App\Models\Subscriber;
 use App\Services\MikrotikService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
 
 class SessionLogPage extends Page
 {
@@ -21,6 +22,13 @@ class SessionLogPage extends Page
     protected static ?int $navigationSort = 10;
 
     protected static string $view = 'filament.pages.session-log-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('reports') || $user?->hasActionPermission('sync_mikrotik')) ?? false;
+    }
 
     public ?int $selectedRouterId = null;
 

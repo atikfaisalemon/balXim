@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
+use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\MaximLiveStatusWidget;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -10,7 +11,6 @@ use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Navigation\MenuItem;
 use Filament\Navigation\NavigationGroup;
-use Filament\Pages;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -55,16 +55,22 @@ class ZonePanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\\Filament\\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\\Filament\\Pages')
             ->pages([
-                Pages\Dashboard::class,
+                Dashboard::class,
             ])
             ->navigationGroups([
                 NavigationGroup::make('DASHBOARD')->collapsed(),
+                NavigationGroup::make('SDT / ZONE')->collapsed(),
                 NavigationGroup::make('HOME / SOHO')->collapsed(),
                 NavigationGroup::make('CORPORATE')->collapsed(),
+                NavigationGroup::make('HOTSPOT')->collapsed(),
                 NavigationGroup::make('TICKETS')->collapsed(),
                 NavigationGroup::make('SMS')->collapsed(),
                 NavigationGroup::make('ACCOUNTS')->collapsed(),
+                NavigationGroup::make('USERS')->collapsed(),
                 NavigationGroup::make('REPORTS')->collapsed(),
+                NavigationGroup::make('VENDOR')->collapsed(),
+                NavigationGroup::make('FTTH')->collapsed(),
+                NavigationGroup::make('SETTINGS')->collapsed(),
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([

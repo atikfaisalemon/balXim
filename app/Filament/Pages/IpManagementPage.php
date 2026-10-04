@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Subscriber;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
 
 class IpManagementPage extends Page
 {
@@ -16,6 +17,13 @@ class IpManagementPage extends Page
     protected static ?int $navigationSort = 7;
 
     protected static string $view = 'filament.pages.ip-management-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('reports')) ?? false;
+    }
 
     public function getViewData(): array
     {

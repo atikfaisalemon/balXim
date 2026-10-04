@@ -11,6 +11,7 @@ use App\Services\MikrotikService;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -27,6 +28,13 @@ class UnauthorizedCustomersPage extends Page
     protected static ?int $navigationSort = 3;
 
     protected static string $view = 'filament.pages.unauthorized-customers-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('subscribers') || $user?->hasActionPermission('sync_mikrotik')) ?? false;
+    }
 
     public ?int $selectedRouterId = null;
 

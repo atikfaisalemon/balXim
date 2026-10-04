@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\SmsLog;
 use App\Models\SmsProvider;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
 
 class SmsSummaryPage extends Page
 {
@@ -17,6 +18,13 @@ class SmsSummaryPage extends Page
     protected static ?int $navigationSort = 6;
 
     protected static string $view = 'filament.pages.sms-summary-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('sms')) ?? false;
+    }
 
     public function getViewData(): array
     {

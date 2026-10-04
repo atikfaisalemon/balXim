@@ -221,6 +221,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Reset Password')
                 ->icon('heroicon-o-key')
                 ->color('warning')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('reset_passwords') ?? false)
                 ->modalHeading(fn (): string => "Reset PPPoE Password: {$this->record->pppoe_username}")
                 ->form([
                     Forms\Components\TextInput::make('new_password')
@@ -247,6 +248,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Renew / Recharge')
                 ->icon('heroicon-o-arrow-path')
                 ->color('success')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('renew_subscriber') ?? false)
                 ->modalHeading(false)
                 ->modalWidth('md')
                 ->modalSubmitAction(false)
@@ -268,6 +270,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Payment Report')
                 ->icon('heroicon-o-list-bullet')
                 ->color('info')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('view_reports') ?? false)
                 ->modalHeading(fn (): string => "Customer Payment History: {$this->record->name}")
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -288,6 +291,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Ledger Report')
                 ->icon('heroicon-o-document-text')
                 ->color('info')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('view_reports') ?? false)
                 ->modalHeading(fn (): string => "Account Statement / Ledger: {$this->record->name}")
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -304,6 +308,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Receive Payment')
                 ->icon('heroicon-o-banknotes')
                 ->color('success')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('add_payment') || Auth::user()?->hasActionPermission('renew_subscriber')) ?? false)
                 ->modalHeading(false)
                 ->modalWidth('md')
                 ->modalSubmitAction(false)
@@ -317,6 +322,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Kick Session')
                 ->icon('heroicon-o-no-symbol')
                 ->color('danger')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('disconnect_session') ?? false)
                 ->requiresConfirmation()
                 ->modalHeading(fn (): string => "Disconnect Active Session: {$this->record->pppoe_username}?")
                 ->modalDescription('Disconnects active PPPoE interface from MikroTik router immediately. User will automatically reconnect.')
@@ -342,6 +348,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Create Ticket')
                 ->icon('heroicon-o-ticket')
                 ->color('primary')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('create_ticket') ?? false)
                 ->modalHeading(fn (): string => "Open Support Ticket: {$this->record->name}")
                 ->form([
                     Forms\Components\Select::make('topic_id')
@@ -404,6 +411,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('List Tickets')
                 ->icon('heroicon-o-queue-list')
                 ->color('info')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('create_ticket') || Auth::user()?->hasActionPermission('close_ticket') || Auth::user()?->hasActionPermission('view_reports')) ?? false)
                 ->modalHeading(fn (): string => "Support Ticket History: {$this->record->name}")
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -434,6 +442,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Connection Link Info')
                 ->icon('heroicon-o-rectangle-group')
                 ->color('info')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('link_info_edit') || Auth::user()?->hasActionPermission('edit_subscriber')) ?? false)
                 ->modalHeading('Physical & Logical Connection Link')
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -450,6 +459,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('SMS Report')
                 ->icon('heroicon-o-chat-bubble-bottom-center-text')
                 ->color('info')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('sms_send') || Auth::user()?->hasActionPermission('sms_to_all')) ?? false)
                 ->modalHeading(fn (): string => "SMS Messages: {$this->record->name}")
                 ->form([
                     Forms\Components\Textarea::make('custom_message')
@@ -491,15 +501,22 @@ class ViewSubscriber extends ViewRecord
                 ->label('Traffic Graph')
                 ->icon('heroicon-o-chart-bar')
                 ->color('info')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('sync_mikrotik') || Auth::user()?->hasActionPermission('view_reports')) ?? false)
                 ->modalHeading(fn (): string => "Real-Time Bandwidth Monitor: {$this->record->pppoe_username}")
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
+                ->modalWidth('3xl')
                 ->form([
                     Forms\Components\Placeholder::make('graph_view')
                         ->label('')
-                        ->content(fn () => view('filament.resources.subscriber-resource.components.traffic-graph-modal', [
-                            'subscriber' => $this->record,
-                        ])),
+                        ->content(function (MikrotikService $mikrotik) {
+                            $initialTraffic = $mikrotik->getSubscriberTraffic($this->record);
+
+                            return view('filament.resources.subscriber-resource.components.traffic-graph-modal', [
+                                'subscriber' => $this->record,
+                                'initialTraffic' => $initialTraffic,
+                            ]);
+                        }),
                 ]),
 
             // 12. Ping !! (fas fa-play-circle)
@@ -507,6 +524,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Ping Test')
                 ->icon('heroicon-o-play')
                 ->color('gray')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('sync_mikrotik') || Auth::user()?->hasActionPermission('manage_olts')) ?? false)
                 ->modalHeading(fn (): string => "ICMP Ping Test: {$this->record->pppoe_username}")
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -523,6 +541,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Check MikroTik')
                 ->icon('heroicon-o-magnifying-glass')
                 ->color('primary')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('sync_mikrotik') ?? false)
                 ->modalHeading(fn (): string => "MikroTik Router Secret & Session Status: {$this->record->pppoe_username}")
                 ->modalSubmitActionLabel('Sync / Re-push Secret')
                 ->form([
@@ -587,9 +606,9 @@ class ViewSubscriber extends ViewRecord
                             router: $sub->router,
                             username: $sub->pppoe_username,
                             password: $sub->pppoe_password,
-                            profile: $sub->package->mikrotik_profile,
-                            comment: "Exp: {$sub->expiry_date?->format('Y-m-d')}",
-                            disabled: $sub->is_locked || in_array($sub->status, ['disabled', 'expired'], true)
+                            profile: $sub->getMikrotikProfile(),
+                            comment: "Exp: {$sub->expiry_date?->format('Y-m-d')}".($sub->is_locked ? ' [LOCKED]' : ($sub->isExpired() ? ' [EXPIRED]' : '')),
+                            disabled: $sub->status === 'disabled'
                         );
                         if ($synced) {
                             Notification::make()
@@ -612,6 +631,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Print Slip')
                 ->icon('heroicon-o-printer')
                 ->color('gray')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('btrc_form_print') || Auth::user()?->hasActionPermission('view_reports')) ?? false)
                 ->modalHeading('Print Money Receipt')
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -628,6 +648,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Show Invoice')
                 ->icon('heroicon-o-document-currency-dollar')
                 ->color('info')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('btrc_form_view') || Auth::user()?->hasActionPermission('view_reports')) ?? false)
                 ->modalHeading('Customer Bill Invoice')
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -644,6 +665,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Router Login')
                 ->icon('heroicon-o-computer-desktop')
                 ->color('info')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('sync_mikrotik') || Auth::user()?->hasActionPermission('manage_olts')) ?? false)
                 ->modalHeading('Client Router Management')
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -659,6 +681,7 @@ class ViewSubscriber extends ViewRecord
             Actions\Action::make('changeMacAddress')
                 ->label('Change MAC Address')
                 ->icon('heroicon-o-hashtag')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('edit_user_mac') || Auth::user()?->hasActionPermission('edit_subscriber')) ?? false)
                 ->modalHeading(fn (): string => "Update MAC Address: {$this->record->pppoe_username}")
                 ->form([
                     Forms\Components\TextInput::make('mac_address')
@@ -676,6 +699,7 @@ class ViewSubscriber extends ViewRecord
             Actions\Action::make('changeContact')
                 ->label('Change Contact')
                 ->icon('heroicon-o-phone')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('edit_user_mobile') || Auth::user()?->hasActionPermission('edit_subscriber')) ?? false)
                 ->modalHeading(fn (): string => "Update Contact: {$this->record->name}")
                 ->form([
                     Forms\Components\TextInput::make('phone')
@@ -697,6 +721,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Change Package')
                 ->icon('heroicon-o-squares-plus')
                 ->color('info')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('change_package') ?? false)
                 ->modalHeading(fn (): string => "Change Package: {$this->record->pppoe_username}")
                 ->form([
                     Forms\Components\Select::make('package_id')
@@ -723,6 +748,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Billing Cycle')
                 ->icon('heroicon-o-calendar')
                 ->color('gray')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('change_billing_cycle') ?? false)
                 ->modalHeading(fn (): string => "Change Billing Cycle: {$this->record->name}")
                 ->form([
                     Forms\Components\Select::make('billing_cycle')
@@ -753,13 +779,51 @@ class ViewSubscriber extends ViewRecord
                 ->label(fn (): string => $this->record->is_locked ? 'Unlock Account' : 'Lock Account')
                 ->icon(fn (): string => $this->record->is_locked ? 'heroicon-o-lock-open' : 'heroicon-o-lock-closed')
                 ->color(fn (): string => $this->record->is_locked ? 'success' : 'danger')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('lock_subscriber') || Auth::user()?->hasActionPermission('permanent_disable')) ?? false)
                 ->requiresConfirmation()
                 ->modalHeading(fn (): string => $this->record->is_locked ? "Unlock {$this->record->pppoe_username}" : "Lock {$this->record->pppoe_username}")
-                ->modalDescription('Locking disables PPPoE access and drops active session. Unlocking re-enables service.')
+                ->modalDescription(fn (): string => $this->record->is_locked
+                    ? 'Unlocking restores package profile on MikroTik and re-enables service.'
+                    : 'Locking changes user profile to "Expired" on MikroTik and drops active session.')
                 ->action(function (MikrotikService $mikrotik) {
                     $locked = $this->record->toggleLock($mikrotik);
                     Notification::make()
                         ->title($locked ? 'Customer Account Locked' : 'Customer Account Unlocked')
+                        ->body($locked
+                            ? 'User profile changed to "Expired" on MikroTik and active session removed.'
+                            : 'Package profile restored on MikroTik.')
+                        ->color($locked ? 'danger' : 'success')
+                        ->send();
+                }),
+
+            // 21b. Lock / Unlock Account with SMS
+            Actions\Action::make('toggleLockAndSms')
+                ->label(fn (): string => $this->record->is_locked ? 'Unlock & Send SMS' : 'Lock & Send SMS')
+                ->icon(fn (): string => $this->record->is_locked ? 'heroicon-o-lock-open' : 'heroicon-o-lock-closed')
+                ->color(fn (): string => $this->record->is_locked ? 'success' : 'danger')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('lock_subscriber') || Auth::user()?->hasActionPermission('permanent_disable')) ?? false)
+                ->requiresConfirmation()
+                ->modalHeading(fn (): string => $this->record->is_locked ? "Unlock {$this->record->pppoe_username} & Send SMS" : "Lock {$this->record->pppoe_username} & Send SMS")
+                ->modalDescription(fn (): string => $this->record->is_locked
+                    ? 'Unlocking restores package profile, drops active session, and sends reconnection SMS to customer.'
+                    : 'Locking changes profile to "Expired" on MikroTik, drops active session, and sends disconnection SMS to customer.')
+                ->action(function (MikrotikService $mikrotik, SmsService $sms) {
+                    $locked = $this->record->toggleLock($mikrotik);
+                    if ($locked) {
+                        $sms->sendCutoffAlert($this->record);
+                    } else {
+                        $expiry = $this->record->expiry_date ? $this->record->expiry_date->format('d M Y') : 'N/A';
+                        $sms->send(
+                            $this->record->phone,
+                            "Dear {$this->record->name}, your internet connection ({$this->record->pppoe_username}) has been unlocked. Validity: {$expiry}. Thank you!",
+                            $this->record
+                        );
+                    }
+                    Notification::make()
+                        ->title($locked ? 'Customer Account Locked & SMS Sent' : 'Customer Account Unlocked & SMS Sent')
+                        ->body($locked
+                            ? 'User profile changed to "Expired" on MikroTik, active session removed, and alert SMS dispatched.'
+                            : 'Package profile restored on MikroTik and SMS dispatched.')
                         ->color($locked ? 'danger' : 'success')
                         ->send();
                 }),
@@ -769,6 +833,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Grace Time')
                 ->icon('heroicon-o-clock')
                 ->color('info')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('grant_grace_time') ?? false)
                 ->modalHeading(fn (): string => "Grant Grace Period: {$this->record->name}")
                 ->form([
                     Forms\Components\TextInput::make('grace_days')
@@ -814,6 +879,7 @@ class ViewSubscriber extends ViewRecord
             Actions\Action::make('addDiscount')
                 ->label('Permanent Discount')
                 ->icon('heroicon-o-receipt-percent')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('permanent_discount') || Auth::user()?->hasActionPermission('discount')) ?? false)
                 ->modalHeading(fn (): string => "Permanent Monthly Discount: {$this->record->name}")
                 ->form([
                     Forms\Components\TextInput::make('monthly_discount')
@@ -831,6 +897,7 @@ class ViewSubscriber extends ViewRecord
             Actions\Action::make('editIpAddress')
                 ->label('Edit IP Address')
                 ->icon('heroicon-o-globe-alt')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('edit_subscriber') ?? false)
                 ->modalHeading(fn (): string => "Assign IP Address: {$this->record->pppoe_username}")
                 ->form([
                     Forms\Components\TextInput::make('static_ip')
@@ -855,6 +922,7 @@ class ViewSubscriber extends ViewRecord
             Actions\Action::make('editBox')
                 ->label('Edit Box / Port')
                 ->icon('heroicon-o-archive-box')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('edit_sw_port') || Auth::user()?->hasActionPermission('edit_subscriber')) ?? false)
                 ->modalHeading(fn (): string => "Assign Distribution Box: {$this->record->name}")
                 ->form([
                     Forms\Components\Select::make('box_id')
@@ -874,7 +942,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Transfer POP')
                 ->icon('heroicon-o-arrows-right-left')
                 ->color('warning')
-                ->visible(fn (): bool => Auth::user()?->isMainPop() ?? false)
+                ->visible(fn (): bool => (Auth::user()?->isMainPop() && (Auth::user()?->hasActionPermission('edit_user_pop') || Auth::user()?->isAdmin())) ?? false)
                 ->modalHeading(fn (): string => "Transfer {$this->record->name} to Another POP")
                 ->form([
                     Forms\Components\Select::make('target_pop_id')
@@ -925,6 +993,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Change Customer Priority')
                 ->icon('heroicon-o-arrows-right-left')
                 ->color('primary')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('edit_user_class') || Auth::user()?->hasActionPermission('edit_subscriber')) ?? false)
                 ->modalHeading('CHANGE Customer Class/Priority')
                 ->modalWidth('md')
                 ->modalSubmitActionLabel('Save')
@@ -994,6 +1063,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Laser Power')
                 ->icon('heroicon-o-signal')
                 ->color('warning')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('check_laser') ?? false)
                 ->action(function (OltService $oltService) {
                     $onu = $this->record->onu;
                     if (! $onu) {
@@ -1020,14 +1090,17 @@ class ViewSubscriber extends ViewRecord
             Actions\EditAction::make()
                 ->label('Edit Profile')
                 ->icon('heroicon-o-pencil-square')
-                ->color('primary'),
+                ->color('primary')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('edit_subscriber') ?? false),
 
             // Fallback aliases for tests and external triggers
             Actions\Action::make('searchPayments')
                 ->label('Payment History')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('view_reports') ?? false)
                 ->url(fn (): string => route('filament.admin.resources.subscribers.view', $this->record)),
             Actions\Action::make('smsCustomer')
                 ->label('Send SMS')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('sms_send') || Auth::user()?->hasActionPermission('sms_to_all')) ?? false)
                 ->action(fn () => $this->mountAction('smsReport')),
         ];
     }

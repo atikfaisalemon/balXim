@@ -22,6 +22,20 @@ class OnlineUsersPage extends Page
 
     protected static string $view = 'filament.pages.online-users-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('dashboard') || $user->hasMenuPermission('reports');
+    }
+
     public ?int $selectedOwner = null;
 
     public ?int $selectedRouter = null;
@@ -36,6 +50,16 @@ class OnlineUsersPage extends Page
 
     public function kickUser(string $username, ?int $routerId = null): void
     {
+        if (! Auth::user()?->hasActionPermission('disconnect_session')) {
+            Notification::make()
+                ->title('Permission Denied')
+                ->body('You do not have permission to disconnect subscriber sessions.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $subscriber = Subscriber::where('pppoe_username', $username)->first();
         $router = $routerId ? Router::find($routerId) : ($subscriber?->router ?? Router::first());
 
@@ -58,6 +82,16 @@ class OnlineUsersPage extends Page
 
     public function syncFromMikrotik(): void
     {
+        if (! Auth::user()?->hasActionPermission('sync_mikrotik')) {
+            Notification::make()
+                ->title('Permission Denied')
+                ->body('You do not have permission to sync from MikroTik.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
         $mikrotik = app(MikrotikService::class);
         $router = $this->selectedRouter ? Router::find($this->selectedRouter) : null;
         $res = $mikrotik->syncSubscribersOnlineStatus($router, forceRefresh: true);

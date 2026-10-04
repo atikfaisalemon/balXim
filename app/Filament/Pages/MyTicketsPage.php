@@ -26,6 +26,13 @@ class MyTicketsPage extends Page implements HasTable
 
     protected static string $view = 'filament.pages.my-tickets-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('tickets') || $user?->hasActionPermission('create_ticket') || $user?->hasActionPermission('close_ticket')) ?? false;
+    }
+
     public function table(Table $table): Table
     {
         return $table

@@ -9,6 +9,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class AreaResource extends Resource
 {
@@ -21,6 +22,13 @@ class AreaResource extends Resource
     protected static ?string $navigationLabel = 'Area / SQ Location';
 
     protected static ?int $navigationSort = 6;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('distribution_boxes') || $user?->hasMenuPermission('settings')) ?? false;
+    }
 
     public static function form(Form $form): Form
     {

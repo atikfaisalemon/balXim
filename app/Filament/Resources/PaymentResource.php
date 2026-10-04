@@ -37,6 +37,20 @@ class PaymentResource extends Resource
         return $query;
     }
 
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('payments') || $user?->hasActionPermission('add_payment') || $user?->hasActionPermission('renew_subscriber')) ?? false;
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasActionPermission('add_payment') || $user?->hasActionPermission('renew_subscriber')) ?? false;
+    }
+
     public static function canView(Model $record): bool
     {
         $user = Auth::user();

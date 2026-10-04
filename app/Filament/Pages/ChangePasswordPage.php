@@ -26,6 +26,20 @@ class ChangePasswordPage extends Page implements HasForms
 
     protected static string $view = 'filament.pages.change-password-page';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('settings');
+    }
+
     public ?array $data = [];
 
     public function mount(): void

@@ -11,6 +11,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class PackageResource extends Resource
@@ -27,7 +28,31 @@ class PackageResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return Auth::user()?->hasPopPermission('manage_packages') ?? true;
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('subscribers') || $user->hasActionPermission('change_package');
+    }
+
+    public static function canCreate(): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public static function form(Form $form): Form

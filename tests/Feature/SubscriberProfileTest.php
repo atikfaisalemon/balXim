@@ -365,4 +365,119 @@ class SubscriberProfileTest extends TestCase
             'payment_method' => 'bkash',
         ]);
     }
+
+    public function test_toggle_lock_from_profile_changes_profile_to_expired_and_drops_active_session(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->mock(MikrotikService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('setSecretProfile')
+                ->once()
+                ->with(
+                    \Mockery::type(Router::class),
+                    $this->subscriber->pppoe_username,
+                    'Expired',
+                    false
+                )
+                ->andReturn(true);
+
+            $mock->shouldReceive('dropActiveSession')
+                ->atLeast()->once()
+                ->with(
+                    \Mockery::type(Router::class),
+                    $this->subscriber->pppoe_username
+                )
+                ->andReturn(true);
+
+            $mock->shouldReceive('syncSecret')->zeroOrMoreTimes()->andReturn(true);
+        });
+
+        Livewire::test(ViewSubscriber::class, [
+            'record' => $this->subscriber->getKey(),
+        ])
+            ->callAction('toggleLock')
+            ->assertHasNoActionErrors();
+
+        $this->subscriber->refresh();
+        $this->assertTrue($this->subscriber->is_locked);
+    }
+
+    public function test_toggle_lock_when_locked_restores_package_profile(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->subscriber->update(['is_locked' => true]);
+
+        $this->mock(MikrotikService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('setSecretProfile')
+                ->once()
+                ->with(
+                    \Mockery::type(Router::class),
+                    $this->subscriber->pppoe_username,
+                    '25M_Profile',
+                    false
+                )
+                ->andReturn(true);
+
+            $mock->shouldReceive('dropActiveSession')
+                ->atLeast()->once()
+                ->with(
+                    \Mockery::type(Router::class),
+                    $this->subscriber->pppoe_username
+                )
+                ->andReturn(true);
+
+            $mock->shouldReceive('syncSecret')->zeroOrMoreTimes()->andReturn(true);
+        });
+
+        Livewire::test(ViewSubscriber::class, [
+            'record' => $this->subscriber->getKey(),
+        ])
+            ->callAction('toggleLock')
+            ->assertHasNoActionErrors();
+
+        $this->subscriber->refresh();
+        $this->assertFalse($this->subscriber->is_locked);
+    }
+
+    public function test_toggle_lock_and_sms_from_profile_page_changes_profile_drops_session_and_sends_sms(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->mock(MikrotikService::class, function (MockInterface $mock) {
+            $mock->shouldReceive('setSecretProfile')
+                ->once()
+                ->with(
+                    \Mockery::type(Router::class),
+                    $this->subscriber->pppoe_username,
+                    'Expired',
+                    false
+                )
+                ->andReturn(true);
+
+            $mock->shouldReceive('dropActiveSession')
+                ->atLeast()->once()
+                ->with(
+                    \Mockery::type(Router::class),
+                    $this->subscriber->pppoe_username
+                )
+                ->andReturn(true);
+
+            $mock->shouldReceive('syncSecret')->zeroOrMoreTimes()->andReturn(true);
+        });
+
+        Livewire::test(ViewSubscriber::class, [
+            'record' => $this->subscriber->getKey(),
+        ])
+            ->callAction('toggleLockAndSms')
+            ->assertHasNoActionErrors();
+
+        $this->subscriber->refresh();
+        $this->assertTrue($this->subscriber->is_locked);
+
+        $this->assertDatabaseHas('sms_logs', [
+            'subscriber_id' => $this->subscriber->id,
+            'phone' => $this->subscriber->phone,
+        ]);
+    }
 }

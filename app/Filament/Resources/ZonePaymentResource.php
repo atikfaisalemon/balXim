@@ -24,6 +24,20 @@ class ZonePaymentResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('sdt_zone') || $user?->hasMenuPermission('payments')) ?? false;
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasActionPermission('add_payment')) ?? false;
+    }
+
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();

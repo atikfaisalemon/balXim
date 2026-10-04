@@ -9,6 +9,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class TicketTopicResource extends Resource
 {
@@ -21,6 +22,13 @@ class TicketTopicResource extends Resource
     protected static ?string $navigationLabel = 'Ticket Topics';
 
     protected static ?int $navigationSort = 4;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('tickets')) ?? false;
+    }
 
     public static function form(Form $form): Form
     {

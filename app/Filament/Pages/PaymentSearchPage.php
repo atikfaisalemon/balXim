@@ -10,6 +10,7 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
 use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
 class PaymentSearchPage extends Page implements HasForms
 {
@@ -24,6 +25,13 @@ class PaymentSearchPage extends Page implements HasForms
     protected static ?int $navigationSort = 6;
 
     protected static string $view = 'filament.pages.payment-search-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('reports') || $user?->hasActionPermission('view_reports')) ?? false;
+    }
 
     public ?array $data = [];
 

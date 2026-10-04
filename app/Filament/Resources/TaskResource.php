@@ -11,6 +11,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class TaskResource extends Resource
 {
@@ -23,6 +24,13 @@ class TaskResource extends Resource
     protected static ?string $navigationLabel = 'To DO List';
 
     protected static ?int $navigationSort = 3;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('users') || $user?->hasMenuPermission('tickets')) ?? false;
+    }
 
     public static function form(Form $form): Form
     {

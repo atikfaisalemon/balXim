@@ -9,6 +9,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class SmsLogResource extends Resource
 {
@@ -21,6 +22,13 @@ class SmsLogResource extends Resource
     protected static ?string $navigationLabel = 'SMS Report';
 
     protected static ?int $navigationSort = 1;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('sms') || $user?->hasActionPermission('sms_send')) ?? false;
+    }
 
     public static function form(Form $form): Form
     {

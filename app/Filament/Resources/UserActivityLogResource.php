@@ -11,6 +11,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class UserActivityLogResource extends Resource
 {
@@ -23,6 +24,13 @@ class UserActivityLogResource extends Resource
     protected static ?string $navigationLabel = 'User Activity Log';
 
     protected static ?int $navigationSort = 2;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('users') || $user?->hasMenuPermission('reports')) ?? false;
+    }
 
     public static function form(Form $form): Form
     {

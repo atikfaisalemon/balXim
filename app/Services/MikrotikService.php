@@ -90,6 +90,8 @@ class MikrotikService
         bool $disabled = false
     ): bool {
         try {
+            $this->ensureProfileExists($router, $profile);
+
             $client = $this->getClient($router);
 
             // Check if secret exists
@@ -133,6 +135,69 @@ class MikrotikService
             return true;
         } catch (Exception $e) {
             Log::error("Failed to sync PPPoE secret for {$username} on router {$router->name}: ".$e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * Ensure a PPP profile exists on the router, creating it if necessary.
+     */
+    public function ensureProfileExists(Router $router, string $profileName): bool
+    {
+        try {
+            $client = $this->getClient($router);
+            $query = (new Query('/ppp/profile/print'))->where('name', $profileName);
+            $existing = $client->query($query)->read();
+
+            if (! empty($existing)) {
+                return true;
+            }
+
+            $createQuery = (new Query('/ppp/profile/add'))->equal('name', $profileName);
+            $client->query($createQuery)->read();
+
+            return true;
+        } catch (Exception $e) {
+            Log::warning("Could not verify/create profile {$profileName} on router {$router->name}: ".$e->getMessage());
+
+            return false;
+        }
+    }
+
+    /**
+     * Update secret profile on MikroTik router.
+     */
+    public function setSecretProfile(Router $router, string $username, string $profile, bool $disabled = false): bool
+    {
+        try {
+            $this->ensureProfileExists($router, $profile);
+
+            $client = $this->getClient($router);
+
+            $findQuery = (new Query('/ppp/secret/print'))->where('name', $username);
+            $existing = $client->query($findQuery)->read();
+
+            if (! empty($existing) && isset($existing[0]['.id'])) {
+                $id = $existing[0]['.id'];
+                $setQuery = (new Query('/ppp/secret/set'))
+                    ->equal('.id', $id)
+                    ->equal('profile', $profile)
+                    ->equal('disabled', $disabled ? 'yes' : 'no');
+
+                $res = $client->query($setQuery)->read();
+                if (isset($res['after']['message'])) {
+                    Log::error("Failed to set PPPoE secret profile for {$username} on router {$router->name}: ".$res['after']['message']);
+
+                    return false;
+                }
+
+                return true;
+            }
+
+            return false;
+        } catch (Exception $e) {
+            Log::error("Failed to set PPPoE secret profile for {$username}: ".$e->getMessage());
 
             return false;
         }
@@ -188,6 +253,14 @@ class MikrotikService
 
             $activeQuery = (new Query('/ppp/active/print'))->where('name', $username);
             $sessions = $client->query($activeQuery)->read();
+
+            if (empty($sessions)) {
+                $allSessions = $client->query(new Query('/ppp/active/print'))->read();
+                $lowerUser = strtolower(trim($username));
+                $sessions = array_values(array_filter($allSessions, function ($s) use ($lowerUser) {
+                    return isset($s['name']) && strtolower(trim($s['name'])) === $lowerUser;
+                }));
+            }
 
             if (! empty($sessions)) {
                 foreach ($sessions as $session) {
@@ -563,5 +636,236 @@ class MikrotikService
                 'message' => 'Router connection standby ('.$e->getMessage().'). Displaying current detected secrets.',
             ];
         }
+    }
+
+    /**
+     * Get real-time bandwidth traffic, active session stats, and interface counters for a subscriber.
+     *
+     * @return array{
+     *     success: bool,
+     *     online: bool,
+     *     error: ?string,
+     *     router_name: ?string,
+     *     interface: ?string,
+     *     download_bps: int,
+     *     upload_bps: int,
+     *     download_mbps: float,
+     *     upload_mbps: float,
+     *     download_formatted: string,
+     *     upload_formatted: string,
+     *     download_percent: float,
+     *     upload_percent: float,
+     *     active_ip: string,
+     *     client_mac: string,
+     *     uptime: string,
+     *     total_download_bytes: int,
+     *     total_upload_bytes: int,
+     *     total_bytes: int,
+     *     total_transfer: string,
+     *     total_download: string,
+     *     total_upload: string,
+     *     plan_ceiling_download: string,
+     *     plan_ceiling_upload: string,
+     *     plan_ceiling_download_mbps: float,
+     *     plan_ceiling_upload_mbps: float,
+     *     timestamp: string
+     * }
+     */
+    public function getSubscriberTraffic(Subscriber $subscriber): array
+    {
+        $router = $subscriber->router;
+        $username = $subscriber->pppoe_username;
+        $package = $subscriber->package;
+
+        $planDlStr = $package?->download_speed ?? '20M';
+        $planUlStr = $package?->upload_speed ?? '20M';
+
+        preg_match('/(\d+(\.\d+)?)/', $planDlStr, $mDl);
+        $planDlMbps = isset($mDl[1]) ? (float) $mDl[1] : 20.0;
+        preg_match('/(\d+(\.\d+)?)/', $planUlStr, $mUl);
+        $planUlMbps = isset($mUl[1]) ? (float) $mUl[1] : 20.0;
+
+        $defaultResult = [
+            'success' => false,
+            'online' => false,
+            'error' => null,
+            'router_name' => $router?->name ?? 'No Router',
+            'interface' => "<pppoe-{$username}>",
+            'download_bps' => 0,
+            'upload_bps' => 0,
+            'download_mbps' => 0.0,
+            'upload_mbps' => 0.0,
+            'download_formatted' => '0 bps',
+            'upload_formatted' => '0 bps',
+            'download_percent' => 0.0,
+            'upload_percent' => 0.0,
+            'active_ip' => $subscriber->static_ip ?: 'Offline',
+            'client_mac' => $subscriber->mac_address ?: 'Offline',
+            'uptime' => 'Offline',
+            'total_download_bytes' => 0,
+            'total_upload_bytes' => 0,
+            'total_bytes' => 0,
+            'total_transfer' => '0 B',
+            'total_download' => '0 B',
+            'total_upload' => '0 B',
+            'plan_ceiling_download' => $planDlStr,
+            'plan_ceiling_upload' => $planUlStr,
+            'plan_ceiling_download_mbps' => $planDlMbps,
+            'plan_ceiling_upload_mbps' => $planUlMbps,
+            'timestamp' => now()->format('H:i:s'),
+        ];
+
+        if (! $router || ! $router->is_active) {
+            $defaultResult['error'] = 'No active router gateway assigned to this subscriber.';
+
+            return $defaultResult;
+        }
+
+        try {
+            $client = $this->getClient($router, 3);
+
+            // 1. Check active PPPoE session
+            $activeQuery = (new Query('/ppp/active/print'))->where('name', $username);
+            $activeSessions = $client->query($activeQuery)->read();
+
+            if (empty($activeSessions)) {
+                $allSessions = $client->query(new Query('/ppp/active/print'))->read();
+                $lowerUser = strtolower(trim($username));
+                $activeSessions = array_values(array_filter($allSessions, function ($s) use ($lowerUser) {
+                    return isset($s['name']) && strtolower(trim($s['name'])) === $lowerUser;
+                }));
+            }
+
+            if (empty($activeSessions) || ! isset($activeSessions[0]['name'])) {
+                if ($subscriber->is_online) {
+                    $subscriber->update(['is_online' => false, 'uptime' => null]);
+                }
+
+                $defaultResult['success'] = true;
+                $defaultResult['online'] = false;
+                $defaultResult['error'] = 'Subscriber is currently offline (no active PPPoE session).';
+
+                return $defaultResult;
+            }
+
+            $session = $activeSessions[0];
+            $activeIp = $session['address'] ?? ($subscriber->static_ip ?: 'N/A');
+            $clientMac = $session['caller-id'] ?? ($subscriber->mac_address ?: 'N/A');
+            $uptime = $session['uptime'] ?? '0s';
+
+            $subscriber->update([
+                'is_online' => true,
+                'last_seen_online' => now(),
+                'uptime' => $uptime,
+            ]);
+
+            // 2. Identify interface name
+            $interfaceName = "<pppoe-{$username}>";
+            $intfQuery = (new Query('/interface/print'))->where('name', $interfaceName);
+            $intf = $client->query($intfQuery)->read();
+
+            if (empty($intf)) {
+                $pppoeServer = $client->query((new Query('/interface/pppoe-server/print'))->where('user', $username))->read();
+                if (! empty($pppoeServer) && isset($pppoeServer[0]['name'])) {
+                    $interfaceName = $pppoeServer[0]['name'];
+                    $intf = $client->query((new Query('/interface/print'))->where('name', $interfaceName))->read();
+                }
+            }
+
+            $downloadBytes = 0;
+            $uploadBytes = 0;
+            if (! empty($intf) && isset($intf[0])) {
+                $downloadBytes = (int) ($intf[0]['tx-byte'] ?? 0);
+                $uploadBytes = (int) ($intf[0]['rx-byte'] ?? 0);
+            }
+            $totalBytes = $downloadBytes + $uploadBytes;
+
+            // 3. Measure live traffic rates
+            $downloadBps = 0;
+            $uploadBps = 0;
+            $monQuery = (new Query('/interface/monitor-traffic'))
+                ->equal('interface', $interfaceName)
+                ->equal('once', '');
+            $mon = $client->query($monQuery)->read();
+
+            if (! empty($mon) && isset($mon[0])) {
+                $downloadBps = (int) ($mon[0]['tx-bits-per-second'] ?? 0);
+                $uploadBps = (int) ($mon[0]['rx-bits-per-second'] ?? 0);
+            }
+
+            $downloadMbps = round($downloadBps / 1_000_000, 2);
+            $uploadMbps = round($uploadBps / 1_000_000, 2);
+
+            $downloadPercent = $planDlMbps > 0 ? min(100.0, round(($downloadBps / ($planDlMbps * 1_000_000)) * 100, 1)) : 0.0;
+            $uploadPercent = $planUlMbps > 0 ? min(100.0, round(($uploadBps / ($planUlMbps * 1_000_000)) * 100, 1)) : 0.0;
+
+            return [
+                'success' => true,
+                'online' => true,
+                'error' => null,
+                'router_name' => $router->name,
+                'interface' => $interfaceName,
+                'download_bps' => $downloadBps,
+                'upload_bps' => $uploadBps,
+                'download_mbps' => $downloadMbps,
+                'upload_mbps' => $uploadMbps,
+                'download_formatted' => $this->formatSpeed($downloadBps),
+                'upload_formatted' => $this->formatSpeed($uploadBps),
+                'download_percent' => $downloadPercent,
+                'upload_percent' => $uploadPercent,
+                'active_ip' => $activeIp,
+                'client_mac' => $clientMac,
+                'uptime' => $uptime,
+                'total_download_bytes' => $downloadBytes,
+                'total_upload_bytes' => $uploadBytes,
+                'total_bytes' => $totalBytes,
+                'total_transfer' => $this->formatBytes($totalBytes),
+                'total_download' => $this->formatBytes($downloadBytes),
+                'total_upload' => $this->formatBytes($uploadBytes),
+                'plan_ceiling_download' => $planDlStr,
+                'plan_ceiling_upload' => $planUlStr,
+                'plan_ceiling_download_mbps' => $planDlMbps,
+                'plan_ceiling_upload_mbps' => $planUlMbps,
+                'timestamp' => now()->format('H:i:s'),
+            ];
+        } catch (\Throwable $e) {
+            Log::warning("Live traffic check failed for {$username} on router {$router->name}: ".$e->getMessage());
+
+            $defaultResult['error'] = 'Could not communicate with router: '.$e->getMessage();
+
+            return $defaultResult;
+        }
+    }
+
+    /**
+     * Format bits per second to human-readable string.
+     */
+    public function formatSpeed(int $bps): string
+    {
+        if ($bps >= 1_000_000_000) {
+            return number_format($bps / 1_000_000_000, 2).' Gbps';
+        } elseif ($bps >= 1_000_000) {
+            return number_format($bps / 1_000_000, 2).' Mbps';
+        } elseif ($bps >= 1_000) {
+            return number_format($bps / 1_000, 1).' Kbps';
+        }
+
+        return $bps.' bps';
+    }
+
+    /**
+     * Format bytes to human-readable string.
+     */
+    public function formatBytes(int $bytes): string
+    {
+        if ($bytes >= 1_073_741_824) {
+            return number_format($bytes / 1_073_741_824, 2).' GB';
+        } elseif ($bytes >= 1_048_576) {
+            return number_format($bytes / 1_048_576, 2).' MB';
+        } elseif ($bytes >= 1_024) {
+            return number_format($bytes / 1_024, 2).' KB';
+        }
+
+        return $bytes.' B';
     }
 }

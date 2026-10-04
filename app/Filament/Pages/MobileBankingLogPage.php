@@ -8,6 +8,7 @@ use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class MobileBankingLogPage extends Page implements HasTable
 {
@@ -22,6 +23,13 @@ class MobileBankingLogPage extends Page implements HasTable
     protected static ?int $navigationSort = 1;
 
     protected static string $view = 'filament.pages.mobile-banking-log-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('reports')) ?? false;
+    }
 
     public function table(Table $table): Table
     {

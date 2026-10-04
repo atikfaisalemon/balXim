@@ -241,12 +241,12 @@ class CustomerManagementTest extends TestCase
     public function test_toggle_lock_blocks_pppoe_and_drops_active_session(): void
     {
         $mockMikrotik = Mockery::mock(MikrotikService::class);
-        $mockMikrotik->shouldReceive('toggleSecret')
+        $mockMikrotik->shouldReceive('setSecretProfile')
             ->once()
-            ->with(Mockery::any(), 'lock_test_user', true)
+            ->with(Mockery::any(), 'lock_test_user', 'Expired', false)
             ->andReturn(true);
         $mockMikrotik->shouldReceive('dropActiveSession')
-            ->once()
+            ->atLeast()->once()
             ->with(Mockery::any(), 'lock_test_user')
             ->andReturn(true);
 

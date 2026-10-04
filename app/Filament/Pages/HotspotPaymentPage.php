@@ -14,6 +14,7 @@ use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class HotspotPaymentPage extends Page implements HasForms, HasTable
@@ -30,6 +31,13 @@ class HotspotPaymentPage extends Page implements HasForms, HasTable
     protected static ?int $navigationSort = 1;
 
     protected static string $view = 'filament.pages.hotspot-payment-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('corporate')) ?? false;
+    }
 
     public ?array $data = [];
 

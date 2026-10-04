@@ -31,17 +31,23 @@ class PopResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return Auth::user()?->isMainPop() ?? true;
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('pop')) ?? false;
     }
 
     public static function canCreate(): bool
     {
-        return Auth::user()?->isMainPop() ?? true;
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('pop')) ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        return Auth::user()?->isMainPop() ?? true;
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('pop')) ?? false;
     }
 
     public static function canDelete(Model $record): bool

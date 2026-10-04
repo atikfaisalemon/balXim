@@ -30,6 +30,13 @@ class ZoneCustomerSummary extends Page implements HasForms, HasTable
 
     protected static string $view = 'filament.pages.zone-customer-summary';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('sdt_zone')) ?? false;
+    }
+
     public function table(Table $table): Table
     {
         return $table

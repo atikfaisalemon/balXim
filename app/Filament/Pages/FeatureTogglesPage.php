@@ -8,6 +8,7 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
 
 class FeatureTogglesPage extends Page implements HasForms
 {
@@ -22,6 +23,13 @@ class FeatureTogglesPage extends Page implements HasForms
     protected static ?int $navigationSort = 4;
 
     protected static string $view = 'filament.pages.feature-toggles-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('settings')) ?? false;
+    }
 
     public ?array $data = [];
 

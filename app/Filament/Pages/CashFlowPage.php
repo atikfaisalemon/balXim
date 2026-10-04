@@ -21,6 +21,13 @@ class CashFlowPage extends Page
 
     protected static string $view = 'filament.pages.cash-flow-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+    }
+
     public ?string $fromDate = null;
 
     public ?string $toDate = null;

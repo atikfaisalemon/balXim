@@ -27,6 +27,20 @@ class TicketResource extends Resource
 
     protected static ?int $navigationSort = 1;
 
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('tickets') || $user?->hasActionPermission('create_ticket') || $user?->hasActionPermission('close_ticket')) ?? false;
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasActionPermission('create_ticket')) ?? false;
+    }
+
     public static function form(Form $form): Form
     {
         return $form

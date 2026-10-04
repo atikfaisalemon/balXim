@@ -13,6 +13,7 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
 
 class BulkSmsPage extends Page implements HasForms
 {
@@ -27,6 +28,13 @@ class BulkSmsPage extends Page implements HasForms
     protected static ?int $navigationSort = 5;
 
     protected static string $view = 'filament.pages.bulk-sms-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('sms') || $user?->hasActionPermission('sms_send') || $user?->hasActionPermission('sms_to_all')) ?? false;
+    }
 
     public ?array $data = [];
 

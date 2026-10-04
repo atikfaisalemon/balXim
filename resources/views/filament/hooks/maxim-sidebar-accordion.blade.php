@@ -6,36 +6,23 @@
                 .filter(Boolean);
         }
 
-        function getActiveSidebarGroup() {
-            var activeEl = document.querySelector('.fi-sidebar-group.fi-active[data-group-label]');
-            return activeEl ? activeEl.dataset.groupLabel : null;
-        }
-
         function syncSidebarAccordion(store) {
             if (!store) return;
 
             var allGroups = getSidebarGroups();
             if (!allGroups.length) return;
 
-            var activeGroup = getActiveSidebarGroup();
-
+            // Default all groups to collapsed/closed so navigation drawer stays closed on load
             if (!Array.isArray(store.collapsedGroups)) {
-                store.collapsedGroups = activeGroup
-                    ? allGroups.filter(function (g) { return g !== activeGroup; })
-                    : allGroups.slice();
+                store.collapsedGroups = allGroups.slice();
             } else {
-                // Determine which groups are currently open (not in collapsedGroups)
+                // Ensure only at most one group can be open at a time
                 var openGroups = allGroups.filter(function (g) {
                     return !store.collapsedGroups.includes(g);
                 });
 
-                // In accordion mode: at most ONE dropdown group can be open at a time.
-                // If more than 1 group is open, keep only active group or the latest opened one.
                 if (openGroups.length > 1) {
-                    var targetOpen = activeGroup && openGroups.includes(activeGroup)
-                        ? activeGroup
-                        : openGroups[openGroups.length - 1];
-
+                    var targetOpen = openGroups[openGroups.length - 1];
                     store.collapsedGroups = allGroups.filter(function (g) {
                         return g !== targetOpen;
                     });
@@ -47,11 +34,48 @@
             } catch (e) {}
         }
 
+        function attachOptionClickListeners(store) {
+            var options = document.querySelectorAll(
+                '.fi-sidebar-group-items a, .fi-sidebar-group-items .fi-sidebar-item-button, .fi-sidebar-item a'
+            );
+
+            options.forEach(function (el) {
+                if (el.__maximAutoCloseBound) return;
+                el.__maximAutoCloseBound = true;
+
+                el.addEventListener('click', function () {
+                    // When clicking under any option, automatically close the drawer (collapse all groups)
+                    if (store && typeof store.collapseAllGroups === 'function') {
+                        store.collapseAllGroups();
+                    }
+
+                    // Also close the sidebar drawer if on mobile/tablet or drawer mode
+                    if (store && typeof store.close === 'function') {
+                        store.close();
+                    }
+                });
+            });
+        }
+
         function setupSidebarStore(store) {
-            if (!store || store.__maximAccordionInstalled) return;
+            if (!store || store.__maximAccordionInstalled) {
+                if (store) {
+                    attachOptionClickListeners(store);
+                }
+                return;
+            }
             store.__maximAccordionInstalled = true;
 
-            // Ensure groupIsCollapsed defaults to true (closed) if uninitialized
+            // Method to collapse all groups immediately
+            store.collapseAllGroups = function () {
+                var allGroups = getSidebarGroups();
+                this.collapsedGroups = allGroups.slice();
+                try {
+                    localStorage.setItem('collapsedGroups', JSON.stringify(this.collapsedGroups));
+                } catch (e) {}
+            };
+
+            // Ensure groupIsCollapsed defaults to true (closed)
             store.groupIsCollapsed = function (group) {
                 if (!Array.isArray(this.collapsedGroups)) {
                     return true;
@@ -74,7 +98,7 @@
             };
 
             // Accordion toggle:
-            // - When opening a dropdown group, close any other open dropdown group.
+            // - When clicking a sidebar group, open it and collapse all other groups.
             // - When clicking the currently open group, close it (all closed).
             store.toggleCollapsedGroup = function (group) {
                 var allGroups = getSidebarGroups();
@@ -102,6 +126,7 @@
             };
 
             syncSidebarAccordion(store);
+            attachOptionClickListeners(store);
         }
 
         function initAccordion() {

@@ -33,6 +33,13 @@ class QuickAddCustomerPage extends Page implements HasForms
 
     protected static string $view = 'filament.pages.quick-add-customer-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasActionPermission('add_subscriber')) ?? false;
+    }
+
     public ?array $data = [];
 
     public function mount(): void
@@ -190,7 +197,7 @@ class QuickAddCustomerPage extends Page implements HasForms
                     router: $subscriber->router,
                     username: $subscriber->pppoe_username,
                     password: $subscriber->pppoe_password,
-                    profile: $subscriber->package->mikrotik_profile,
+                    profile: $subscriber->getMikrotikProfile(),
                     comment: "Cust: {$subscriber->customer_id} | {$subscriber->name}",
                     disabled: false
                 );

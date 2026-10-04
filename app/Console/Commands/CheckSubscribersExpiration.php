@@ -20,7 +20,7 @@ class CheckSubscribersExpiration extends Command
      *
      * @var string
      */
-    protected $description = 'Scan all active subscribers, disable those whose expiry date has passed, and terminate their MikroTik sessions.';
+    protected $description = 'Scan all active subscribers, change profile to Expired on MikroTik when expiry date has passed, and terminate active sessions.';
 
     /**
      * Execute the console command.
@@ -64,21 +64,21 @@ class CheckSubscribersExpiration extends Command
                     'name' => $subscriber->name,
                     'router' => $router?->name ?? 'None',
                     'expiry' => $expiry,
-                    'action' => 'Would be Disabled & Session Dropped',
+                    'action' => 'Would change profile to Expired & Drop Session',
                 ];
             } else {
                 // Updating status to expired triggers SubscriberObserver,
-                // which disables the secret on MikroTik and immediately drops the active session.
+                // which changes secret profile to Expired on MikroTik and immediately drops the active session.
                 $subscriber->update(['status' => 'expired']);
 
-                Log::info("ISP Cutoff: Subscriber {$username} has expired and was cut off from router {$router?->name}.");
+                Log::info("ISP Cutoff: Subscriber {$username} has expired. Profile changed to Expired and active session removed on router {$router?->name}.");
 
                 $tableData[] = [
                     'username' => $username,
                     'name' => $subscriber->name,
                     'router' => $router?->name ?? 'None',
                     'expiry' => $expiry,
-                    'action' => 'Disabled & Kicked',
+                    'action' => 'Profile -> Expired & Session Removed',
                 ];
 
                 $cutoffCount++;
@@ -88,7 +88,7 @@ class CheckSubscribersExpiration extends Command
         $this->table(['PPPoE Username', 'Customer Name', 'Router', 'Expiry Date', 'Action Taken'], $tableData);
 
         if (! $isDryRun) {
-            $this->info(" Successfully disconnected and marked {$cutoffCount} expired subscriber(s).");
+            $this->info(" Successfully disconnected and set profile to Expired for {$cutoffCount} subscriber(s).");
         }
 
         return Command::SUCCESS;

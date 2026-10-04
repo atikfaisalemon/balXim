@@ -21,6 +21,13 @@ class BalanceSheetPage extends Page
 
     protected static string $view = 'filament.pages.balance-sheet-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+    }
+
     public ?string $startDate = null;
 
     public ?string $endDate = null;

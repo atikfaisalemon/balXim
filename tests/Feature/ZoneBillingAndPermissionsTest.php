@@ -2,8 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\BulkSmsPage;
+use App\Filament\Pages\CreateTicketPage;
+use App\Filament\Pages\GeneralSettingsPage;
+use App\Filament\Pages\MisReportPage;
 use App\Filament\Pages\OltDashboardPage;
+use App\Filament\Pages\OnlineUsersPage;
+use App\Filament\Pages\QuickAddCustomerPage;
+use App\Filament\Pages\TransactionSearchPage;
+use App\Filament\Resources\CorporateCustomerResource;
 use App\Filament\Resources\OltResource;
+use App\Filament\Resources\PaymentResource;
+use App\Filament\Resources\RouterResource;
+use App\Filament\Resources\SubscriberResource;
+use App\Filament\Resources\UserResource;
 use App\Filament\Widgets\MaximLiveStatusWidget;
 use App\Models\Invoice;
 use App\Models\Package;
@@ -367,5 +379,58 @@ class ZoneBillingAndPermissionsTest extends TestCase
         $this->assertTrue($this->zoneOperator->hasPopPermission('manage_olts'));
         $this->assertTrue(OltResource::canViewAny());
         $this->assertTrue(OltDashboardPage::canAccess());
+    }
+
+    public function test_zone_operator_with_only_single_permission_has_no_other_rights(): void
+    {
+        // Grant ONLY check_laser to the zone
+        $this->zone->update([
+            'menu_permissions' => null,
+            'action_permissions' => ['check_laser'],
+            'permissions' => ['check_laser'],
+        ]);
+
+        $this->zoneOperator->refresh();
+        $this->actingAs($this->zoneOperator);
+
+        // 1. Action permissions: strictly only check_laser is true
+        $this->assertTrue($this->zoneOperator->hasActionPermission('check_laser'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('add_subscriber'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('edit_subscriber'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('delete_subscriber'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('renew_subscriber'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('add_payment'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('lock_subscriber'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('bulk_recharge'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('disconnect_session'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('sync_mikrotik'));
+        $this->assertFalse($this->zoneOperator->hasActionPermission('edit_user_class'));
+
+        // 2. Menu permissions: none are granted
+        $this->assertFalse($this->zoneOperator->hasMenuPermission('dashboard'));
+        $this->assertFalse($this->zoneOperator->hasMenuPermission('subscribers'));
+        $this->assertFalse($this->zoneOperator->hasMenuPermission('reports'));
+        $this->assertFalse($this->zoneOperator->hasMenuPermission('payments'));
+        $this->assertFalse($this->zoneOperator->hasMenuPermission('settings'));
+        $this->assertFalse($this->zoneOperator->hasMenuPermission('users'));
+
+        // 3. Resource access control
+        // SubscriberResource canViewAny is allowed because check_laser enables viewing subscribers to run diagnostics
+        $this->assertTrue(SubscriberResource::canViewAny());
+        $this->assertFalse(SubscriberResource::canCreate());
+        $this->assertFalse(PaymentResource::canViewAny());
+        $this->assertFalse(UserResource::canViewAny());
+        $this->assertFalse(CorporateCustomerResource::canViewAny());
+        $this->assertFalse(RouterResource::canViewAny());
+        $this->assertFalse(OltResource::canViewAny());
+
+        // 4. Page access control
+        $this->assertFalse(QuickAddCustomerPage::canAccess());
+        $this->assertFalse(CreateTicketPage::canAccess());
+        $this->assertFalse(BulkSmsPage::canAccess());
+        $this->assertFalse(GeneralSettingsPage::canAccess());
+        $this->assertFalse(OnlineUsersPage::canAccess());
+        $this->assertFalse(MisReportPage::canAccess());
+        $this->assertFalse(TransactionSearchPage::canAccess());
     }
 }

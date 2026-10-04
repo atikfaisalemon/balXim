@@ -10,6 +10,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class VendorInvoiceResource extends Resource
 {
@@ -22,6 +23,13 @@ class VendorInvoiceResource extends Resource
     protected static ?string $navigationLabel = 'My Invoices';
 
     protected static ?int $navigationSort = 1;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('vendor')) ?? false;
+    }
 
     public static function form(Form $form): Form
     {

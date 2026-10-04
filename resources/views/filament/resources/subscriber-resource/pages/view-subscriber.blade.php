@@ -223,22 +223,28 @@
                     <td class="maxim-lbl">CUSTOMER ID:&nbsp;&nbsp;</td>
                     <td class="maxim-val">
                         <b>{{ $subscriber->customer_id ?? $subscriber->id }}</b>&nbsp;&nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('changeCustomerPriority')" title="Change Customer Priority">
-                            <i class="fa fa-exchange-alt" style="color: #007bff; font-size: 15px;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('edit_user_class') || auth()->user()?->hasActionPermission('edit_subscriber'))
+                            <a href="javascript:void(0)" wire:click="mountAction('changeCustomerPriority')" title="Change Customer Priority">
+                                <i class="fa fa-exchange-alt" style="color: #007bff; font-size: 15px;"></i>
+                            </a>
+                        @endif
                         @if($subscriber->is_vip)
                             &nbsp;<span style="background: linear-gradient(135deg, #FFD700, #FFA500); color: #000; font-weight: bold; font-size: 11px; padding: 2px 7px; border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,0.15);" title="VIP Customer"><i class="fa fa-star" style="font-size: 10px;"></i> VIP</span>
                         @elseif($subscriber->is_free)
                             &nbsp;<span style="background-color: #28a745; color: #fff; font-weight: bold; font-size: 11px; padding: 2px 7px; border-radius: 3px; box-shadow: 0 1px 2px rgba(0,0,0,0.15);" title="Free Customer"><i class="fa fa-gift" style="font-size: 10px;"></i> FREE</span>
                         @endif
-                        &nbsp;&nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('toggleLock')" title="Delete / Deactivate Customer">
-                            <i class="fa fa-trash" style="color: #dc3545; font-size: 15px;"></i>
-                        </a>
-                        &nbsp;&nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('connectionLinkInfo')" title="Physical Location / Network Info">
-                            <i class="fa fa-map-marker-alt" style="color: #6c757d; font-size: 15px;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('lock_subscriber') || auth()->user()?->hasActionPermission('permanent_disable'))
+                            &nbsp;&nbsp;
+                            <a href="javascript:void(0)" wire:click="mountAction('toggleLock')" title="Delete / Deactivate Customer">
+                                <i class="fa fa-trash" style="color: #dc3545; font-size: 15px;"></i>
+                            </a>
+                        @endif
+                        @if(auth()->user()?->hasActionPermission('link_info_edit') || auth()->user()?->hasActionPermission('edit_subscriber'))
+                            &nbsp;&nbsp;
+                            <a href="javascript:void(0)" wire:click="mountAction('connectionLinkInfo')" title="Physical Location / Network Info">
+                                <i class="fa fa-map-marker-alt" style="color: #6c757d; font-size: 15px;"></i>
+                            </a>
+                        @endif
                         &nbsp;&nbsp;
                         <i class="fa fa-copy" style="color: #007bff; font-size: 15px; cursor: pointer;" title="Copy Info" onclick="navigator.clipboard.writeText('Customer ID: {{ $subscriber->customer_id ?? $subscriber->id }}\nUsername: {{ $subscriber->pppoe_username }}\nPassword: {{ $subscriber->pppoe_password }}\nName: {{ $subscriber->name }}\nPackage: {{ $subscriber->package?->name }}\nMobile: {{ $subscriber->phone }}\nAddress: {{ $subscriber->address }}'); alert('Customer details copied to clipboard!');"></i>
                     </td>
@@ -246,11 +252,13 @@
                         <div class="maxim-photo-placeholder">
                             NO PHOTO
                         </div>
-                        <div style="margin-top: 6px;">
-                            <a href="javascript:void(0)" wire:click="mountAction('edit')" title="Subscriber BTRC Profile Form">
-                                <i class="fa fa-address-card" style="font-size: 24px; color: #FF5733;"></i>
-                            </a>
-                        </div>
+                        @if(auth()->user()?->hasActionPermission('edit_subscriber'))
+                            <div style="margin-top: 6px;">
+                                <a href="javascript:void(0)" wire:click="mountAction('edit')" title="Subscriber BTRC Profile Form">
+                                    <i class="fa fa-address-card" style="font-size: 24px; color: #FF5733;"></i>
+                                </a>
+                            </div>
+                        @endif
                     </td>
                 </tr>
 
@@ -259,10 +267,12 @@
                     <td class="maxim-lbl">LOGIN ID:&nbsp;&nbsp;</td>
                     <td class="maxim-val">
                         <b><big><font color="green" id="loggin_id">{{ $subscriber->pppoe_username }}</font></big></b>
-                        &nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('checkRouterStatus')" title="Check Router Live Status ({{ $subscriber->is_online ? 'Online' : 'Offline' }})">
-                            <i class="fa fa-lightbulb" style="font-size: 20px; color: {{ $subscriber->is_online ? 'gold' : '#a0aec0' }};"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('sync_mikrotik'))
+                            &nbsp;
+                            <a href="javascript:void(0)" wire:click="mountAction('checkRouterStatus')" title="Check Router Live Status ({{ $subscriber->is_online ? 'Online' : 'Offline' }})">
+                                <i class="fa fa-lightbulb" style="font-size: 20px; color: {{ $subscriber->is_online ? 'gold' : '#a0aec0' }};"></i>
+                            </a>
+                        @endif
                         &nbsp;
                         <font color="gray">pass: {{ $subscriber->pppoe_password }}</font>
                     </td>
@@ -276,8 +286,10 @@
                             <tr style="background:transparent;">
                                 <td style="border:none; padding:0; vertical-align:middle;">
                                     <b>{{ $subscriber->mac_address ?: 'D8:32:14:4F:02:69' }}</b>
-                                    &nbsp;
-                                    <button type="button" class="maxim-btn-mini" wire:click="mountAction('changeMacAddress')">Change</button>
+                                    @if(auth()->user()?->hasActionPermission('edit_user_mac') || auth()->user()?->hasActionPermission('edit_subscriber'))
+                                        &nbsp;
+                                        <button type="button" class="maxim-btn-mini" wire:click="mountAction('changeMacAddress')">Change</button>
+                                    @endif
                                     <br>
                                     <font color="#8e24aa"><b>{{ $subscriber->router?->name ?? 'Tenda Technology' }}</b></font>
                                 </td>
@@ -305,8 +317,10 @@
                     <td class="maxim-lbl">CONTACT NO:&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
                         <b>{{ $subscriber->phone }}</b>
-                        &nbsp;
-                        <button type="button" class="maxim-btn-mini" wire:click="mountAction('changeContact')">Change</button>
+                        @if(auth()->user()?->hasActionPermission('edit_user_mobile') || auth()->user()?->hasActionPermission('edit_subscriber'))
+                            &nbsp;
+                            <button type="button" class="maxim-btn-mini" wire:click="mountAction('changeContact')">Change</button>
+                        @endif
                         @if($subscriber->phone)
                             &nbsp;
                             <a href="https://api.whatsapp.com/send?phone=88{{ preg_replace('/[^0-9]/', '', $subscriber->phone) }}" target="_blank" title="Message to WhatsApp">
@@ -319,101 +333,139 @@
                 {{-- ROW 6: ALL 16 MAXIM ACTION ICONS WITH PIPES (|) --}}
                 <tr>
                     <td class="maxim-toolbar-cell" colspan="3">
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 1. Reset Password --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('changePassword')" title="Reset PPPoE Password">
-                            <i class="fa fa-key fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('reset_passwords'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 1. Reset Password --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('changePassword')" title="Reset PPPoE Password">
+                                <i class="fa fa-key fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 2. Recharge --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('recharge')" title="Renew / Recharge Subscription">
-                            <i class="fa fa-battery-three-quarters fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('renew_subscriber'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 2. Recharge --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('recharge')" title="Renew / Recharge Subscription">
+                                <i class="fa fa-battery-three-quarters fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 3. Payment Report --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('paymentReport')" title="Payment Report &amp; History">
-                            <i class="fa fa-list fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('view_reports'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 3. Payment Report --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('paymentReport')" title="Payment Report &amp; History">
+                                <i class="fa fa-list fa-2x" style="color: #007bff;"></i>
+                            </a>
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 4. Ledger Report --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('ledgerReport')" title="Customer Account Ledger Statement">
-                            <i class="fa fa-file-alt fa-2x" style="color: #007bff;"></i>
-                        </a>
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 4. Ledger Report --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('ledgerReport')" title="Customer Account Ledger Statement">
+                                <i class="fa fa-file-alt fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 5. Cash Receive --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('receivePayment')" title="Cash Receive / Quick Payment">
-                            <i class="fas fa-money-bill fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('add_payment') || auth()->user()?->hasActionPermission('renew_subscriber'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 5. Cash Receive --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('receivePayment')" title="Cash Receive / Quick Payment">
+                                <i class="fas fa-money-bill fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 6. Disconnect User / Kick Session --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('kickSession')" title="Disconnect User from MikroTik">
-                            <i class="fa fa-unlink fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('disconnect_session'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 6. Disconnect User / Kick Session --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('kickSession')" title="Disconnect User from MikroTik">
+                                <i class="fa fa-unlink fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 7. Create Support Ticket --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('createTicket')" title="Create Support Ticket">
-                            <i class="fa fa-ticket-alt fa-2x" style="color: #000000;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('create_ticket'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 7. Create Support Ticket --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('createTicket')" title="Create Support Ticket">
+                                <i class="fa fa-ticket-alt fa-2x" style="color: #000000;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 8. List Tickets --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('listTickets')" title="List Customer Tickets">
-                            <i class="fa fa-indent fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('create_ticket') || auth()->user()?->hasActionPermission('close_ticket') || auth()->user()?->hasActionPermission('view_reports'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 8. List Tickets --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('listTickets')" title="List Customer Tickets">
+                                <i class="fa fa-indent fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 9. Connection Link Info --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('connectionLinkInfo')" title="View Connection Link Info">
-                            <i class="fa fa-sitemap fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('link_info_edit') || auth()->user()?->hasActionPermission('edit_subscriber'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 9. Connection Link Info --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('connectionLinkInfo')" title="View Connection Link Info">
+                                <i class="fa fa-sitemap fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 10. SMS Report & Compose --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('smsReport')" title="SMS Report &amp; Send Notice">
-                            <i class="fas fa-list-ol fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('sms_send') || auth()->user()?->hasActionPermission('sms_to_all'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 10. SMS Report & Compose --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('smsReport')" title="SMS Report &amp; Send Notice">
+                                <i class="fas fa-list-ol fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 11. Real Time Traffic Graph --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('trafficGraph')" title="Real Time Download-Upload Traffic Graph">
-                            <i class="far fa-chart-bar fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('sync_mikrotik') || auth()->user()?->hasActionPermission('view_reports'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 11. Real Time Traffic Graph --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('trafficGraph')" title="Real Time Download-Upload Traffic Graph">
+                                <i class="far fa-chart-bar fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 12. Ping !! --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('pingSubscriber')" title="Ping Host IP">
-                            <i class="fas fa-play-circle fa-2x" style="color: #000000;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('sync_mikrotik') || auth()->user()?->hasActionPermission('manage_olts'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 12. Ping !! --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('pingSubscriber')" title="Ping Host IP">
+                                <i class="fas fa-play-circle fa-2x" style="color: #000000;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 13. Check/Sync User in MikroTik --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('checkRouterStatus')" title="Check/Sync User in MikroTik">
-                            <i class="fas fa-search fa-2x" style="color: #000000;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('sync_mikrotik'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 13. Check/Sync User in MikroTik --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('checkRouterStatus')" title="Check/Sync User in MikroTik">
+                                <i class="fas fa-search fa-2x" style="color: #000000;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 14. Print Payment Slip --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('printInvoice')" title="Print Payment Slip / Thermal Receipt">
-                            <i class="fas fa-print fa-2x" style="color: #000000;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('btrc_form_print') || auth()->user()?->hasActionPermission('view_reports'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 14. Print Payment Slip --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('printInvoice')" title="Print Payment Slip / Thermal Receipt">
+                                <i class="fas fa-print fa-2x" style="color: #000000;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 15. Show Invoice --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('showInvoice')" title="Show Bill Invoice">
-                            <i class="fa fa-file-invoice-dollar fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('btrc_form_view') || auth()->user()?->hasActionPermission('view_reports'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 15. Show Invoice --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('showInvoice')" title="Show Bill Invoice">
+                                <i class="fa fa-file-invoice-dollar fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
 
-                        <span class="maxim-toolbar-divider">|</span>
-                        {{-- 16. Client Router Login --}}
-                        <a href="javascript:void(0)" wire:click="mountAction('clientRouterLogin')" title="Client Router Management GUI">
-                            <i class="fas fa-laptop-code fa-2x" style="color: #007bff;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('sync_mikrotik') || auth()->user()?->hasActionPermission('manage_olts'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 16. Client Router Login --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('clientRouterLogin')" title="Client Router Management GUI">
+                                <i class="fas fa-laptop-code fa-2x" style="color: #007bff;"></i>
+                            </a>
+                        @endif
+
+                        @if(auth()->user()?->hasActionPermission('check_laser'))
+                            <span class="maxim-toolbar-divider">|</span>
+                            {{-- 17. Laser Power Diagnostics --}}
+                            <a href="javascript:void(0)" wire:click="mountAction('checkLaser')" title="FTTH - Check Optical Laser Diagnostics">
+                                <i class="fa fa-signal fa-2x" style="color: #eab308;"></i>
+                            </a>
+                        @endif
                         <span class="maxim-toolbar-divider">|</span>
                     </td>
                 </tr>
@@ -431,10 +483,12 @@
                     <td class="maxim-val" colspan="2">
                         <b>{{ $package?->name ?? '20 Mbps' }}</b>
                         <font color="DIMGRAY">@ {{ number_format($package?->price ?? 500, 0) }}</font>
-                        &nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('changePackage')" title="Change Package">
-                            <i class="fa fa-recycle fa-2x" style="color: #007bff; vertical-align: middle;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('change_package'))
+                            &nbsp;
+                            <a href="javascript:void(0)" wire:click="mountAction('changePackage')" title="Change Package">
+                                <i class="fa fa-recycle fa-2x" style="color: #007bff; vertical-align: middle;"></i>
+                            </a>
+                        @endif
                     </td>
                 </tr>
 
@@ -447,10 +501,12 @@
                         <font color="{{ $subscriber->is_locked ? '#dc3545' : '#28a745' }}">
                             <b>{{ $subscriber->is_locked ? 'Locked' : 'Unlocked' }}</b>
                         </font>
-                        &nbsp;&nbsp;
-                        <button type="button" class="maxim-btn-mini" wire:click="mountAction('toggleLock')">Change</button>
-                        &nbsp;
-                        <button type="button" class="maxim-btn-mini" wire:click="mountAction('toggleLock')">Change And Sms send</button>
+                        @if(auth()->user()?->hasActionPermission('lock_subscriber') || auth()->user()?->hasActionPermission('permanent_disable'))
+                            &nbsp;&nbsp;
+                            <button type="button" class="maxim-btn-mini" wire:click="mountAction('toggleLock')">Change</button>
+                            &nbsp;
+                            <button type="button" class="maxim-btn-mini" wire:click="mountAction('toggleLockAndSms')">Change And Sms send</button>
+                        @endif
                     </td>
                 </tr>
 
@@ -474,8 +530,10 @@
                                 VIP
                             </span>
                         @endif
-                        &nbsp;&nbsp;
-                        <button type="button" class="maxim-btn-mini" wire:click="mountAction('toggleLock')">Permanent Disable</button>
+                        @if(auth()->user()?->hasActionPermission('permanent_disable') || auth()->user()?->hasActionPermission('lock_subscriber'))
+                            &nbsp;&nbsp;
+                            <button type="button" class="maxim-btn-mini" wire:click="mountAction('toggleLock')">Permanent Disable</button>
+                        @endif
                     </td>
                 </tr>
 
@@ -502,10 +560,12 @@
                                         {{ $subscriber->grace_until ? $subscriber->grace_until->format('d/M/y 12:00') : ($subscriber->expiry_date ? $subscriber->expiry_date->copy()->addDays($subscriber->grace_period_days ?: 2)->format('d/M/y 12:00') : '') }}
                                     </a>
                                 </font>
-                                &nbsp;&nbsp;
-                                <a href="javascript:void(0)" wire:click="mountAction('grantGraceTime')" style="color: #007bff; font-weight: bold; text-decoration: none;">
-                                    Update grace time.
-                                </a>
+                                @if(auth()->user()?->hasActionPermission('grant_grace_time'))
+                                    &nbsp;&nbsp;
+                                    <a href="javascript:void(0)" wire:click="mountAction('grantGraceTime')" style="color: #007bff; font-weight: bold; text-decoration: none;">
+                                        Update grace time.
+                                    </a>
+                                @endif
                             @endif
                         @endif
                     </td>
@@ -516,10 +576,12 @@
                     <td class="maxim-lbl">BILL CYCLE:&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
                         Day of {{ $subscriber->billing_cycle_day ?? 27 }}
-                        &nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('changeBillingCycle')" title="Change Billing Cycle">
-                            <i class="fa fa-calendar-alt fa-2x" style="color: #007bff; vertical-align: middle;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('change_billing_cycle'))
+                            &nbsp;
+                            <a href="javascript:void(0)" wire:click="mountAction('changeBillingCycle')" title="Change Billing Cycle">
+                                <i class="fa fa-calendar-alt fa-2x" style="color: #007bff; vertical-align: middle;"></i>
+                            </a>
+                        @endif
                     </td>
                 </tr>
 
@@ -536,10 +598,12 @@
                     <td class="maxim-lbl"><b>Permanent Discount:</b>&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
                         <b>{{ number_format((float) ($subscriber->monthly_discount ?? 0), 1) }}</b>
-                        &nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('addDiscount')" title="Add Permanent Discount">
-                            <i class="fas fa-percentage fa-2x" style="color: #007bff; vertical-align: middle;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('permanent_discount') || auth()->user()?->hasActionPermission('discount'))
+                            &nbsp;
+                            <a href="javascript:void(0)" wire:click="mountAction('addDiscount')" title="Add Permanent Discount">
+                                <i class="fas fa-percentage fa-2x" style="color: #007bff; vertical-align: middle;"></i>
+                            </a>
+                        @endif
                     </td>
                 </tr>
 
@@ -548,8 +612,10 @@
                     <td class="maxim-lbl">IP Address:&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
                         {{ $subscriber->static_ip ?: '' }}
-                        &nbsp;
-                        <button type="button" class="maxim-btn-mini" wire:click="mountAction('editIpAddress')">Edit</button>
+                        @if(auth()->user()?->hasActionPermission('edit_subscriber'))
+                            &nbsp;
+                            <button type="button" class="maxim-btn-mini" wire:click="mountAction('editIpAddress')">Edit</button>
+                        @endif
                     </td>
                 </tr>
 
@@ -584,10 +650,12 @@
                 <tr>
                     <td class="maxim-lbl">POP/AREA:&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
-                        <a href="javascript:void(0)" wire:click="mountAction('transferPop')" title="Edit Area/POP">
-                            <i class="fa fa-map-marker-alt fa-2x" style="color: #007bff; vertical-align: middle;"></i>
-                        </a>
-                        &nbsp;&nbsp;
+                        @if(auth()->user()?->isMainPop() && (auth()->user()?->hasActionPermission('edit_user_pop') || auth()->user()?->isAdmin()))
+                            <a href="javascript:void(0)" wire:click="mountAction('transferPop')" title="Edit Area/POP">
+                                <i class="fa fa-map-marker-alt fa-2x" style="color: #007bff; vertical-align: middle;"></i>
+                            </a>
+                            &nbsp;&nbsp;
+                        @endif
                         <b>{{ $pop?->name ?? 'Main_POP' }}</b>
                         @if($subscriber->area?->name)
                             &nbsp;&bull;&nbsp;
@@ -600,8 +668,10 @@
                     <td class="maxim-lbl"><b>VLAN/BOX</b> &amp; SW Port:&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
                         {{ $subscriber->box?->name ?? 'Box: N/A' }}
-                        &nbsp;&nbsp;
-                        <button type="button" class="maxim-btn-mini" wire:click="mountAction('editBox')">Edit</button>
+                        @if(auth()->user()?->hasActionPermission('edit_sw_port') || auth()->user()?->hasActionPermission('edit_subscriber'))
+                            &nbsp;&nbsp;
+                            <button type="button" class="maxim-btn-mini" wire:click="mountAction('editBox')">Edit</button>
+                        @endif
                     </td>
                 </tr>
 
@@ -609,10 +679,12 @@
                     <td class="maxim-lbl">ADDRESS:&nbsp;&nbsp;</td>
                     <td class="maxim-val" colspan="2">
                         {{ $subscriber->address ?: 'Mortuzapur' }}
-                        &nbsp;&nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('edit')" title="Edit Info">
-                            <i class="fa fa-user-edit fa-2x" style="color: #007bff; vertical-align: middle;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('edit_subscriber'))
+                            &nbsp;&nbsp;
+                            <a href="javascript:void(0)" wire:click="mountAction('edit')" title="Edit Info">
+                                <i class="fa fa-user-edit fa-2x" style="color: #007bff; vertical-align: middle;"></i>
+                            </a>
+                        @endif
                     </td>
                 </tr>
 
@@ -654,10 +726,12 @@
                         @else
                             No Optical ONU Bound
                         @endif
-                        &nbsp;&nbsp;
-                        <a href="javascript:void(0)" wire:click="mountAction('checkLaser')" title="Recheck ONU Optical Health">
-                            <i class="fa fa-sync fa-lg" style="color: #007bff; vertical-align: middle;"></i>
-                        </a>
+                        @if(auth()->user()?->hasActionPermission('check_laser'))
+                            &nbsp;&nbsp;
+                            <a href="javascript:void(0)" wire:click="mountAction('checkLaser')" title="Recheck ONU Optical Health">
+                                <i class="fa fa-sync fa-lg" style="color: #007bff; vertical-align: middle;"></i>
+                            </a>
+                        @endif
                     </td>
                 </tr>
 

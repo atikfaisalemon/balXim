@@ -9,6 +9,7 @@ use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class ConnectionLinkInfoPage extends Page implements HasTable
 {
@@ -23,6 +24,13 @@ class ConnectionLinkInfoPage extends Page implements HasTable
     protected static ?int $navigationSort = 8;
 
     protected static string $view = 'filament.pages.connection-link-info-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('reports') || $user?->hasActionPermission('link_info_edit')) ?? false;
+    }
 
     public function table(Table $table): Table
     {

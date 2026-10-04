@@ -10,6 +10,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 
 class BillingCycleResource extends Resource
 {
@@ -22,6 +23,13 @@ class BillingCycleResource extends Resource
     protected static ?string $navigationLabel = 'Billing Cycle';
 
     protected static ?int $navigationSort = 8;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('billing_cycle') || $user?->hasActionPermission('change_billing_cycle')) ?? false;
+    }
 
     public static function form(Form $form): Form
     {

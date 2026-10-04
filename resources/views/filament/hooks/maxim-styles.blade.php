@@ -238,8 +238,10 @@
     .fi-sidebar-group-button {
         cursor: pointer !important;
         border-radius: 4px !important;
-        padding: 6px 10px !important;
+        padding: 8px 12px !important;
         margin: 1px 4px !important;
+        display: flex !important;
+        align-items: center !important;
         transition: background-color 0.15s, color 0.15s !important;
     }
 
@@ -247,14 +249,91 @@
         background-color: var(--maxim-hover-dark) !important;
     }
 
+    /* Sidebar Group Leading Icons (maXim replica) */
+    .fi-sidebar-group .fi-sidebar-group-button::before {
+        font-family: "Font Awesome 6 Free", "FontAwesome" !important;
+        font-weight: 900 !important;
+        font-style: normal !important;
+        font-variant: normal !important;
+        text-rendering: auto !important;
+        -webkit-font-smoothing: antialiased !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 22px !important;
+        min-width: 22px !important;
+        font-size: 15px !important;
+        color: #9aa0a6 !important;
+        margin-right: 10px !important;
+        transition: color 0.15s !important;
+    }
+
+    .fi-sidebar-group .fi-sidebar-group-button:hover::before {
+        color: #ffffff !important;
+    }
+
+    /* Individual Group Icons */
+    .fi-sidebar-group[data-group-label="DASHBOARD"] .fi-sidebar-group-button::before {
+        content: "\f625" !important; /* fa-gauge-high */
+    }
+
+    .fi-sidebar-group[data-group-label="SDT / ZONE"] .fi-sidebar-group-button::before {
+        content: "\f0c0" !important; /* fa-users */
+    }
+
+    .fi-sidebar-group[data-group-label="HOME / SOHO"] .fi-sidebar-group-button::before {
+        content: "\f015" !important; /* fa-house */
+    }
+
+    .fi-sidebar-group[data-group-label="CORPORATE"] .fi-sidebar-group-button::before {
+        content: "\f508" !important; /* fa-user-tie */
+    }
+
+    .fi-sidebar-group[data-group-label="HOTSPOT"] .fi-sidebar-group-button::before {
+        content: "\f1eb" !important; /* fa-wifi */
+    }
+
+    .fi-sidebar-group[data-group-label="TICKETS"] .fi-sidebar-group-button::before {
+        content: "\f3ff" !important; /* fa-ticket */
+    }
+
+    .fi-sidebar-group[data-group-label="SMS"] .fi-sidebar-group-button::before {
+        content: "\f0e0" !important; /* fa-envelope */
+    }
+
+    .fi-sidebar-group[data-group-label="ACCOUNTS"] .fi-sidebar-group-button::before {
+        content: "\f1ec" !important; /* fa-calculator */
+    }
+
+    .fi-sidebar-group[data-group-label="USERS"] .fi-sidebar-group-button::before {
+        content: "\f2bd" !important; /* fa-circle-user */
+    }
+
+    .fi-sidebar-group[data-group-label="REPORTS"] .fi-sidebar-group-button::before {
+        content: "\f080" !important; /* fa-chart-column / chart-bar */
+    }
+
+    .fi-sidebar-group[data-group-label="VENDOR"] .fi-sidebar-group-button::before {
+        content: "\f151" !important; /* fa-square-caret-up */
+    }
+
+    .fi-sidebar-group[data-group-label="FTTH"] .fi-sidebar-group-button::before {
+        content: "\f0e8" !important; /* fa-sitemap */
+    }
+
+    .fi-sidebar-group[data-group-label="SETTINGS"] .fi-sidebar-group-button::before {
+        content: "\f085" !important; /* fa-gears */
+    }
+
     .fi-sidebar-group-label,
     .fi-sidebar-group-button span {
         color: #9aa0a6 !important;
-        font-size: 11px !important;
-        font-weight: 700 !important;
-        letter-spacing: 0.6px !important;
+        font-size: 12.5px !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.4px !important;
         text-transform: uppercase !important;
         transition: color 0.15s !important;
+        flex: 1 !important;
     }
 
     .fi-sidebar-group-button:hover .fi-sidebar-group-label,
@@ -262,41 +341,60 @@
         color: #ffffff !important;
     }
 
+    /* Sidebar Group Right-Side Toggle Box (Square outline from maXim) */
     .fi-sidebar-group-collapse-button {
-        transition: transform 0.2s ease, color 0.15s !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
         color: #9aa0a6 !important;
+        transition: color 0.15s !important;
+        background: transparent !important;
+        border: none !important;
+        padding: 0 !important;
+        width: 18px !important;
+        height: 18px !important;
+        min-width: 18px !important;
+    }
+
+    .fi-sidebar-group-collapse-button svg {
+        display: none !important;
+    }
+
+    .fi-sidebar-group-collapse-button::after {
+        font-family: "Font Awesome 6 Free", "FontAwesome" !important;
+        font-weight: 400 !important; /* fa-regular */
+        content: "\f0c8" !important; /* fa-square */
+        font-size: 13px !important;
+        color: #9aa0a6 !important;
+        line-height: 1 !important;
+        transition: color 0.15s !important;
     }
 
     .fi-sidebar-group-button:hover .fi-sidebar-group-collapse-button,
-    .fi-sidebar-group-button:hover .fi-sidebar-group-collapse-button svg {
+    .fi-sidebar-group-button:hover .fi-sidebar-group-collapse-button::after {
         color: #ffffff !important;
-        stroke: #ffffff !important;
     }
 
-    /* Navigation Items */
+    /* Navigation Items (Sub-items under groups: Remove all icons across sidebar) */
+    .fi-sidebar-group-items .fi-sidebar-item-icon,
+    .fi-sidebar-group-items .fi-sidebar-item-button svg {
+        display: none !important;
+    }
+
     .fi-sidebar-item-button {
         color: #d1d5db !important;
-        font-size: 13px !important;
+        font-size: 12.5px !important;
         font-weight: 500 !important;
         border-radius: 3px !important;
-        padding: 6px 10px !important;
+        padding: 6px 12px 6px 36px !important;
         margin: 1px 4px !important;
         transition: background-color 0.15s, color 0.15s !important;
     }
 
     .fi-sidebar-item-button span,
     .fi-sidebar-item-label {
-        color: #d1d5db !important;
-        font-size: 13px !important;
-    }
-
-    .fi-sidebar-item-icon,
-    .fi-sidebar-item-button svg {
-        color: #9ca3af !important;
-        stroke: #9ca3af !important;
-        width: 18px !important;
-        height: 18px !important;
-        margin-right: 8px !important;
+        color: #c2c7d0 !important;
+        font-size: 12.5px !important;
     }
 
     .fi-sidebar-item-button:hover {
@@ -307,12 +405,6 @@
     .fi-sidebar-item-button:hover span,
     .fi-sidebar-item-button:hover .fi-sidebar-item-label {
         color: #ffffff !important;
-    }
-
-    .fi-sidebar-item-button:hover .fi-sidebar-item-icon,
-    .fi-sidebar-item-button:hover svg {
-        color: #ffffff !important;
-        stroke: #ffffff !important;
     }
 
     /* Active Item */
@@ -337,6 +429,63 @@
     .fi-sidebar-item-button[aria-current="page"] svg {
         color: #ffffff !important;
         stroke: #ffffff !important;
+    }
+
+    /* Sidebar Navigation Badges (e.g. UnAuthorized Customers count badge) */
+    .fi-sidebar-item .fi-badge,
+    .fi-sidebar .fi-badge {
+        font-weight: 700 !important;
+        font-size: 11px !important;
+        border-radius: 4px !important;
+        padding: 2px 7px !important;
+        line-height: 1.2 !important;
+        border: none !important;
+        --tw-ring-color: transparent !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25) !important;
+    }
+
+    .fi-sidebar-item .fi-badge,
+    .fi-sidebar-item .fi-badge.fi-color-danger,
+    .fi-sidebar .fi-badge.fi-color-danger {
+        background-color: #dc3545 !important;
+        color: #ffffff !important;
+    }
+
+    .fi-sidebar-item .fi-badge span,
+    .fi-sidebar-item .fi-badge *,
+    .fi-sidebar .fi-badge.fi-color-danger span,
+    .fi-sidebar .fi-badge.fi-color-danger * {
+        color: #ffffff !important;
+    }
+
+    .fi-sidebar-item .fi-badge.fi-color-success,
+    .fi-sidebar .fi-badge.fi-color-success {
+        background-color: #28a745 !important;
+        color: #ffffff !important;
+    }
+    .fi-sidebar-item .fi-badge.fi-color-success * {
+        color: #ffffff !important;
+    }
+
+    .fi-sidebar-item .fi-badge.fi-color-warning,
+    .fi-sidebar .fi-badge.fi-color-warning {
+        background-color: #ffc107 !important;
+        color: #212529 !important;
+    }
+    .fi-sidebar-item .fi-badge.fi-color-warning * {
+        color: #212529 !important;
+    }
+
+    .fi-sidebar-item .fi-badge.fi-color-info,
+    .fi-sidebar-item .fi-badge.fi-color-primary,
+    .fi-sidebar .fi-badge.fi-color-info,
+    .fi-sidebar .fi-badge.fi-color-primary {
+        background-color: #17a2b8 !important;
+        color: #ffffff !important;
+    }
+    .fi-sidebar-item .fi-badge.fi-color-info *,
+    .fi-sidebar-item .fi-badge.fi-color-primary * {
+        color: #ffffff !important;
     }
 
     /* Main Content Background */

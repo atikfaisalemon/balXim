@@ -328,6 +328,12 @@ class ListSubscribers extends ListRecords
 
     public function quickRecharge(int $id): void
     {
+        if (! Auth::user()?->hasActionPermission('renew_subscriber')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to recharge subscribers.')->danger()->send();
+
+            return;
+        }
+
         $this->activeRechargeSubscriberId = $id;
     }
 
@@ -338,6 +344,12 @@ class ListSubscribers extends ListRecords
 
     public function quickReceivePayment(int $id): void
     {
+        if (! Auth::user()?->hasActionPermission('add_payment')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to receive payments.')->danger()->send();
+
+            return;
+        }
+
         $this->activeReceivePaymentSubscriberId = $id;
     }
 
@@ -348,6 +360,12 @@ class ListSubscribers extends ListRecords
 
     public function openSmsModal(int $type = 1): void
     {
+        if (! Auth::user()?->hasActionPermission('sms_send') && ! Auth::user()?->hasActionPermission('sms_to_all')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to send SMS.')->danger()->send();
+
+            return;
+        }
+
         $this->smsModalType = $type;
         $this->smsMessage = '';
         $this->showSmsModal = true;
@@ -361,6 +379,12 @@ class ListSubscribers extends ListRecords
 
     public function sendSmsSubmit(): void
     {
+        if (! Auth::user()?->hasActionPermission('sms_send') && ! Auth::user()?->hasActionPermission('sms_to_all')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to send SMS.')->danger()->send();
+
+            return;
+        }
+
         if (empty(trim($this->smsMessage))) {
             Notification::make()->title('Message is required')->danger()->send();
 
@@ -404,6 +428,12 @@ class ListSubscribers extends ListRecords
 
     public function openGraceModal(): void
     {
+        if (! Auth::user()?->hasActionPermission('grant_grace_time')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to grant grace time.')->danger()->send();
+
+            return;
+        }
+
         if (empty($this->selectedCustomers)) {
             Notification::make()->title('No customers selected')->warning()->send();
 
@@ -420,6 +450,12 @@ class ListSubscribers extends ListRecords
 
     public function updateGraceSubmit(): void
     {
+        if (! Auth::user()?->hasActionPermission('grant_grace_time')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to grant grace time.')->danger()->send();
+
+            return;
+        }
+
         $days = max(1, (int) $this->graceDays);
         $subs = Subscriber::whereIn('id', $this->selectedCustomers)->get();
 
@@ -442,6 +478,12 @@ class ListSubscribers extends ListRecords
 
     public function openOwnerModal(): void
     {
+        if (! Auth::user()?->isMainPop()) {
+            Notification::make()->title('Permission Denied')->body('Only Main POP administrators can change owner.')->danger()->send();
+
+            return;
+        }
+
         if (empty($this->selectedCustomers)) {
             Notification::make()->title('No customers selected')->warning()->send();
 
@@ -458,6 +500,12 @@ class ListSubscribers extends ListRecords
 
     public function changeOwnerSubmit(): void
     {
+        if (! Auth::user()?->isMainPop()) {
+            Notification::make()->title('Permission Denied')->body('Only Main POP administrators can change owner.')->danger()->send();
+
+            return;
+        }
+
         if (! $this->newOwnerPopId) {
             Notification::make()->title('Please select an owner / POP')->warning()->send();
 
@@ -483,6 +531,12 @@ class ListSubscribers extends ListRecords
 
     public function bulkToggleLock(): void
     {
+        if (! Auth::user()?->hasActionPermission('lock_subscriber')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to lock/unlock accounts.')->danger()->send();
+
+            return;
+        }
+
         if (empty($this->selectedCustomers)) {
             Notification::make()->title('No customers selected')->warning()->send();
 
@@ -491,7 +545,7 @@ class ListSubscribers extends ListRecords
 
         $subs = Subscriber::whereIn('id', $this->selectedCustomers)->get();
         foreach ($subs as $sub) {
-            $sub->update(['is_locked' => ! $sub->is_locked]);
+            $sub->toggleLock();
         }
 
         Notification::make()
@@ -505,6 +559,12 @@ class ListSubscribers extends ListRecords
 
     public function bulkToggleStatus(): void
     {
+        if (! Auth::user()?->hasActionPermission('permanent_disable')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to enable/disable accounts.')->danger()->send();
+
+            return;
+        }
+
         if (empty($this->selectedCustomers)) {
             Notification::make()->title('No customers selected')->warning()->send();
 
@@ -528,6 +588,12 @@ class ListSubscribers extends ListRecords
 
     public function bulkRecharge(): void
     {
+        if (! (Auth::user()?->hasActionPermission('bulk_recharge') || Auth::user()?->hasActionPermission('renew_subscriber'))) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to recharge subscribers.')->danger()->send();
+
+            return;
+        }
+
         if (empty($this->selectedCustomers)) {
             Notification::make()->title('No customers selected')->warning()->send();
 
@@ -565,6 +631,12 @@ class ListSubscribers extends ListRecords
 
     public function bulkCashReceive(): void
     {
+        if (! Auth::user()?->hasActionPermission('add_payment')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to receive payments.')->danger()->send();
+
+            return;
+        }
+
         if (empty($this->selectedCustomers)) {
             Notification::make()->title('No customers selected')->warning()->send();
 
@@ -585,6 +657,12 @@ class ListSubscribers extends ListRecords
         ?string $receiptNo = null,
         ?string $remarks = null
     ): void {
+        if (! Auth::user()?->hasActionPermission('renew_subscriber')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to recharge subscribers.')->danger()->send();
+
+            return;
+        }
+
         // Handle legacy 5-param invocation if passed
         if ($rcvAmount !== '' && is_string($rcvAmount) && ! is_numeric($rcvAmount)) {
             $remarks = $rcvAmount;
@@ -684,6 +762,12 @@ class ListSubscribers extends ListRecords
         ?string $receiptNo = null,
         ?string $remarks = null
     ): void {
+        if (! Auth::user()?->hasActionPermission('add_payment')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to receive payments.')->danger()->send();
+
+            return;
+        }
+
         $amount = (float) $amount;
         $discount = (float) $discount;
         $isCash = strtolower($paymentType) === 'cash';
@@ -991,6 +1075,7 @@ class ListSubscribers extends ListRecords
                 ->label('Sync MikroTik')
                 ->icon('heroicon-o-arrow-path')
                 ->color('info')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('sync_mikrotik') ?? false)
                 ->action(function () {
                     $result = app(MikrotikService::class)->syncSubscribersOnlineStatus(forceRefresh: true);
                     Notification::make()
@@ -1004,37 +1089,42 @@ class ListSubscribers extends ListRecords
                 ->label('SMS To ALL')
                 ->icon('heroicon-o-envelope')
                 ->color('warning')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('sms_to_all') || Auth::user()?->hasActionPermission('sms_send')) ?? false)
                 ->action(fn () => $this->openSmsModal(1)),
             Actions\Action::make('printInvoices')
                 ->label('Print Invoices')
                 ->icon('heroicon-o-document-text')
                 ->color('danger')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('btrc_form_print') || Auth::user()?->hasActionPermission('view_reports')) ?? false)
                 ->url(route('subscribers.export-csv'))
                 ->openUrlInNewTab(),
             Actions\Action::make('exportCsv')
                 ->label('Download ALL (CSV)')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('success')
+                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('export_cust_info') || Auth::user()?->hasActionPermission('export_data')) ?? false)
                 ->url(route('subscribers.export-csv'))
                 ->openUrlInNewTab(),
             Actions\Action::make('runCutoff')
                 ->label('Run Expiration Cut-off')
                 ->icon('heroicon-o-bolt')
                 ->color('gray')
+                ->visible(fn (): bool => Auth::user()?->isMainPop() ?? false)
                 ->requiresConfirmation()
                 ->modalHeading('Run Automated Expiration Sweep')
-                ->modalDescription('This will scan all subscribers whose validity has ended, mark them expired, and terminate their MikroTik sessions immediately.')
+                ->modalDescription('This will scan all subscribers whose validity has ended, mark them expired, change their MikroTik profile to Expired, and terminate their active sessions immediately.')
                 ->action(function () {
                     Artisan::call('isp:check-expirations');
 
                     Notification::make()
                         ->title('Expiration Sweep Completed')
-                        ->body('All expired subscribers have been disabled on their respective routers.')
+                        ->body('All expired subscribers have had their profile changed to Expired on MikroTik and active sessions terminated.')
                         ->success()
                         ->send();
                 }),
             Actions\CreateAction::make()
-                ->label('Add Customer'),
+                ->label('Add Customer')
+                ->visible(fn (): bool => Auth::user()?->hasActionPermission('add_subscriber') ?? false),
         ]);
     }
 }

@@ -233,6 +233,18 @@ class Subscriber extends Model
         return $this->expiry_date ? $this->expiry_date->isPast() : false;
     }
 
+    /**
+     * Get the effective MikroTik PPP profile for this subscriber based on lock and expiration status.
+     */
+    public function getMikrotikProfile(): string
+    {
+        if ($this->is_locked || $this->status === 'expired' || $this->isExpired()) {
+            return 'Expired';
+        }
+
+        return $this->package?->mikrotik_profile ?? 'default';
+    }
+
     public function isVip(): bool
     {
         return (bool) $this->is_vip;
@@ -527,13 +539,17 @@ class Subscriber extends Model
         ]);
 
         if ($mikrotik && $this->router) {
+            $profile = ($this->is_locked || $this->status === 'expired' || $this->isExpired())
+                ? 'Expired'
+                : $newPackage->mikrotik_profile;
+
             $mikrotik->syncSecret(
                 router: $this->router,
                 username: $this->pppoe_username,
                 password: $this->pppoe_password,
-                profile: $newPackage->mikrotik_profile,
+                profile: $profile,
                 comment: "Exp: {$this->expiry_date?->format('Y-m-d')} | Pkg: {$newPackage->name}",
-                disabled: $this->isExpired() || $this->is_locked || $this->status === 'disabled'
+                disabled: $this->status === 'disabled'
             );
         }
     }
@@ -543,20 +559,26 @@ class Subscriber extends Model
      */
     public function toggleLock(?MikrotikService $mikrotik = null): bool
     {
+        $mikrotik = $mikrotik ?? app(MikrotikService::class);
         $newLockState = ! $this->is_locked;
+
+        if ($this->router) {
+            if ($newLockState) {
+                // When locked: change profile to Expired on MikroTik and remove active session
+                $mikrotik->setSecretProfile($this->router, $this->pppoe_username, 'Expired', false);
+                $mikrotik->dropActiveSession($this->router, $this->pppoe_username);
+            } else {
+                // When unlocked: restore package profile on MikroTik and drop active session so customer reconnects
+                $packageProfile = $this->package?->mikrotik_profile ?? 'default';
+                $isDisabled = ($this->status === 'disabled');
+                $mikrotik->setSecretProfile($this->router, $this->pppoe_username, $packageProfile, $isDisabled);
+                $mikrotik->dropActiveSession($this->router, $this->pppoe_username);
+            }
+        }
+
         $this->update([
             'is_locked' => $newLockState,
         ]);
-
-        if ($mikrotik && $this->router) {
-            if ($newLockState) {
-                $mikrotik->toggleSecret($this->router, $this->pppoe_username, true);
-                $mikrotik->dropActiveSession($this->router, $this->pppoe_username);
-            } else {
-                $isDisabled = $this->isExpired() || $this->status === 'disabled';
-                $mikrotik->toggleSecret($this->router, $this->pppoe_username, $isDisabled);
-            }
-        }
 
         return $newLockState;
     }

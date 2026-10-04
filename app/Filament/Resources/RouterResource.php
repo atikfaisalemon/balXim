@@ -11,6 +11,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class RouterResource extends Resource
@@ -27,7 +28,31 @@ class RouterResource extends Resource
 
     public static function canViewAny(): bool
     {
-        return Auth::user()?->hasPopPermission('manage_routers') ?? true;
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('settings');
+    }
+
+    public static function canCreate(): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public static function form(Form $form): Form

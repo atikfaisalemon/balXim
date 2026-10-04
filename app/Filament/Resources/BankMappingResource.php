@@ -11,6 +11,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class BankMappingResource extends Resource
 {
@@ -23,6 +24,13 @@ class BankMappingResource extends Resource
     protected static ?string $navigationLabel = 'Bank Mapping';
 
     protected static ?int $navigationSort = 6;
+
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+    }
 
     public static function form(Form $form): Form
     {

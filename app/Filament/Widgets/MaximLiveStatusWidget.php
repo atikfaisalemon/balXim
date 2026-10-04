@@ -24,6 +24,20 @@ class MaximLiveStatusWidget extends Widget
 
     protected int|string|array $columnSpan = 'full';
 
+    public static function canView(): bool
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('dashboard') || $user->hasActionPermission('view_reports');
+    }
+
     public function getViewData(): array
     {
         $user = Auth::user();

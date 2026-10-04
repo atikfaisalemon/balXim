@@ -9,9 +9,10 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // Automated ISP Monthly Expiration and Cutoff Scheduler
-// Runs every hour and checks for accounts that exceeded their monthly limit
+// Runs every minute and checks for accounts that exceeded their expiration limit
 Schedule::command('isp:check-expirations')
-    ->hourly()
+    ->everyMinute()
+    ->withoutOverlapping()
     ->runInBackground();
 
 // Generate monthly invoices and SMS notifications on the 1st of every month

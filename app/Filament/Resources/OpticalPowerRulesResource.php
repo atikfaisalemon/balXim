@@ -9,6 +9,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class OpticalPowerRulesResource extends Resource
@@ -26,6 +27,21 @@ class OpticalPowerRulesResource extends Resource
     public static function canViewAny(): bool
     {
         return (Auth::user()?->hasPopPermission('manage_olts') || Auth::user()?->hasMenuPermission('olt_sw')) ?? false;
+    }
+
+    public static function canCreate(): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public static function form(Form $form): Form

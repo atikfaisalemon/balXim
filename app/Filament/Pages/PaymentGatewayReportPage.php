@@ -8,6 +8,7 @@ use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 
 class PaymentGatewayReportPage extends Page implements HasTable
 {
@@ -22,6 +23,13 @@ class PaymentGatewayReportPage extends Page implements HasTable
     protected static ?int $navigationSort = 3;
 
     protected static string $view = 'filament.pages.payment-gateway-report-page';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('reports')) ?? false;
+    }
 
     public function table(Table $table): Table
     {

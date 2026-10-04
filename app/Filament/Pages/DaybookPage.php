@@ -31,6 +31,13 @@ class DaybookPage extends Page implements HasForms, HasTable
 
     protected static string $view = 'filament.pages.daybook-page';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+    }
+
     public ?string $startDate = null;
 
     public ?string $endDate = null;

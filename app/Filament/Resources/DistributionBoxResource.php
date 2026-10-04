@@ -25,6 +25,13 @@ class DistributionBoxResource extends Resource
 
     protected static ?int $navigationSort = 7;
 
+    public static function canViewAny(): bool
+    {
+        $user = Auth::user();
+
+        return ($user?->isMainPop() || $user?->hasMenuPermission('distribution_boxes') || $user?->hasActionPermission('edit_sw_port')) ?? false;
+    }
+
     public static function getEloquentQuery(): Builder
     {
         $query = parent::getEloquentQuery();

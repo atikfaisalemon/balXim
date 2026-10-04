@@ -21,6 +21,20 @@ class MisReportPage extends Page
 
     protected static string $view = 'filament.pages.mis-report-page';
 
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('dashboard') || $user->hasMenuPermission('reports') || $user->hasActionPermission('view_reports');
+    }
+
     public function getViewData(): array
     {
         $totalCustomers = Subscriber::count();

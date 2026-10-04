@@ -24,6 +24,20 @@ class TransactionSearchPage extends Page implements HasForms
 
     protected static string $view = 'filament.pages.transaction-search-page';
 
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return true;
+        }
+
+        return $user->hasMenuPermission('reports') || $user->hasActionPermission('view_reports');
+    }
+
     public ?array $data = [];
 
     public $searchResults = [];

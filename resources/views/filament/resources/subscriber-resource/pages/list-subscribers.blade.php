@@ -258,27 +258,41 @@
                         <span style="font-size: 12px; font-weight: bold; color: #007bff; margin-right: 4px;">
                             ({{ count($selectedCustomers) }} selected)
                         </span>
-                        <button type="button" wire:click="bulkRecharge" class="btn btn-success" style="background-color: #28a745; border: 1px solid #218838; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
-                            Recharge Selected
-                        </button>
-                        <button type="button" wire:click="bulkCashReceive" class="btn btn-primary" style="background-color: #007bff; border: 1px solid #0069d9; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
-                            Cash Rcv Entry
-                        </button>
-                        <button type="button" wire:click="openSmsModal(2)" class="btn btn-primary" style="background-color: #007bff; border: 1px solid #0069d9; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
-                            Send SMS
-                        </button>
-                        <button type="button" wire:click="openGraceModal" class="btn btn-enabledisable" style="background-color: rgba(255, 171, 16, 0.84); border: 1px solid #e09600; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
-                            Update Grace Time
-                        </button>
-                        <button type="button" wire:click="bulkToggleLock" class="btn btn-secondary" style="background-color: #6c757d; border: 1px solid #5a6268; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
-                            Lock / Unlock
-                        </button>
-                        <button type="button" wire:click="bulkToggleStatus" class="btn btn-danger" style="background-color: #dc3545; border: 1px solid #c82333; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
-                            Disable / Enable
-                        </button>
-                        <button type="button" wire:click="openOwnerModal" class="btn btn-ownerchange" style="background-color: #990099; border: 1px solid #7a007a; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
-                            Change Owner
-                        </button>
+                        @if(auth()->user()?->hasActionPermission('bulk_recharge') || auth()->user()?->hasActionPermission('renew_subscriber'))
+                            <button type="button" wire:click="bulkRecharge" class="btn btn-success" style="background-color: #28a745; border: 1px solid #218838; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
+                                Recharge Selected
+                            </button>
+                        @endif
+                        @if(auth()->user()?->hasActionPermission('add_payment'))
+                            <button type="button" wire:click="bulkCashReceive" class="btn btn-primary" style="background-color: #007bff; border: 1px solid #0069d9; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
+                                Cash Rcv Entry
+                            </button>
+                        @endif
+                        @if(auth()->user()?->hasActionPermission('sms_send') || auth()->user()?->hasActionPermission('sms_to_all'))
+                            <button type="button" wire:click="openSmsModal(2)" class="btn btn-primary" style="background-color: #007bff; border: 1px solid #0069d9; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
+                                Send SMS
+                            </button>
+                        @endif
+                        @if(auth()->user()?->hasActionPermission('grant_grace_time'))
+                            <button type="button" wire:click="openGraceModal" class="btn btn-enabledisable" style="background-color: rgba(255, 171, 16, 0.84); border: 1px solid #e09600; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
+                                Update Grace Time
+                            </button>
+                        @endif
+                        @if(auth()->user()?->hasActionPermission('lock_subscriber'))
+                            <button type="button" wire:click="bulkToggleLock" class="btn btn-secondary" style="background-color: #6c757d; border: 1px solid #5a6268; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
+                                Lock / Unlock
+                            </button>
+                        @endif
+                        @if(auth()->user()?->hasActionPermission('permanent_disable'))
+                            <button type="button" wire:click="bulkToggleStatus" class="btn btn-danger" style="background-color: #dc3545; border: 1px solid #c82333; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
+                                Disable / Enable
+                            </button>
+                        @endif
+                        @if(auth()->user()?->isMainPop())
+                            <button type="button" wire:click="openOwnerModal" class="btn btn-ownerchange" style="background-color: #990099; border: 1px solid #7a007a; color: white; padding: 3px 12px; font-size: 12px; font-weight: bold; border-radius: 3px; cursor: pointer;">
+                                Change Owner
+                            </button>
+                        @endif
                     @endif
                 </div>
             </div>
@@ -286,11 +300,13 @@
             {{-- 7. DataTables Toolbar: [Excel] [CSV] [PDF] & Show Entries & Search --}}
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
-                    <div class="dt-buttons" style="display: inline-flex; border: 1px solid #aaa; border-radius: 3px; overflow: hidden; background: #fff;">
-                        <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
-                        <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
-                        <button type="button" onclick="window.print()" style="background: #fdfdfd; border: none; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
-                    </div>
+                    @if(auth()->user()?->hasActionPermission('export_cust_info') || auth()->user()?->hasActionPermission('export_data'))
+                        <div class="dt-buttons" style="display: inline-flex; border: 1px solid #aaa; border-radius: 3px; overflow: hidden; background: #fff;">
+                            <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
+                            <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
+                            <button type="button" onclick="window.print()" style="background: #fdfdfd; border: none; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
+                        </div>
+                    @endif
 
                     <div style="font-size: 12.5px; color: #333;">
                         <label>Show 
@@ -634,7 +650,7 @@
             </div>
 
             {{-- 11. Modals for Recharge & Payments --}}
-            @if($activeRechargeSubscriberId)
+            @if($activeRechargeSubscriberId && auth()->user()?->hasActionPermission('renew_subscriber'))
                 @php
                     $rechargeSub = \App\Models\Subscriber::find($activeRechargeSubscriberId);
                 @endphp
@@ -650,7 +666,7 @@
                 @endif
             @endif
 
-            @if($activeReceivePaymentSubscriberId)
+            @if($activeReceivePaymentSubscriberId && auth()->user()?->hasActionPermission('add_payment'))
                 @php
                     $rcvSub = \App\Models\Subscriber::find($activeReceivePaymentSubscriberId);
                 @endphp
@@ -667,7 +683,7 @@
             @endif
 
             {{-- 11. SMS Modal --}}
-            @if($showSmsModal)
+            @if($showSmsModal && (auth()->user()?->hasActionPermission('sms_send') || auth()->user()?->hasActionPermission('sms_to_all')))
                 <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 99999; padding: 20px;">
                     <div style="background: #fff; border-radius: 6px; max-width: 480px; width: 100%; box-shadow: 0 4px 20px rgba(0,0,0,0.25); overflow: hidden; border: 1px solid #ccc;">
                         <div style="background-color: #17a2b8; color: #fff; font-weight: bold; font-size: 14px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;">
@@ -687,7 +703,7 @@
             @endif
 
             {{-- 12. Grace Modal --}}
-            @if($showGraceModal)
+            @if($showGraceModal && auth()->user()?->hasActionPermission('grant_grace_time'))
                 <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 99999; padding: 20px;">
                     <div style="background: #fff; border-radius: 6px; max-width: 400px; width: 100%; box-shadow: 0 4px 20px rgba(0,0,0,0.25); overflow: hidden; border: 1px solid #ccc;">
                         <div style="background-color: #ffc107; color: #000; font-weight: bold; font-size: 14px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;">
@@ -707,7 +723,7 @@
             @endif
 
             {{-- 13. Change Owner Modal --}}
-            @if($showOwnerModal)
+            @if($showOwnerModal && auth()->user()?->isMainPop())
                 <div style="position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center; z-index: 99999; padding: 20px;">
                     <div style="background: #fff; border-radius: 6px; max-width: 420px; width: 100%; box-shadow: 0 4px 20px rgba(0,0,0,0.25); overflow: hidden; border: 1px solid #ccc;">
                         <div style="background-color: #990099; color: #fff; font-weight: bold; font-size: 14px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;">
