@@ -457,7 +457,7 @@
                             type="text"
                             wire:model="nid_number"
                             class="maxim-input"
-                            placeholder="e.g. 10000000000000001"
+                            placeholder="e.g. 19902692512345678"
                         >
                         @error('nid_number')
                             <div class="maxim-field-error">{{ $message }}</div>

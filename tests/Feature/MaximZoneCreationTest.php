@@ -103,7 +103,7 @@ class MaximZoneCreationTest extends TestCase
                 'mobile_2' => '01888231878',
                 'contact_name' => 'MD Atik Faisal Emon',
                 'contact_number' => '01712965007',
-                'login_username' => 'zone-operator@example.test',
+                'login_username' => 'apple@12',
                 'password' => 'Admin@Emon@2026#',
                 'password_confirmation' => 'Admin@Emon@2026#',
                 'address' => 'Gopinathpur, Akkelpur, Joypurhat, Bangladesh',
@@ -123,26 +123,26 @@ class MaximZoneCreationTest extends TestCase
             'email' => 'atikfaisalemon@gmail.com',
             'phone' => '01712965007',
             'contact_name' => 'MD Atik Faisal Emon',
-            'login_username' => 'zone-operator@example.test',
+            'login_username' => 'apple@12',
             'district' => 'Joypurhat',
             'thana' => 'Akkelpur',
             'zip_code' => '5940',
             'notes' => 'Zone created via maXim UI replica',
         ]);
 
-        $createdZone = Zone::where('login_username', 'zone-operator@example.test')->first();
+        $createdZone = Zone::where('login_username', 'apple@12')->first();
         $this->assertNotNull($createdZone);
         $this->assertEquals('Akkelpur', $createdZone->reseller_settings['address2'] ?? null);
         $this->assertTrue(Hash::check('Admin@Emon@2026#', $createdZone->password));
 
         // Auto-created User account
         $this->assertDatabaseHas('users', [
-            'username' => 'zone-operator@example.test',
+            'username' => 'apple@12',
             'email' => 'atikfaisalemon@gmail.com',
             'name' => 'MD Atik Faisal Emon',
         ]);
 
-        $operator = User::where('username', 'zone-operator@example.test')->sole();
+        $operator = User::where('username', 'apple@12')->sole();
         $this->assertSame('Operations', $operator->role);
         $this->assertSame($createdZone->pop_id, $operator->pop_id);
         $drawer = CashBankAccount::where('pop_id', $createdZone->pop_id)->where('type', 'cash')->sole();
@@ -226,8 +226,8 @@ class MaximZoneCreationTest extends TestCase
                 'name' => 'ALADIPUR_SUB_ZONE',
                 'sdt_id' => '1874',
                 'login_username' => 'aladipur@zone',
-                'password' => 'fixture-zone-password-2026',
-                'password_confirmation' => 'fixture-zone-password-2026',
+                'password' => 'SecretPass@2026',
+                'password_confirmation' => 'SecretPass@2026',
                 'phone' => '01711223344',
                 'address' => 'Akkelpur, Joypurhat',
                 'thana' => 'Akkelpur',

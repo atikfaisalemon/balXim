@@ -48,8 +48,8 @@ class UserManagementTest extends TestCase
             'email' => 'admin@signalicon.com',
             'role' => 'Operations',
             'status' => 'active',
-            'password' => Hash::make('fixture-authenticator-password'),
-            'plain_password_hint' => 'fixture-authenticator-password',
+            'password' => Hash::make('secret123'),
+            'plain_password_hint' => 'secret123',
             'pop_id' => $this->mainPop->id,
         ]);
     }
@@ -145,20 +145,20 @@ class UserManagementTest extends TestCase
     public function test_password_is_encrypted_until_an_authorized_view_action_is_opened(): void
     {
         $staff = User::factory()->create([
-            'password' => 'fixture-staff-visible-password',
-            'plain_password_hint' => 'fixture-staff-visible-password',
+            'password' => 'Staff-Password-2026',
+            'plain_password_hint' => 'Staff-Password-2026',
             'pop_id' => $this->mainPop->id,
         ]);
 
         $this->actingAs($this->adminUser);
         Livewire::test(UserResource\Pages\ListUsers::class)
-            ->assertDontSee('fixture-staff-visible-password')
+            ->assertDontSee('Staff-Password-2026')
             ->mountTableAction('viewPassword', $staff)
-            ->assertSee('fixture-staff-visible-password')
+            ->assertSee('Staff-Password-2026')
             ->unmountTableAction()
-            ->assertDontSee('fixture-staff-visible-password');
+            ->assertDontSee('Staff-Password-2026');
 
-        $this->assertDatabaseMissing('users', ['id' => $staff->id, 'plain_password_hint' => 'fixture-staff-visible-password']);
+        $this->assertDatabaseMissing('users', ['id' => $staff->id, 'plain_password_hint' => 'Staff-Password-2026']);
         $this->assertDatabaseHas('user_activity_logs', ['user_id' => $this->adminUser->id, 'action' => 'View Password']);
         $this->assertArrayNotHasKey('plain_password_hint', $staff->toArray());
     }
@@ -166,8 +166,8 @@ class UserManagementTest extends TestCase
     public function test_password_action_requires_view_passwords_permission(): void
     {
         $staff = User::factory()->create([
-            'password' => 'fixture-staff-hidden-password',
-            'plain_password_hint' => 'fixture-staff-hidden-password',
+            'password' => 'Hidden-Staff-Password',
+            'plain_password_hint' => 'Hidden-Staff-Password',
             'pop_id' => $this->mainPop->id,
         ]);
         $this->adminUser->update(['action_permissions' => ['export_data']]);
@@ -175,7 +175,7 @@ class UserManagementTest extends TestCase
         $this->actingAs($this->adminUser);
         Livewire::test(UserResource\Pages\ListUsers::class)
             ->mountTableAction('viewPassword', $staff)
-            ->assertDontSee('fixture-staff-hidden-password');
+            ->assertDontSee('Hidden-Staff-Password');
 
         $this->assertDatabaseMissing('user_activity_logs', ['user_id' => $this->adminUser->id, 'action' => 'View Password']);
     }
@@ -437,7 +437,7 @@ class UserManagementTest extends TestCase
         $this->adminUser->update(['two_factor_enabled' => true]);
         $login = Livewire::test(Login::class)->fillForm([
             'login' => $this->adminUser->username,
-            'password' => 'fixture-authenticator-password',
+            'password' => 'secret123',
         ]);
 
         $login->call('authenticate')->assertHasNoFormErrors();
@@ -469,7 +469,7 @@ class UserManagementTest extends TestCase
         Livewire::actingAs($this->adminUser)->test(AuthenticatorAppPage::class)
             ->mountAction('enableAuthenticator')
             ->assertSee($secret)
-            ->setActionData(['password' => 'fixture-authenticator-password', 'code' => '287082'])
+            ->setActionData(['password' => 'secret123', 'code' => '287082'])
             ->callMountedAction()
             ->assertHasNoActionErrors()
             ->assertNotified('Authenticator app enabled');
@@ -478,7 +478,7 @@ class UserManagementTest extends TestCase
         $this->assertSame($secret, $this->adminUser->fresh()->authenticator_secret);
         auth()->logout();
 
-        $login = Livewire::test(Login::class)->fillForm(['login' => $this->adminUser->username, 'password' => 'fixture-authenticator-password']);
+        $login = Livewire::test(Login::class)->fillForm(['login' => $this->adminUser->username, 'password' => 'secret123']);
         $login->call('authenticate')->assertHasNoFormErrors();
         $this->assertGuest();
         $login->fillForm(['verification_code' => '287082'])->call('authenticate')->assertHasFormErrors(['verification_code']);
@@ -496,7 +496,7 @@ class UserManagementTest extends TestCase
         $this->adminUser->update(['allowed_ips' => ['192.0.2.100']]);
 
         Livewire::test(Login::class)
-            ->fillForm(['login' => $this->adminUser->username, 'password' => 'fixture-authenticator-password'])
+            ->fillForm(['login' => $this->adminUser->username, 'password' => 'secret123'])
             ->call('authenticate')
             ->assertHasFormErrors(['login']);
 
@@ -508,7 +508,7 @@ class UserManagementTest extends TestCase
         Livewire::test(Login::class)
             ->fillForm([
                 'login' => 'signal@icon',
-                'password' => 'fixture-authenticator-password',
+                'password' => 'secret123',
             ])
             ->call('authenticate')
             ->assertHasNoFormErrors()
@@ -521,7 +521,7 @@ class UserManagementTest extends TestCase
         Livewire::test(Login::class)
             ->fillForm([
                 'login' => 'admin@signalicon.com',
-                'password' => 'fixture-authenticator-password',
+                'password' => 'secret123',
             ])
             ->call('authenticate')
             ->assertHasNoFormErrors()

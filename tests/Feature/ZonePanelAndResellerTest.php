@@ -66,8 +66,8 @@ class ZonePanelAndResellerTest extends TestCase
             'sdt_id' => '1000',
             'pop_id' => $this->zonePop->id,
             'login_username' => 'khalek@signalicon',
-            'password' => Hash::make('fixture-reseller-panel-password'),
-            'plain_password_hint' => 'fixture-reseller-panel-password',
+            'password' => Hash::make('Admin@Emon@2026#'),
+            'plain_password_hint' => 'Admin@Emon@2026#',
             'contact_name' => 'Khalek Mollah',
             'phone' => '01744949686',
             'status' => 'active',
@@ -294,7 +294,7 @@ class ZonePanelAndResellerTest extends TestCase
         $this->withSession(['url.intended' => route('filament.admin.resources.users.index')]);
 
         Livewire::test(Login::class)
-            ->fillForm(['login' => $this->zoneOperator->username, 'password' => 'fixture-reseller-panel-password'])
+            ->fillForm(['login' => $this->zoneOperator->username, 'password' => 'Admin@Emon@2026#'])
             ->call('authenticate')
             ->assertHasNoFormErrors()
             ->assertRedirect(route('filament.zone.pages.dashboard'));

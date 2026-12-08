@@ -65,7 +65,7 @@ class SubscriberListPopIndexModeTest extends TestCase
             'name' => 'Tomal Bhai',
             'phone' => '01700000000',
             'customer_id' => '1014',
-            'pppoe_username' => 'active-subscriber@example.test',
+            'pppoe_username' => 'tomal@signalicon',
             'pppoe_password' => 'pass123',
             'pop_id' => $this->mainPop->id,
             'router_id' => $this->router->id,
@@ -81,7 +81,7 @@ class SubscriberListPopIndexModeTest extends TestCase
             'name' => 'Expired Customer',
             'phone' => '01711111111',
             'customer_id' => '1015',
-            'pppoe_username' => 'expired-subscriber@example.test',
+            'pppoe_username' => 'expired@signalicon',
             'pppoe_password' => 'pass123',
             'pop_id' => $this->mainPop->id,
             'router_id' => $this->router->id,
@@ -109,8 +109,8 @@ class SubscriberListPopIndexModeTest extends TestCase
             ->assertSee('POP/AREA')
             ->assertSee('Main_POP')
             // The customer list table rows are NOT shown in index mode
-            ->assertDontSee('active-subscriber@example.test')
-            ->assertDontSee('expired-subscriber@example.test');
+            ->assertDontSee('tomal@signalicon')
+            ->assertDontSee('expired@signalicon');
     }
 
     public function test_switching_to_customer_list_mode_shows_customer_table_and_stats(): void
@@ -126,8 +126,8 @@ class SubscriberListPopIndexModeTest extends TestCase
             ->assertSee('Total Bill (Rate)')
             ->assertSee('Online Users')
             // Customer rows are now visible
-            ->assertSee('active-subscriber@example.test')
-            ->assertSee('expired-subscriber@example.test');
+            ->assertSee('tomal@signalicon')
+            ->assertSee('expired@signalicon');
     }
 
     public function test_filtered_customer_page_fetches_totals_in_one_query_even_when_the_page_is_empty(): void
@@ -158,8 +158,8 @@ class SubscriberListPopIndexModeTest extends TestCase
             ->assertSet('matrixBillCycle', 10)
             ->assertDontSee('Select Owner')
             // Only active/ok subscriber appears, expired is filtered out
-            ->assertSee('active-subscriber@example.test')
-            ->assertDontSee('expired-subscriber@example.test');
+            ->assertSee('tomal@signalicon')
+            ->assertDontSee('expired@signalicon');
     }
 
     public function test_selecting_due_overrides_the_pop_matrix_status_and_refreshes_the_totals(): void
@@ -173,14 +173,14 @@ class SubscriberListPopIndexModeTest extends TestCase
             's_exp' => 'all',
             'pop_id' => $this->mainPop->id,
         ])->test(ListSubscribers::class)
-            ->assertSee('active-subscriber@example.test')
+            ->assertSee('tomal@signalicon')
             ->call('setCustomPage', 2)
             ->call('toggleFilterArea')
             ->set('s_exp', 'DU')
             ->assertSet('pageNumber', 1)
             ->assertSet('pop_id', (string) $this->mainPop->id)
-            ->assertSee('expired-subscriber@example.test')
-            ->assertDontSee('active-subscriber@example.test')
+            ->assertSee('expired@signalicon')
+            ->assertDontSee('tomal@signalicon')
             ->assertSee('450.00');
     }
 
@@ -193,8 +193,8 @@ class SubscriberListPopIndexModeTest extends TestCase
             'matrixPopId' => $this->mainPop->id,
             's_exp' => 'DU',
         ])->test(ListSubscribers::class)
-            ->assertSee('expired-subscriber@example.test')
-            ->assertDontSee('active-subscriber@example.test');
+            ->assertSee('expired@signalicon')
+            ->assertDontSee('tomal@signalicon');
     }
 
     public function test_due_plus_expired_includes_active_debt_and_expired_customers_with_zero_balance(): void
@@ -205,8 +205,8 @@ class SubscriberListPopIndexModeTest extends TestCase
 
         Livewire::withQueryParams(['s_exp' => 'DE'])
             ->test(ListSubscribers::class)
-            ->assertSee('active-subscriber@example.test')
-            ->assertSee('expired-subscriber@example.test');
+            ->assertSee('tomal@signalicon')
+            ->assertSee('expired@signalicon');
     }
 
     public function test_search_can_clear_the_matrix_pop_and_billing_cycle_filters(): void
@@ -217,10 +217,10 @@ class SubscriberListPopIndexModeTest extends TestCase
 
         Livewire::test(ListSubscribers::class)
             ->call('updateMatrixFilter', 'all', $this->mainPop->id, 10)
-            ->assertDontSee('expired-subscriber@example.test')
+            ->assertDontSee('expired@signalicon')
             ->set(['pop_id' => '', 'bill_cycle' => '-1'])
             ->call('applyFilterSubmit')
-            ->assertSee('expired-subscriber@example.test');
+            ->assertSee('expired@signalicon');
     }
 
     public function test_returning_to_pop_index_hides_customer_list(): void
@@ -230,12 +230,12 @@ class SubscriberListPopIndexModeTest extends TestCase
         Livewire::test(ListSubscribers::class)
             ->call('showCustomerList')
             ->assertSet('viewMode', 'list')
-            ->assertSee('active-subscriber@example.test')
+            ->assertSee('tomal@signalicon')
             // Click return to index
             ->call('showPopIndex')
             ->assertSet('viewMode', 'index')
             ->assertSee('Main_POP')
-            ->assertDontSee('active-subscriber@example.test');
+            ->assertDontSee('tomal@signalicon');
     }
 
     public function test_legacy_mainpage_listcust2_redirects_with_viewmode_list(): void
@@ -273,8 +273,8 @@ class SubscriberListPopIndexModeTest extends TestCase
         Livewire::test(ListSubscribers::class)
             ->call('showCustomerList')
             ->set('tableSearch', 'tOMAL')
-            ->assertSee('active-subscriber@example.test')
-            ->assertDontSee('expired-subscriber@example.test')
+            ->assertSee('tomal@signalicon')
+            ->assertDontSee('expired@signalicon')
             ->call('sortBy', 'name')
             ->assertSet('sortColumn', 'name')
             ->assertSet('sortDirection', 'asc')

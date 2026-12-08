@@ -97,7 +97,7 @@ class OltManagementTest extends TestCase
     {
         $existingOlt = Olt::create([
             'name' => 'Hioso-8-Port',
-            'ip_address' => '192.0.2.10',
+            'ip_address' => '103.124.226.101',
             'telnet_ssh_port' => 2222,
         ]);
         $this->actingAs(User::factory()->create());
@@ -105,12 +105,12 @@ class OltManagementTest extends TestCase
         $this->seed(MaximOltInventorySeeder::class);
         $this->seed(MaximOltInventorySeeder::class);
 
-        $this->assertSame(4, Olt::where('ip_address', '192.0.2.10')->count());
+        $this->assertSame(4, Olt::where('ip_address', '103.124.226.101')->count());
         $this->assertSame(2222, $existingOlt->refresh()->telnet_ssh_port);
-        $this->assertSame(19002, $existingOlt->snmp_port);
-        $this->assertDatabaseHas('olts', ['name' => 'BDCOM-8Port-OLT', 'snmp_port' => 18711, 'telnet_ssh_port' => 18712]);
-        $this->assertDatabaseHas('olts', ['name' => 'HSGQ', 'snmp_port' => 18688, 'telnet_ssh_port' => 18687]);
-        $this->assertDatabaseHas('olts', ['name' => 'VSOL-4 PORT', 'snmp_port' => 11161, 'telnet_ssh_port' => 11123]);
+        $this->assertSame(9002, $existingOlt->snmp_port);
+        $this->assertDatabaseHas('olts', ['name' => 'BDCOM-8Port-OLT', 'snmp_port' => 8711, 'telnet_ssh_port' => 8712]);
+        $this->assertDatabaseHas('olts', ['name' => 'HSGQ', 'snmp_port' => 8688, 'telnet_ssh_port' => 8687]);
+        $this->assertDatabaseHas('olts', ['name' => 'VSOL-4 PORT', 'snmp_port' => 1161, 'telnet_ssh_port' => 1123]);
         $this->get('/admin/olts')
             ->assertSee('PHOTON-EPON')
             ->assertSee('Split ratio: 64')

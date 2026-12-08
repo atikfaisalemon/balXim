@@ -59,19 +59,19 @@ class MaximEditCustomerInfoTest extends TestCase
 
         $this->subscriber = Subscriber::create([
             'customer_id' => '1176',
-            'name' => 'Demo_Baroil',
-            'phone' => '01700000012',
+            'name' => 'Sunam_Baroil',
+            'phone' => '01613891495',
             'mobile2' => '01711223344',
-            'nid_number' => '10000000000000001',
+            'nid_number' => '19902692512345678',
             'gender' => '1',
-            'contact_person' => 'Demo Contact',
-            'contact_number' => '01700000012',
-            'email' => 'demo-contact@example.test',
-            'pppoe_username' => 'demo12@example.test',
-            'pppoe_password' => 'demo-pppoe-password',
+            'contact_person' => 'Sunam',
+            'contact_number' => '01613891495',
+            'email' => 'sunam@signalicon.com',
+            'pppoe_username' => 'sunam12@signalicon',
+            'pppoe_password' => '5007',
             'connection_type' => 'home_pppoe',
             'other_service' => 'None',
-            'facebook_id' => 'demo.fb',
+            'facebook_id' => 'sunam.fb',
             'house_no' => '5',
             'road_no' => 'KUTIPARA',
             'flat_level' => '2nd Floor',
@@ -135,9 +135,9 @@ class MaximEditCustomerInfoTest extends TestCase
             ->assertSee('OTP Count:')
             ->assertSee('Save')
             ->assertSet('customer_id', '1176')
-            ->assertSet('name', 'Demo_Baroil')
-            ->assertSet('pppoe_username', 'demo12@example.test')
-            ->assertSet('phone', '01700000012')
+            ->assertSet('name', 'Sunam_Baroil')
+            ->assertSet('pppoe_username', 'sunam12@signalicon')
+            ->assertSet('phone', '01613891495')
             ->assertSet('district', 'Joypurhat')
             ->assertSet('thana', 'Akkelpur');
     }
@@ -188,13 +188,13 @@ class MaximEditCustomerInfoTest extends TestCase
         Livewire::test(EditSubscriber::class, [
             'record' => $this->subscriber->getKey(),
         ])
-            ->set('name', 'Demo Contact Updated Name')
-            ->set('phone', '01700000014')
-            ->set('mobile2', '01700000015')
+            ->set('name', 'Sunam Updated Name')
+            ->set('phone', '01613999999')
+            ->set('mobile2', '01711888888')
             ->set('house_no', '12/A')
             ->set('road_no', 'Station Road')
             ->set('other_service', 'IPTV')
-            ->set('facebook_id', 'demo-contact.updated')
+            ->set('facebook_id', 'sunam.new')
             ->set('otp_count', 3)
             ->call('saveCustomer')
             ->assertHasNoErrors()
@@ -202,13 +202,13 @@ class MaximEditCustomerInfoTest extends TestCase
 
         $this->subscriber->refresh();
 
-        $this->assertSame('Demo Contact Updated Name', $this->subscriber->name);
-        $this->assertSame('01700000014', $this->subscriber->phone);
-        $this->assertSame('01700000015', $this->subscriber->mobile2);
+        $this->assertSame('Sunam Updated Name', $this->subscriber->name);
+        $this->assertSame('01613999999', $this->subscriber->phone);
+        $this->assertSame('01711888888', $this->subscriber->mobile2);
         $this->assertSame('12/A', $this->subscriber->house_no);
         $this->assertSame('Station Road', $this->subscriber->road_no);
         $this->assertSame('IPTV', $this->subscriber->other_service);
-        $this->assertSame('demo-contact.updated', $this->subscriber->facebook_id);
+        $this->assertSame('sunam.new', $this->subscriber->facebook_id);
         $this->assertSame(3, $this->subscriber->otp_count);
     }
 

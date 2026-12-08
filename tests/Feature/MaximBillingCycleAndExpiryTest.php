@@ -46,7 +46,7 @@ class MaximBillingCycleAndExpiryTest extends TestCase
 
         $this->router = Router::create([
             'name' => 'SIGNAL-ICON-Access',
-            'ip_address' => '192.0.2.112',
+            'ip_address' => '10.248.0.112',
             'api_port' => 8728,
             'username' => 'admin',
             'password' => 'secret',
@@ -74,10 +74,10 @@ class MaximBillingCycleAndExpiryTest extends TestCase
     {
         // 1. Create customer matching live link (Day 10)
         $subscriber = Subscriber::create([
-            'customer_id' => '9107',
-            'name' => 'Demo Subscriber',
-            'pppoe_username' => 'demo-pppoe@example.test',
-            'pppoe_password' => 'demo-pppoe-password',
+            'customer_id' => '1107',
+            'name' => 'Arifa',
+            'pppoe_username' => 'arifapb@signalicon',
+            'pppoe_password' => '5007',
             'phone' => '01700000000',
             'package_id' => $this->package->id,
             'pop_id' => $this->pop->id,
@@ -114,10 +114,10 @@ class MaximBillingCycleAndExpiryTest extends TestCase
     public function test_view_subscriber_page_renders_maxim_expiry_date_and_billing_cycle(): void
     {
         $subscriber = Subscriber::create([
-            'customer_id' => '9107',
-            'name' => 'Demo Subscriber',
-            'pppoe_username' => 'demo-pppoe@example.test',
-            'pppoe_password' => 'demo-pppoe-password',
+            'customer_id' => '1107',
+            'name' => 'Arifa',
+            'pppoe_username' => 'arifapb@signalicon',
+            'pppoe_password' => '5007',
             'phone' => '01700000000',
             'package_id' => $this->package->id,
             'pop_id' => $this->pop->id,
@@ -146,10 +146,10 @@ class MaximBillingCycleAndExpiryTest extends TestCase
     public function test_change_billing_cycle_action_updates_billing_cycle_and_aligns_expiry_date(): void
     {
         $subscriber = Subscriber::create([
-            'customer_id' => '9107',
-            'name' => 'Demo Subscriber',
-            'pppoe_username' => 'demo-pppoe@example.test',
-            'pppoe_password' => 'demo-pppoe-password',
+            'customer_id' => '1107',
+            'name' => 'Arifa',
+            'pppoe_username' => 'arifapb@signalicon',
+            'pppoe_password' => '5007',
             'phone' => '01700000000',
             'package_id' => $this->package->id,
             'pop_id' => $this->pop->id,
@@ -195,7 +195,7 @@ class MaximBillingCycleAndExpiryTest extends TestCase
         $expiredSub = Subscriber::create([
             'customer_id' => '1014',
             'name' => 'Tomal Bhai',
-            'pppoe_username' => 'billing-demo@example.test',
+            'pppoe_username' => 'tomal@signalicon',
             'pppoe_password' => 'secret',
             'phone' => '01700000000',
             'package_id' => $this->package->id,
@@ -213,7 +213,7 @@ class MaximBillingCycleAndExpiryTest extends TestCase
         $activeSub = Subscriber::create([
             'customer_id' => '1015',
             'name' => 'Active User',
-            'pppoe_username' => 'active-billing-demo@example.test',
+            'pppoe_username' => 'active@signalicon',
             'pppoe_password' => 'secret',
             'phone' => '01700000001',
             'package_id' => $this->package->id,

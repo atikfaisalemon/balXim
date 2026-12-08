@@ -816,8 +816,8 @@ class ZoneManagementTest extends TestCase
                 'sdt_id' => '2050',
                 'pop_id' => $this->pop->id,
                 'login_username' => 'newzone@signalicon',
-                'password' => 'fixture-zone-password-2026',
-                'password_confirmation' => 'fixture-zone-password-2026',
+                'password' => 'SecretPass@2026',
+                'password_confirmation' => 'SecretPass@2026',
                 'contact_name' => 'Test Operator',
                 'phone' => '01700000000',
                 'address' => 'Akkelpur, Joypurhat',
@@ -836,7 +836,7 @@ class ZoneManagementTest extends TestCase
 
         $zone = Zone::where('sdt_id', '2050')->first();
         $this->assertNotNull($zone);
-        $this->assertTrue(Hash::check('fixture-zone-password-2026', $zone->password));
+        $this->assertTrue(Hash::check('SecretPass@2026', $zone->password));
 
         // Verify User account was auto-created
         $this->assertDatabaseHas('users', [
@@ -847,7 +847,7 @@ class ZoneManagementTest extends TestCase
 
         $createdUser = User::where('username', 'newzone@signalicon')->first();
         $this->assertNotNull($createdUser);
-        $this->assertTrue(Hash::check('fixture-zone-password-2026', $createdUser->password));
+        $this->assertTrue(Hash::check('SecretPass@2026', $createdUser->password));
 
         // Verify that operator can now log in via Login page using the new username
         auth()->logout();
@@ -856,7 +856,7 @@ class ZoneManagementTest extends TestCase
         Livewire::test(Login::class)
             ->fillForm([
                 'login' => 'newzone@signalicon',
-                'password' => 'fixture-zone-password-2026',
+                'password' => 'SecretPass@2026',
             ])
             ->call('authenticate')
             ->assertHasNoFormErrors()
@@ -892,7 +892,7 @@ class ZoneManagementTest extends TestCase
             ->fillForm([
                 'name' => 'Confirmation Zone',
                 'login_username' => 'confirmation-zone',
-                'password' => 'fixture-first-zone-password',
+                'password' => 'First-Password-2026',
                 'password_confirmation' => 'Different-Password-2026',
                 'phone' => '01700000000',
             ])
