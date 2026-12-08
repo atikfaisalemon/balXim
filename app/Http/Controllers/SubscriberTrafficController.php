@@ -16,12 +16,14 @@ class SubscriberTrafficController extends Controller
     {
         $user = Auth::user();
 
-        if (! $user || (! $user->hasActionPermission('sync_mikrotik') && ! $user->hasActionPermission('view_reports'))) {
+        if (! $user || (! $user->hasAnyActionPermission('view_customer_traffic', 'view_reports'))) {
             return response()->json([
                 'success' => false,
                 'error' => 'Unauthorized action.',
             ], 403);
         }
+
+        abort_unless(Subscriber::visibleTo($user)->whereKey($subscriber->id)->exists(), 404);
 
         $traffic = $mikrotik->getSubscriberTraffic($subscriber);
 

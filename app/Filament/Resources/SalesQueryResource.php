@@ -28,9 +28,7 @@ class SalesQueryResource extends Resource
 
     public static function canViewAny(): bool
     {
-        $user = Auth::user();
-
-        return ($user?->isMainPop() || $user?->hasMenuPermission('tickets') || $user?->hasMenuPermission('reports')) ?? false;
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public static function form(Form $form): Form

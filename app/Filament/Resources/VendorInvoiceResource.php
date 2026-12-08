@@ -22,7 +22,7 @@ class VendorInvoiceResource extends Resource
 
     protected static ?string $navigationLabel = 'My Invoices';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 4;
 
     public static function canViewAny(): bool
     {

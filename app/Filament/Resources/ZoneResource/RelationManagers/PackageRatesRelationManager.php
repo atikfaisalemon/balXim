@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\ZoneResource\RelationManagers;
 
+use App\Filament\Resources\ZoneResource;
+use App\Models\ZonePackageRate;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -25,11 +27,16 @@ class PackageRatesRelationManager extends RelationManager
                     ->preload()
                     ->required(),
                 Forms\Components\TextInput::make('custom_price')
-                    ->label('Zone Buy Rate / Wholesale Price (৳)')
+                    ->label('Total Monthly Bill (৳)')
                     ->numeric()
+                    ->minValue(0)
+                    ->maxValue(99999999.99)
+                    ->step(0.01)
                     ->prefix('৳')
                     ->required()
-                    ->helperText('Wholesale rate charged to this Zone operator for this package.'),
+                    ->helperText('Wholesale rate charged to this zone, including VAT.'),
+                Forms\Components\TextInput::make('vat_percent')->label('VAT (%)')->numeric()->minValue(0)->maxValue(100)->step(0.01)->default(0)->required(),
+                Forms\Components\TextInput::make('one_time_charge')->label('OTC (৳)')->numeric()->minValue(0)->maxValue(99999999.99)->step(0.01)->default(0)->required(),
                 Forms\Components\Toggle::make('is_enabled')
                     ->label('Enable Package for this Zone')
                     ->default(true),
@@ -61,11 +68,23 @@ class PackageRatesRelationManager extends RelationManager
                     ->boolean(),
             ])
             ->headerActions([
-                Tables\Actions\CreateAction::make()->label('Assign Package Rate'),
+                Tables\Actions\CreateAction::make()
+                    ->authorize(fn (): bool => ZoneResource::canManageSettings())->label('Assign Package Rate'),
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                Tables\Actions\EditAction::make()
+                    ->authorize(fn (): bool => ZoneResource::canManageSettings()),
+                Tables\Actions\Action::make('revokeRate')
+                    ->authorize(fn (): bool => ZoneResource::canManageSettings())
+                    ->label('Remove Access')
+                    ->color('danger')
+                    ->requiresConfirmation()
+                    ->visible(fn (ZonePackageRate $record): bool => $record->is_enabled && ! $this->isReadOnly())
+                    ->action(function (ZonePackageRate $record): void {
+                        abort_unless(ZoneResource::canEdit($record->zone), 403);
+
+                        $record->update(['is_enabled' => false]);
+                    }),
             ]);
     }
 }

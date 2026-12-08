@@ -25,15 +25,13 @@ class UnauthorizedCustomersPage extends Page
 
     protected static ?string $title = 'Unauthorized Users in Mikrotik';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 16;
 
     protected static string $view = 'filament.pages.unauthorized-customers-page';
 
     public static function canAccess(): bool
     {
-        $user = Auth::user();
-
-        return ($user?->isMainPop() || $user?->hasMenuPermission('subscribers') || $user?->hasActionPermission('sync_mikrotik')) ?? false;
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public ?int $selectedRouterId = null;
@@ -68,7 +66,7 @@ class UnauthorizedCustomersPage extends Page
 
     public static function getNavigationBadge(): ?string
     {
-        $count = UnauthorizedCustomer::unauthorized()->count();
+        $count = once(fn () => UnauthorizedCustomer::unauthorized()->count());
 
         return $count > 0 ? (string) $count : null;
     }
@@ -176,7 +174,7 @@ class UnauthorizedCustomersPage extends Page
         }
 
         // Try to match package by profile name or default to first
-        $package = Package::where('name', 'like', "%{$record->profile}%")
+        $package = Package::whereLike('name', "%{$record->profile}%")
             ->orWhere('mikrotik_profile', $record->profile)
             ->first() ?? Package::first();
 
@@ -396,10 +394,10 @@ class UnauthorizedCustomersPage extends Page
         if (! empty($this->search)) {
             $term = '%'.$this->search.'%';
             $query->where(function ($q) use ($term) {
-                $q->where('username', 'like', $term)
-                    ->orWhere('connected_ip', 'like', $term)
-                    ->orWhere('profile', 'like', $term)
-                    ->orWhere('comment', 'like', $term);
+                $q->whereLike('username', $term)
+                    ->orWhereLike('connected_ip', $term)
+                    ->orWhereLike('profile', $term)
+                    ->orWhereLike('comment', $term);
             });
         }
 

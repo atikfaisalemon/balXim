@@ -6,6 +6,7 @@ use App\Filament\Resources\ZoneResource\Pages;
 use App\Models\Pop;
 use App\Models\User;
 use App\Models\Zone;
+use App\Models\ZonePayment;
 use App\Support\BangladeshGeoData;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -15,8 +16,10 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class ZoneResource extends Resource
 {
@@ -38,7 +41,7 @@ class ZoneResource extends Resource
         }
 
         if ($user->isMainPop()) {
-            return true;
+            return $user->hasMenuPermission('sdt_zone') || $user->hasActionPermission('view_zones');
         }
 
         return $user->hasMenuPermission('sdt_zone');
@@ -46,7 +49,7 @@ class ZoneResource extends Resource
 
     public static function canCreate(): bool
     {
-        return Auth::user()?->isMainPop() ?? false;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('add_zone');
     }
 
     public static function getNavigationItems(): array
@@ -56,6 +59,7 @@ class ZoneResource extends Resource
                 ->group('SDT / ZONE')
                 ->icon('heroicon-o-user-plus')
                 ->url(static::getUrl('create'))
+                ->isActiveWhen(fn (): bool => request()->routeIs(static::getRouteBaseName().'.create'))
                 ->visible(fn (): bool => static::canCreate())
                 ->sort(1),
             NavigationItem::make('List ZONE')
@@ -63,7 +67,11 @@ class ZoneResource extends Resource
                 ->icon('heroicon-o-users')
                 ->url(static::getUrl('index'))
                 ->visible(fn (): bool => static::canViewAny())
-                ->isActiveWhen(fn () => request()->routeIs('filament.admin.resources.zones.index', 'filament.admin.resources.zones.view', 'filament.admin.resources.zones.edit'))
+                ->isActiveWhen(fn (): bool => request()->routeIs(
+                    static::getRouteBaseName().'.index',
+                    static::getRouteBaseName().'.view',
+                    static::getRouteBaseName().'.edit',
+                ))
                 ->sort(2),
         ];
     }
@@ -73,11 +81,47 @@ class ZoneResource extends Resource
         $query = parent::getEloquentQuery();
         $user = Auth::user();
 
-        if ($user && ! $user->isMainPop()) {
-            $query->where('pop_id', $user->pop_id);
-        }
+        return $user ? $query->visibleTo($user) : $query->whereRaw('1 = 0');
+    }
 
-        return $query;
+    public static function getListQuery(string $status, string $search): Builder
+    {
+        return static::getEloquentQuery()
+            ->when(in_array($status, ['active', 'inactive'], true), fn (Builder $query) => $query->where('status', $status))
+            ->when(filled($search), fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                $pattern = '%'.trim($search).'%';
+
+                $query->whereLike('name', $pattern)
+                    ->orWhereLike('sdt_id', $pattern)
+                    ->orWhereLike('reseller_id', $pattern)
+                    ->orWhereLike('login_username', $pattern)
+                    ->orWhereLike('contact_name', $pattern)
+                    ->orWhereLike('phone', $pattern)
+                    ->orWhereLike('email', $pattern)
+                    ->orWhereLike('address', $pattern)
+                    ->orWhereLike('district', $pattern)
+                    ->orWhereLike('thana', $pattern);
+            }));
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('edit_zone');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canManageSettings() && ! $record->payments()->exists();
+    }
+
+    public static function canManageSettings(): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('manage_zone_settings');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
     }
 
     public static function form(Form $form): Form
@@ -157,6 +201,8 @@ class ZoneResource extends Resource
                             ->placeholder('e.g. khalek@signalicon, apple@12')
                             ->required()
                             ->unique(ignoreRecord: true)
+                            ->rule(fn (?Zone $record) => Rule::unique('users', 'username')
+                                ->ignore($record?->login_username ? User::where('username', $record->login_username)->value('id') : null))
                             ->maxLength(255),
                         Forms\Components\TextInput::make('password')
                             ->label('Operator Password')
@@ -181,6 +227,7 @@ class ZoneResource extends Resource
                             ->label('Stored Password Peek Hint')
                             ->placeholder('e.g. Admin@11223344')
                             ->helperText('Plaintext password peek for quick administrative reference (maXim vresellerpass).')
+                            ->visible(fn (): bool => Auth::user()->hasActionPermission('view_passwords'))
                             ->maxLength(255)
                             ->afterStateUpdated(function (Forms\Set $set, Forms\Get $get, ?string $state) {
                                 if (filled($state) && empty($get('password'))) {
@@ -249,6 +296,7 @@ class ZoneResource extends Resource
                     ])->columns(3),
 
                 Forms\Components\Section::make('Financials & Overdraft (OD) Controls')
+                    ->visible(fn (): bool => static::canManageSettings())
                     ->description('Account balance, credit limit, withdrawal terms, and billing schedule')
                     ->schema([
                         Forms\Components\TextInput::make('balance')
@@ -281,6 +329,7 @@ class ZoneResource extends Resource
                     ])->columns(3),
 
                 Forms\Components\Section::make('maXim Reseller Settings')
+                    ->visible(fn (): bool => static::canManageSettings())
                     ->description('Detailed technical and billing policies mirrored from maXim reseller settings')
                     ->icon('heroicon-o-cog-6-tooth')
                     ->collapsible()
@@ -568,10 +617,11 @@ class ZoneResource extends Resource
                     ->size('sm')
                     ->tooltip('Login directly into this Zone')
                     ->url(fn (Zone $record): string => route('zone.login', $record))
-                    ->visible(fn (): bool => (Auth::user()?->isMainPop() ?? false) || session()->has('impersonated_from_admin_id')),
+                    ->visible(fn (): bool => static::canManageSettings()),
 
                 // 2. Reseller Settings Gear Icon (maXim startModal)
                 Tables\Actions\Action::make('resellerSettings')
+                    ->authorize(fn (): bool => static::canManageSettings())
                     ->label('Settings')
                     ->icon('heroicon-o-cog-6-tooth')
                     ->color('warning')
@@ -720,6 +770,7 @@ class ZoneResource extends Resource
 
                 // 3. Location GPS Map Pin (maXim gpsInfo)
                 Tables\Actions\Action::make('gpsInfo')
+                    ->authorize(fn (): bool => static::canManageSettings())
                     ->label('Location')
                     ->icon('heroicon-o-map-pin')
                     ->color('info')
@@ -747,6 +798,7 @@ class ZoneResource extends Resource
 
                     // Account Manager Assignment (maXim managerModal)
                     Tables\Actions\Action::make('addAccountManager')
+                        ->authorize(fn (): bool => static::canManageSettings())
                         ->label('Account Manager')
                         ->icon('heroicon-o-user-plus')
                         ->color('info')
@@ -773,6 +825,7 @@ class ZoneResource extends Resource
 
                     // Lock / Unlock toggle with comments (maXim lockModal)
                     Tables\Actions\Action::make('toggleLockStatus')
+                        ->authorize(fn (): bool => static::canManageSettings())
                         ->label(fn (Zone $record) => $record->status === 'active' ? 'Lock / Make Inactive' : 'Unlock / Make Active')
                         ->icon(fn (Zone $record) => $record->status === 'active' ? 'heroicon-o-lock-closed' : 'heroicon-o-lock-open')
                         ->color(fn (Zone $record) => $record->status === 'active' ? 'danger' : 'success')
@@ -797,6 +850,7 @@ class ZoneResource extends Resource
 
                     // Add Payment / Deposit Modal (maXim reselleraddpayment)
                     Tables\Actions\Action::make('addPayment')
+                        ->authorize(fn (): bool => ZonePaymentResource::canCreate())
                         ->label('Add Payment')
                         ->icon('heroicon-o-banknotes')
                         ->color('success')
@@ -812,24 +866,14 @@ class ZoneResource extends Resource
                                 ->required(),
                             Forms\Components\Select::make('payment_method')
                                 ->label('Payment Type')
-                                ->options([
-                                    'Cash' => 'Cash',
-                                    'Cheque' => 'Cheque',
-                                    'OTC/Service/Other Charge' => 'OTC / Service / Other Charge',
-                                    'Return' => 'Return',
-                                    'Discount' => 'Discount',
-                                    'Commission' => 'Commission',
-                                    'Bank Transfer' => 'Bank Transfer',
-                                    'bKash' => 'bKash',
-                                    'Nagad' => 'Nagad',
-                                    'Rocket' => 'Rocket',
-                                ])
-                                ->default('Cash')
+                                ->options(ZonePayment::METHODS)
+                                ->default('cash')
                                 ->required()
                                 ->live(),
                             Forms\Components\TextInput::make('bank_name')
                                 ->label('Bank Name / Account')
                                 ->placeholder('e.g. Dutch Bangla Bank'),
+                            ZonePaymentResource::receivingAccountField(),
                             Forms\Components\TextInput::make('receipt_number')
                                 ->label('Money Receipt # / Trx ID'),
                             Forms\Components\TextInput::make('received_by')
@@ -842,7 +886,7 @@ class ZoneResource extends Resource
                                     Forms\Components\DatePicker::make('cheque_date')->label('Cheque Date'),
                                     Forms\Components\Select::make('cheque_type')->options(['AC Payee' => 'AC Payee', 'Cash' => 'Cash'])->default('AC Payee'),
                                 ])
-                                ->visible(fn (Forms\Get $get) => $get('payment_method') === 'Cheque')
+                                ->visible(fn (Forms\Get $get) => $get('payment_method') === 'cheque')
                                 ->columns(2),
                             Forms\Components\Textarea::make('remarks')
                                 ->label('Remarks / Notes')
@@ -860,6 +904,7 @@ class ZoneResource extends Resource
 
                     // Change OD (ADD OD) (maXim addOD)
                     Tables\Actions\Action::make('adjustOd')
+                        ->authorize(fn (): bool => static::canManageSettings())
                         ->label('Change OD (ADD OD)')
                         ->icon('heroicon-o-credit-card')
                         ->color('warning')
@@ -882,9 +927,10 @@ class ZoneResource extends Resource
                                 ->label('OD After Withdraw (৳)')
                                 ->numeric()
                                 ->prefix('৳')
-                                ->default(0.00),
+                                ->default(fn (Zone $record): float => (float) $record->od_after_withdraw),
                             Forms\Components\DatePicker::make('withdraw_date')
-                                ->label('Withdraw Date'),
+                                ->label('Withdraw Date')
+                                ->default(fn (Zone $record): ?string => $record->withdraw_date?->toDateString()),
                             Forms\Components\Textarea::make('od_reason')
                                 ->label('Remarks / Reason (Max 160 characters)')
                                 ->maxLength(160)
@@ -897,7 +943,8 @@ class ZoneResource extends Resource
                                 $data['od_reason'] ?? null,
                                 Auth::user()?->name ?? 'Admin',
                                 $data['withdraw_date'] ?? null,
-                                isset($data['od_after_withdraw']) ? (float) $data['od_after_withdraw'] : null
+                                isset($data['od_after_withdraw']) ? (float) $data['od_after_withdraw'] : null,
+                                clearWithdrawDate: array_key_exists('withdraw_date', $data) && blank($data['withdraw_date']),
                             );
 
                             Notification::make()
@@ -909,6 +956,7 @@ class ZoneResource extends Resource
 
                     // View Password Modal (maXim vresellerpass)
                     Tables\Actions\Action::make('viewPassword')
+                        ->authorize(fn (): bool => Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('view_passwords'))
                         ->label('View Password')
                         ->icon('heroicon-o-eye')
                         ->color('gray')
@@ -921,6 +969,7 @@ class ZoneResource extends Resource
 
                     // Change Password (maXim resellercpass)
                     Tables\Actions\Action::make('changePassword')
+                        ->authorize(fn (): bool => Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('reset_zone_password'))
                         ->label('Change Password')
                         ->icon('heroicon-o-key')
                         ->color('gray')
@@ -947,6 +996,7 @@ class ZoneResource extends Resource
 
                     // Menu Permissions (maXim permission_link)
                     Tables\Actions\Action::make('menuPermissions')
+                        ->authorize(fn (): bool => static::canManageSettings())
                         ->label('Menu Links')
                         ->icon('heroicon-o-bars-3')
                         ->color('primary')
@@ -964,6 +1014,7 @@ class ZoneResource extends Resource
 
                     // Action Permissions (maXim ac_permission_link)
                     Tables\Actions\Action::make('actionPermissions')
+                        ->authorize(fn (): bool => static::canManageSettings())
                         ->label('Action Permissions')
                         ->icon('heroicon-o-shield-check')
                         ->color('warning')
@@ -994,6 +1045,7 @@ class ZoneResource extends Resource
 
                     // Allowed Accounts Head
                     Tables\Actions\Action::make('accountHeads')
+                        ->authorize(fn (): bool => static::canManageSettings())
                         ->label('Accounts Head')
                         ->icon('heroicon-o-book-open')
                         ->color('success')
@@ -1011,6 +1063,7 @@ class ZoneResource extends Resource
 
                     // Copy Permissions / Settings From (maXim copyFromModal)
                     Tables\Actions\Action::make('copyPermissions')
+                        ->authorize(fn (): bool => static::canManageSettings())
                         ->label('Copy Settings From')
                         ->icon('heroicon-o-document-duplicate')
                         ->color('gray')
@@ -1040,6 +1093,7 @@ class ZoneResource extends Resource
 
                     // Billing Cycle Settings (maXim resellerbillcyc)
                     Tables\Actions\Action::make('billingCycle')
+                        ->authorize(fn (): bool => Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('allow_zone_billing_cycle'))
                         ->label('Billing Cycle')
                         ->icon('heroicon-o-calendar')
                         ->color('gray')

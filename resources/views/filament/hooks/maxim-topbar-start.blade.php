@@ -1,8 +1,7 @@
 <div class="maxim-brand-header">
-    <span class="maxim-brand-arrow">➔</span>
+    <span class="maxim-brand-arrow" aria-hidden="true">➔</span>
     <span class="maxim-brand-name">Signal Icon</span>
-    <span class="maxim-brand-shield" title="System Operational & Protected">
+    <span class="maxim-brand-shield" aria-hidden="true">
         <i class="fas fa-shield-alt"></i>
-        <span class="maxim-shield-badge">1</span>
     </span>
 </div>

@@ -10,6 +10,16 @@ class ListPayments extends ListRecords
 {
     protected static string $resource = PaymentResource::class;
 
+    protected function authorizeAccess(): void
+    {
+        abort_unless(PaymentResource::canViewAny(), 403);
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeAccess();
+    }
+
     protected function getHeaderActions(): array
     {
         return [

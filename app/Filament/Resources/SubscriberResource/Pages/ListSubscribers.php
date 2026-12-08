@@ -13,16 +13,23 @@ use App\Models\Payment;
 use App\Models\Pop;
 use App\Models\SmsLog;
 use App\Models\Subscriber;
-use App\Models\User;
+use App\Models\Zone;
 use App\Services\MikrotikService;
 use App\Services\SmsService;
 use Filament\Actions;
+use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 
@@ -30,10 +37,57 @@ class ListSubscribers extends ListRecords
 {
     protected static string $resource = SubscriberResource::class;
 
+    protected function authorizeAccess(): void
+    {
+        abort_unless(SubscriberResource::canViewAny(), 403);
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeAccess();
+    }
+
     protected static string $view = 'filament.resources.subscriber-resource.pages.list-subscribers';
+
+    public const CUSTOMER_STATUS_OPTIONS = [
+        '-2' => 'ALL',
+        'EX' => 'Expired',
+        'NE' => 'NOT Expired',
+        'LK' => 'Locked',
+        'DU' => 'DUE',
+        'DE' => 'DUE+Expired',
+        'AD' => 'Advanced',
+        'UP' => 'Unpaid',
+        'ON' => 'Online',
+        'AC' => 'Active',
+        'active_unlocked' => 'Active and Unlocked',
+        'recently_added' => 'Added in the Last 7 Days',
+        'OF' => 'OFFLINE',
+        'OA' => 'OFFLINE (Active line)',
+        'O-D' => 'OFFLINE minus Disabled',
+        'AC2' => 'Active minus VIP/Free',
+        'FR' => 'FREE',
+        'PD' => 'Discount',
+        'VI' => 'VIP',
+        'GR' => 'Grace',
+        'DS' => 'Permanent DISABLED',
+        'IP' => 'Static IP',
+        'UV' => 'Unverified',
+        'EV' => 'Expired except VIP',
+        'EU' => 'Expired and UnLocked/Active',
+        'ND' => 'All Except Disabled',
+        'EL' => 'Expired+Locked+Disabled',
+        'NNid' => 'NO NID',
+        'NNL' => 'No NID Blocked',
+        'NMob' => 'NO Mobile',
+        'WAPP' => 'Whatsapp',
+    ];
 
     #[Url]
     public string $viewMode = 'index';
+
+    #[Locked]
+    public bool $newCustomers = false;
 
     #[Url]
     public ?string $matrixFilter = null;
@@ -58,6 +112,9 @@ class ListSubscribers extends ListRecords
 
     #[Url(as: 'pop_id')]
     public ?string $pop_id = '';
+
+    #[Url]
+    public ?int $zoneId = null;
 
     #[Url(as: 'boxno')]
     public ?string $boxno = '';
@@ -98,8 +155,10 @@ class ListSubscribers extends ListRecords
     public bool $selectAll = false;
 
     // Modals
+    #[Locked]
     public ?int $activeRechargeSubscriberId = null;
 
+    #[Locked]
     public ?int $activeReceivePaymentSubscriberId = null;
 
     public bool $showSmsModal = false;
@@ -120,8 +179,24 @@ class ListSubscribers extends ListRecords
     {
         parent::mount();
 
+        if (request()->boolean('newCustomers')) {
+            $this->newCustomers = true;
+            $this->viewMode = 'list';
+            $this->showFilterArea = true;
+            $this->setNewCustomerPeriod();
+
+            return;
+        }
+
+        if (request()->boolean('searchCustomers')) {
+            $this->showFilterArea = true;
+            $this->viewMode = 'list';
+        }
+
         if (
-            (request()->filled('viewMode') && request('viewMode') === 'list')
+            request()->boolean('searchCustomers')
+            || (request()->filled('viewMode') && request('viewMode') === 'list')
+            || request()->filled('zoneId')
             || request()->filled('matrixFilter')
             || request()->filled('matrixPopId')
             || request()->filled('matrixBillCycle')
@@ -133,21 +208,33 @@ class ListSubscribers extends ListRecords
             $this->viewMode = 'index';
         }
 
-        if (request()->filled('matrixFilter')) {
-            $this->s_exp = (string) request('matrixFilter');
-        }
-        if (request()->filled('matrixPopId')) {
-            $this->pop_id = (string) request('matrixPopId');
-        }
-        if (request()->filled('matrixBillCycle')) {
-            $this->bill_cycle = (string) request('matrixBillCycle');
-        }
+        $this->s_exp = $this->customerStatusValue((string) request()->query('s_exp', $this->matrixFilter ?? 'ND'));
+        $this->pop_id = (string) request()->query('pop_id', $this->matrixPopId ?? '');
+        $this->bill_cycle = (string) request()->query('bill_cycle', $this->matrixBillCycle ?? '-1');
+        $this->clearOverriddenMatrixFilters();
 
         try {
             app(MikrotikService::class)->syncSubscribersOnlineStatus();
         } catch (\Throwable $e) {
             // Router communication standby
         }
+    }
+
+    public function getTitle(): string|Htmlable
+    {
+        return $this->newCustomers ? 'New Customer List' : parent::getTitle();
+    }
+
+    public function getHeading(): string|Htmlable
+    {
+        return Filament::getCurrentPanel()?->getId() === 'admin' ? '' : parent::getHeading();
+    }
+
+    private function setNewCustomerPeriod(): void
+    {
+        $this->s_exp = '-2';
+        $this->from_date = now()->startOfMonth()->toDateString();
+        $this->to_date = now()->toDateString();
     }
 
     protected function getHeaderWidgets(): array
@@ -162,20 +249,15 @@ class ListSubscribers extends ListRecords
     }
 
     #[On('matrix-filter-updated')]
-    public function updateMatrixFilter(?string $filter = null, ?int $popId = null, ?int $billCycle = null): void
+    public function updateMatrixFilter(?string $filter = null, ?int $popId = null, ?int $billCycle = null, ?int $zoneId = null): void
     {
+        $this->zoneId = $zoneId === null ? null : Zone::visibleTo(Auth::user())->findOrFail($zoneId)->id;
         $this->matrixFilter = $filter;
         $this->matrixPopId = $popId;
         $this->matrixBillCycle = $billCycle;
-        if ($filter !== null) {
-            $this->s_exp = $filter;
-        }
-        if ($popId !== null) {
-            $this->pop_id = (string) $popId;
-        }
-        if ($billCycle !== null) {
-            $this->bill_cycle = (string) $billCycle;
-        }
+        $this->s_exp = $this->customerStatusValue($filter ?? 'ND');
+        $this->pop_id = $popId === null ? '' : (string) $popId;
+        $this->bill_cycle = $billCycle === null ? '-1' : (string) $billCycle;
         if ($filter !== null) {
             $this->viewMode = 'list';
         }
@@ -183,52 +265,21 @@ class ListSubscribers extends ListRecords
         $this->resetTable();
     }
 
-    #[On('owner-selected')]
-    public function updateSelectedOwner(?int $popId = null): void
+    public function selectOwner(?int $zoneId = null): void
     {
-        $this->matrixPopId = $popId;
-        $this->pop_id = $popId ? (string) $popId : '';
-        $this->resetTable();
-    }
+        abort_unless(Auth::user()?->canAccessAllCustomerOwners(), 403);
 
-    public function getAvailableOwners(): Collection
-    {
-        $user = Auth::user();
-        $isZoneOperator = $user && ! $user->isMainPop();
-
-        $ownersQuery = Pop::with('zone');
-        if ($isZoneOperator) {
-            $zonePopId = $user->pop_id ?? null;
-            if ($zonePopId) {
-                $ownersQuery->where('id', $zonePopId);
-            }
-        } else {
-            $ownersQuery->where('is_main', false);
-        }
-
-        return $ownersQuery->orderBy('name')->get()->map(function (Pop $pop) {
-            $zone = $pop->zone;
-            if ($zone) {
-                $resellerId = $zone->reseller_id ?: $zone->sdt_id;
-                $pop->owner_label = $resellerId ? "{$zone->name} ({$resellerId})" : $zone->name;
-            } else {
-                $pop->owner_label = $pop->name;
-            }
-
-            return $pop;
-        });
-    }
-
-    public function selectOwner(?string $popId = null): void
-    {
-        $this->pop_id = $popId !== null && $popId !== '' ? (string) $popId : '';
-        $this->matrixPopId = $this->pop_id ? (int) $this->pop_id : null;
+        $this->zoneId = $zoneId === null ? null : Zone::findOrFail($zoneId)->id;
+        $this->pop_id = '';
+        $this->matrixPopId = null;
+        $this->reseller_id = '';
         $this->pageNumber = 1;
         $this->resetTable();
     }
 
     public function showPopIndex(): void
     {
+        $this->zoneId = null;
         $this->viewMode = 'index';
         $this->matrixFilter = null;
         $this->matrixPopId = null;
@@ -244,7 +295,7 @@ class ListSubscribers extends ListRecords
         $this->matrixFilter = $filter;
         $this->matrixBillCycle = $billCycle;
         if ($filter !== null) {
-            $this->s_exp = $filter;
+            $this->s_exp = $this->customerStatusValue($filter);
         }
         if ($popId !== null) {
             $this->pop_id = (string) $popId;
@@ -263,12 +314,56 @@ class ListSubscribers extends ListRecords
 
     public function applyFilterSubmit(): void
     {
+        $this->clearOverriddenMatrixFilters();
         $this->pageNumber = 1;
+        $this->selectedCustomers = [];
+        $this->selectAll = false;
         $this->resetTable();
+    }
+
+    public function updatedSExp(): void
+    {
+        $this->applyFilterSubmit();
+    }
+
+    private function clearOverriddenMatrixFilters(): void
+    {
+        if ($this->matrixFilter !== null && $this->customerStatusValue($this->matrixFilter) !== $this->s_exp) {
+            $this->matrixFilter = null;
+        }
+
+        if ($this->matrixPopId !== null && (string) $this->matrixPopId !== $this->pop_id) {
+            $this->matrixPopId = null;
+        }
+
+        if ($this->matrixBillCycle !== null && (string) $this->matrixBillCycle !== $this->bill_cycle) {
+            $this->matrixBillCycle = null;
+        }
+    }
+
+    private function customerStatusValue(string $status): string
+    {
+        return match ($status) {
+            'all' => '-2',
+            'ok' => 'NE',
+            'online' => 'ON',
+            'unpaid' => 'UP',
+            'expired' => 'EX',
+            'expired_unlocked' => 'EU',
+            'vip', 'VIP', 'VP' => 'VI',
+            'free' => 'FR',
+            'locked' => 'LK',
+            'no_nid' => 'NNid',
+            'grace' => 'GR',
+            'unverified' => 'UV',
+            'disabled' => 'DS',
+            default => $status,
+        };
     }
 
     public function resetFilters(): void
     {
+        $this->zoneId = null;
         $this->s_exp = 'ND';
         $this->s_plan_id = '';
         $this->bill_cycle = '-1';
@@ -279,6 +374,9 @@ class ListSubscribers extends ListRecords
         $this->date_filter = 'exp_date';
         $this->from_date = '';
         $this->to_date = '';
+        if ($this->newCustomers) {
+            $this->setNewCustomerPeriod();
+        }
         $this->reseller_id = '';
         $this->olt_id = '';
         $this->olt_port = '';
@@ -287,8 +385,7 @@ class ListSubscribers extends ListRecords
         $this->matrixFilter = null;
         $this->matrixPopId = null;
         $this->matrixBillCycle = null;
-        $this->pageNumber = 1;
-        $this->resetTable();
+        $this->applyFilterSubmit();
     }
 
     public function sortBy(string $column): void
@@ -320,7 +417,7 @@ class ListSubscribers extends ListRecords
     public function updatedSelectAll($value): void
     {
         if ($value) {
-            $this->selectedCustomers = $this->subscribersList->pluck('id')->map(fn ($id) => (string) $id)->toArray();
+            $this->selectedCustomers = $this->getCustomerPageQuery($this->getTableQuery())->pluck('id')->map(fn ($id) => (string) $id)->toArray();
         } else {
             $this->selectedCustomers = [];
         }
@@ -334,7 +431,7 @@ class ListSubscribers extends ListRecords
             return;
         }
 
-        $this->activeRechargeSubscriberId = $id;
+        $this->activeRechargeSubscriberId = SubscriberResource::getEloquentQuery()->findOrFail($id)->getKey();
     }
 
     public function closeRechargeModal(): void
@@ -350,7 +447,7 @@ class ListSubscribers extends ListRecords
             return;
         }
 
-        $this->activeReceivePaymentSubscriberId = $id;
+        $this->activeReceivePaymentSubscriberId = SubscriberResource::getEloquentQuery()->findOrFail($id)->getKey();
     }
 
     public function closeReceivePaymentModal(): void
@@ -457,7 +554,7 @@ class ListSubscribers extends ListRecords
         }
 
         $days = max(1, (int) $this->graceDays);
-        $subs = Subscriber::whereIn('id', $this->selectedCustomers)->get();
+        $subs = SubscriberResource::getEloquentQuery()->whereIn('id', $this->selectedCustomers)->get();
 
         foreach ($subs as $sub) {
             $sub->update([
@@ -478,8 +575,8 @@ class ListSubscribers extends ListRecords
 
     public function openOwnerModal(): void
     {
-        if (! Auth::user()?->isMainPop()) {
-            Notification::make()->title('Permission Denied')->body('Only Main POP administrators can change owner.')->danger()->send();
+        if (! Auth::user()?->canAccessAllCustomerOwners() || ! Auth::user()->hasActionPermission('edit_user_pop')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to change the owner.')->danger()->send();
 
             return;
         }
@@ -500,8 +597,8 @@ class ListSubscribers extends ListRecords
 
     public function changeOwnerSubmit(): void
     {
-        if (! Auth::user()?->isMainPop()) {
-            Notification::make()->title('Permission Denied')->body('Only Main POP administrators can change owner.')->danger()->send();
+        if (! Auth::user()?->canAccessAllCustomerOwners() || ! Auth::user()->hasActionPermission('edit_user_pop')) {
+            Notification::make()->title('Permission Denied')->body('You do not have permission to change the owner.')->danger()->send();
 
             return;
         }
@@ -513,7 +610,7 @@ class ListSubscribers extends ListRecords
         }
 
         $pop = Pop::find($this->newOwnerPopId);
-        $subs = Subscriber::whereIn('id', $this->selectedCustomers)->get();
+        $subs = SubscriberResource::getEloquentQuery()->whereIn('id', $this->selectedCustomers)->get();
 
         foreach ($subs as $sub) {
             $sub->update(['pop_id' => $this->newOwnerPopId]);
@@ -543,7 +640,7 @@ class ListSubscribers extends ListRecords
             return;
         }
 
-        $subs = Subscriber::whereIn('id', $this->selectedCustomers)->get();
+        $subs = SubscriberResource::getEloquentQuery()->whereIn('id', $this->selectedCustomers)->get();
         foreach ($subs as $sub) {
             $sub->toggleLock();
         }
@@ -571,7 +668,10 @@ class ListSubscribers extends ListRecords
             return;
         }
 
-        $subs = Subscriber::whereIn('id', $this->selectedCustomers)->get();
+        $subs = SubscriberResource::getEloquentQuery()
+            ->when(! Auth::user()->hasActionPermission('corp_status_change'), fn (Builder $query): Builder => $query->where('is_corporate', false))
+            ->whereIn('id', $this->selectedCustomers)
+            ->get();
         foreach ($subs as $sub) {
             $newStatus = $sub->status === 'disabled' ? 'active' : 'disabled';
             $sub->update(['status' => $newStatus]);
@@ -588,7 +688,7 @@ class ListSubscribers extends ListRecords
 
     public function bulkRecharge(): void
     {
-        if (! (Auth::user()?->hasActionPermission('bulk_recharge') || Auth::user()?->hasActionPermission('renew_subscriber'))) {
+        if (! Auth::user()?->hasActionPermission('bulk_recharge')) {
             Notification::make()->title('Permission Denied')->body('You do not have permission to recharge subscribers.')->danger()->send();
 
             return;
@@ -606,20 +706,28 @@ class ListSubscribers extends ListRecords
             return;
         }
 
-        $subs = Subscriber::whereIn('id', $this->selectedCustomers)->get();
-        $count = 0;
-        foreach ($subs as $sub) {
-            $sub->recharge(
-                days: $sub->package?->validity_days ?? 30,
-                paidAmount: (float) ($sub->package?->price ?? 450),
-                paymentMethod: 'cash',
-                receivedBy: Auth::user()?->name ?? 'Admin',
-                remarks: 'Bulk renew from list',
-                months: 1
-            );
-            $count++;
+        $subscribers = SubscriberResource::getEloquentQuery()->findOrFail($this->selectedCustomers)->sortBy('id');
+        try {
+            DB::transaction(function () use ($subscribers): void {
+                foreach ($subscribers as $subscriber) {
+                    $subscriber->recharge(
+                        days: $subscriber->package?->validity_days ?? 30,
+                        paidAmount: (float) ($subscriber->package?->price ?? 450),
+                        paymentMethod: 'cash',
+                        receivedBy: Auth::user()?->name ?? 'Admin',
+                        remarks: 'Bulk renew from list',
+                        months: 1
+                    );
+                }
+            }, attempts: 3);
+        } catch (ValidationException $exception) {
+            Notification::make()->title($exception->getMessage())->danger()->send();
+
+            return;
         }
 
+        $count = $subscribers->count();
+        $this->dispatch('zone-balance-updated');
         Notification::make()
             ->title('Bulk Recharge Successful')
             ->body("Renewed {$count} customer(s) for 1 month.")
@@ -687,9 +795,11 @@ class ListSubscribers extends ListRecords
             return;
         }
 
+        $collector = SubscriberResource::paymentCollector($collectorId);
+
         // 2. Check collector cash collection ceiling limit
         if ($collectorId && ! $isCredit && $paidAmount > 0) {
-            $collectorAccount = CashBankAccount::where('user_id', $collectorId)->first();
+            $collectorAccount = CashBankAccount::mainCollectionAccount($collector);
             if ($collectorAccount && (float) $collectorAccount->cash_limit > 0) {
                 if (((float) $collectorAccount->current_balance + $paidAmount) > (float) $collectorAccount->cash_limit) {
                     Notification::make()
@@ -703,7 +813,7 @@ class ListSubscribers extends ListRecords
             }
         }
 
-        $subscriber = Subscriber::findOrFail($subscriberId);
+        $subscriber = SubscriberResource::getEloquentQuery()->findOrFail($subscriberId);
         $packageRate = (float) ($subscriber->package?->price ?? 500);
         $totalBill = $months * $packageRate;
 
@@ -719,21 +829,26 @@ class ListSubscribers extends ListRecords
         }
 
         $days = $months * ($subscriber->package?->validity_days ?? 30);
-        $collector = $collectorId ? User::find($collectorId) : Auth::user();
 
         // 4. Perform recharge
-        $payment = $subscriber->recharge(
-            days: $days,
-            paidAmount: $paidAmount,
-            paymentMethod: $paymentMethod,
-            discount: $discount,
-            remarks: $remarks,
-            receivedBy: $collector?->name ?? Auth::user()?->name ?? 'Admin',
-            receiptNo: $receiptNo ? trim($receiptNo) : null,
-            collectorId: $collectorId,
-            isCredit: $isCredit,
-            months: $months
-        );
+        try {
+            $payment = $subscriber->recharge(
+                days: $days,
+                paidAmount: $paidAmount,
+                paymentMethod: $paymentMethod,
+                discount: $discount,
+                remarks: $remarks,
+                receivedBy: $collector?->name ?? Auth::user()?->name ?? 'Admin',
+                receiptNo: $receiptNo ? trim($receiptNo) : null,
+                collectorId: $collectorId,
+                isCredit: $isCredit,
+                months: $months,
+            );
+        } catch (ValidationException $exception) {
+            Notification::make()->title($exception->getMessage())->danger()->send();
+
+            return;
+        }
 
         // 5. Dispatch Customer SMS Notification
         try {
@@ -749,6 +864,7 @@ class ListSubscribers extends ListRecords
             ->send();
 
         $this->activeRechargeSubscriberId = null;
+        $this->dispatch('zone-balance-updated');
         $this->unmountTableAction();
         $this->resetTable();
     }
@@ -783,9 +899,11 @@ class ListSubscribers extends ListRecords
             return;
         }
 
+        $collector = SubscriberResource::paymentCollector($collectorId);
+
         // 2. Check collector cash limit if cash payment
         if ($collectorId && $isCash && $amount > 0) {
-            $collectorAccount = CashBankAccount::where('user_id', $collectorId)->first();
+            $collectorAccount = CashBankAccount::mainCollectionAccount($collector);
             if ($collectorAccount && (float) $collectorAccount->cash_limit > 0) {
                 if (((float) $collectorAccount->current_balance + $amount) > (float) $collectorAccount->cash_limit) {
                     Notification::make()
@@ -799,18 +917,23 @@ class ListSubscribers extends ListRecords
             }
         }
 
-        $subscriber = Subscriber::findOrFail($subscriberId);
-        $collector = $collectorId ? User::find($collectorId) : Auth::user();
+        $subscriber = SubscriberResource::getEloquentQuery()->findOrFail($subscriberId);
 
-        $payment = $subscriber->receivePayment(
-            amount: $amount,
-            paymentMethod: $paymentType,
-            receiptNo: $receiptNo ? trim($receiptNo) : null,
-            receivedBy: $collector?->name ?? Auth::user()?->name ?? 'Staff',
-            remarks: $remarks,
-            discount: $discount,
-            collectorId: $collectorId
-        );
+        try {
+            $payment = $subscriber->receivePayment(
+                amount: $amount,
+                paymentMethod: $paymentType,
+                receiptNo: $receiptNo ? trim($receiptNo) : null,
+                receivedBy: $collector?->name ?? Auth::user()?->name ?? 'Staff',
+                remarks: $remarks,
+                discount: $discount,
+                collectorId: $collectorId
+            );
+        } catch (ValidationException $exception) {
+            Notification::make()->title($exception->getMessage())->danger()->send();
+
+            return;
+        }
 
         // Send payment confirmation SMS if cash or digital
         if (in_array(strtolower($paymentType), ['cash', 'other', 'bkash', 'nagad', 'rocket', 'bank'])) {
@@ -837,41 +960,51 @@ class ListSubscribers extends ListRecords
         $query = static::getResource()::getEloquentQuery();
 
         // 1. POP filter from matrix or form
-        $popFilter = $this->matrixPopId ?: ($this->pop_id && $this->pop_id !== '-1' ? (int) $this->pop_id : null);
-        if ($popFilter) {
-            $query->where('pop_id', $popFilter);
+        $popFilter = (int) $this->pop_id;
+        if ($popFilter > 0) {
+            $isMainSummary = $this->matrixPopId === $popFilter && ! $this->zoneId && Auth::user()->isMainPop()
+                && Pop::whereKey($popFilter)->where('is_main', true)->exists();
+            if ($isMainSummary) {
+                $query->whereNull('zone_id')->where(fn (Builder $customers) => $customers->where('pop_id', $popFilter)->orWhereNull('pop_id'));
+            } else {
+                $query->where('pop_id', $popFilter);
+            }
         }
 
         // 2. Bill cycle filter from matrix or form
-        $cycleFilter = $this->matrixBillCycle ?: ($this->bill_cycle && $this->bill_cycle !== '-1' ? (int) $this->bill_cycle : null);
-        if ($cycleFilter) {
+        $cycleFilter = (int) $this->bill_cycle;
+        if ($cycleFilter > 0) {
             $query->where('billing_cycle_day', $cycleFilter);
         }
 
         // 3. Status filter from matrix or form
-        $status = $this->matrixFilter ?: $this->s_exp;
-        match ($status) {
-            'ok', 'NE' => $query->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false),
-            'online', 'ON' => $query->where('is_online', true),
+        match ($this->customerStatusValue($this->s_exp)) {
+            'NE' => $query->okForCustomerList(),
+            'ON' => $query->where('is_online', true),
             'AC' => $query->where('status', 'active'),
+            'active_unlocked' => $query->where('status', 'active')->where('is_locked', false),
+            'recently_added' => $query->where('created_at', '>=', now()->subDays(7)),
             'OF' => $query->where('is_online', false),
             'OA' => $query->where('status', 'active')->where('is_online', false),
             'O-D' => $query->where('status', '!=', 'disabled')->where('is_online', false),
-            'unpaid', 'UP', 'DU' => $query->where('balance', '<', 0),
+            'UP', 'DU' => $query->where('balance', '<', 0),
             'AD' => $query->where('balance', '>', 0),
-            'expired', 'EX' => $query->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now())),
-            'expired_unlocked', 'EU' => $query->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->where('is_locked', false),
-            'DE' => $query->where('balance', '<', 0)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now())),
-            'vip', 'VIP', 'VI', 'VP' => $query->where('is_vip', true),
+            'EX' => $query->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now())),
+            'EU' => $query->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->where('is_locked', false),
+            'DE' => $query->where(fn (Builder $customers): Builder => $customers
+                ->where('balance', '<', 0)
+                ->orWhere('status', 'expired')
+                ->orWhere('expiry_date', '<', now())),
+            'VI' => $query->where('is_vip', true),
             'AC2' => $query->where('status', 'active')->where('is_vip', false)->where('is_free', false),
             'EV' => $query->where('is_vip', false)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now())),
-            'free', 'FR' => $query->where(fn ($q) => $q->where('is_free', true)->orWhereHas('package', fn ($pq) => $pq->where('price', '<=', 0))),
-            'locked', 'LK' => $query->where('is_locked', true),
-            'no_nid', 'NNL', 'NNid' => $query->where(fn ($q) => $q->whereNull('nid_number')->orWhere('nid_number', '')),
+            'FR' => $query->where(fn ($q) => $q->where('is_free', true)->orWhereHas('package', fn ($pq) => $pq->where('price', '<=', 0))),
+            'LK' => $query->where('is_locked', true),
+            'NNL', 'NNid' => $query->where(fn ($q) => $q->whereNull('nid_number')->orWhere('nid_number', '')),
             'NMob' => $query->where(fn ($q) => $q->whereNull('phone')->orWhere('phone', '')),
-            'grace', 'GR' => $query->where('grace_until', '>', now()),
-            'unverified', 'UV' => $query->whereIn('status', ['pending', 'unregistered']),
-            'disabled', 'DS' => $query->where('status', 'disabled'),
+            'GR' => $query->where('grace_until', '>', now()),
+            'UV' => $query->whereIn('status', ['pending', 'unregistered']),
+            'DS' => $query->where('status', 'disabled'),
             'ND' => $query->where('status', '!=', 'disabled'),
             'PD' => $query->where('monthly_discount', '>', 0),
             'IP' => $query->whereNotNull('static_ip')->where('static_ip', '!=', ''),
@@ -907,14 +1040,14 @@ class ListSubscribers extends ListRecords
                     $q->where('area_id', (int) $areaVal);
                 } else {
                     $q->whereHas('area', fn ($aq) => $aq->where('name', $areaVal))
-                        ->orWhere('address', 'like', "%{$areaVal}%");
+                        ->orWhereLike('address', "%{$areaVal}%");
                 }
             });
         }
 
         // 8. Date filter
         if (! empty($this->from_date) || ! empty($this->to_date)) {
-            $dateCol = match ($this->date_filter) {
+            $dateCol = $this->newCustomers ? 'created_at' : match ($this->date_filter) {
                 'birthday' => 'date_of_birth',
                 'create_date' => 'created_at',
                 'last_logout' => 'last_logout',
@@ -929,49 +1062,104 @@ class ListSubscribers extends ListRecords
         }
 
         // 9. Reseller / Owner (SDT / Zone)
-        if (! empty($this->reseller_id) && $this->reseller_id !== '-1') {
-            $zone = Zone::where('reseller_id', $this->reseller_id)
-                ->orWhere('id', (int) $this->reseller_id)
-                ->first();
-            if ($zone) {
-                $zonePopId = $zone->pop_id ?? Pop::where('zone_id', $zone->id)->value('id');
-                $query->where(function ($q) use ($zone, $zonePopId) {
-                    $q->where('zone_id', $zone->id);
-                    if ($zonePopId) {
-                        $q->orWhere('pop_id', $zonePopId);
-                    }
-                });
-            } else {
-                $query->where('pop_id', (int) $this->reseller_id);
-            }
+        if ($this->zoneId) {
+            $zone = Zone::visibleTo(Auth::user())->findOrFail($this->zoneId);
+            $query->forZone($zone);
+        } elseif (! empty($this->reseller_id) && $this->reseller_id !== '-1') {
+            $matchedZone = Zone::query()
+                ->where(fn (Builder $zones) => $zones->where('reseller_id', $this->reseller_id)
+                    ->orWhere('id', (int) $this->reseller_id))
+                ->orderByRaw('CASE WHEN reseller_id = ? THEN 0 ELSE 1 END', [$this->reseller_id])
+                ->orderBy('id')->limit(1);
+            $zoneId = (clone $matchedZone)->select('id');
+            $zonePop = (clone $matchedZone)->select('pop_id');
+            $pops = Pop::query()->select('pops.id')->where('is_main', false)
+                ->where(fn (Builder $query) => $query->whereIn('pops.zone_id', $zoneId)
+                    ->orWhere(fn (Builder $primary) => $primary->whereNull('pops.zone_id')->whereIn('pops.id', $zonePop)));
+
+            $query->where(fn (Builder $customers) => $customers->whereIn('subscribers.zone_id', $zoneId)
+                ->orWhere(fn (Builder $legacy) => $legacy->whereNull('subscribers.zone_id')->whereIn('subscribers.pop_id', $pops))
+                ->orWhere(fn (Builder $fallback) => $fallback->where('subscribers.pop_id', (int) $this->reseller_id)
+                    ->whereNotExists($zoneId->toBase())));
         }
 
         // 10. Search
         if (! empty($this->tableSearch)) {
             $term = trim($this->tableSearch);
             $query->where(function ($q) use ($term) {
-                $q->where('pppoe_username', 'like', "%{$term}%")
-                    ->orWhere('name', 'like', "%{$term}%")
-                    ->orWhere('customer_id', 'like', "%{$term}%")
-                    ->orWhere('phone', 'like', "%{$term}%")
-                    ->orWhere('static_ip', 'like', "%{$term}%")
-                    ->orWhere('nid_number', 'like', "%{$term}%");
+                $q->whereLike('pppoe_username', "%{$term}%")
+                    ->orWhereLike('name', "%{$term}%")
+                    ->orWhereLike('customer_id', "%{$term}%")
+                    ->orWhereLike('phone', "%{$term}%")
+                    ->orWhereLike('static_ip', "%{$term}%")
+                    ->orWhereLike('nid_number', "%{$term}%");
             });
         }
 
         return $query;
     }
 
-    public function getSubscribersListProperty()
+    private function getCustomerPageQuery(Builder $subscribers): Builder
     {
-        $query = (clone $this->getTableQuery())->with(['package', 'pop', 'area', 'zone', 'box']);
-        $query->orderBy($this->sortColumn, $this->sortDirection);
+        return $subscribers
+            ->orderBy($this->sortColumn, $this->sortDirection)
+            ->orderBy('id')
+            ->forPage($this->perPage === -1 ? 1 : $this->pageNumber, $this->perPage === -1 ? 10000 : $this->perPage);
+    }
 
-        if ($this->perPage === -1) {
-            return $query->paginate(10000, ['*'], 'page', 1);
-        }
+    /**
+     * @return array{customers: LengthAwarePaginator, stats: array<string, float|int>}
+     */
+    public function getCustomerListData(): array
+    {
+        $subscribers = $this->getTableQuery();
+        $page = $this->getCustomerPageQuery(clone $subscribers)->toBase();
+        $totals = $this->getCustomerStatsQuery($subscribers);
+        $legacyPop = Pop::query()->select('id')->whereColumn('zone_id', 'customer_page.zone_id')->orderBy('id')->limit(1);
+        $defaultPop = Pop::query()->select('id')->orderByRaw('CASE WHEN is_main THEN 0 ELSE 1 END')->orderBy('id')->limit(1);
 
-        return $query->paginate($this->perPage, ['*'], 'page', $this->pageNumber);
+        // Keep the totals row even when the requested page has no customers.
+        $rows = $totals->newQuery()
+            ->fromSub($totals, 'customer_totals')
+            ->leftJoinSub($page, 'customer_page', fn ($join) => $join->whereRaw('1 = 1'))
+            ->leftJoin('packages', 'packages.id', '=', 'customer_page.package_id')
+            ->leftJoin('areas', 'areas.id', '=', 'customer_page.area_id')
+            ->leftJoin('distribution_boxes', 'distribution_boxes.id', '=', 'customer_page.box_id')
+            ->leftJoin('zones', 'zones.id', '=', 'customer_page.zone_id')
+            ->leftJoin('pops as direct_pop', 'direct_pop.id', '=', 'customer_page.pop_id')
+            ->leftJoin('pops as zone_pop', 'zone_pop.id', '=', 'zones.pop_id')
+            ->leftJoin('pops as effective_pop', function ($join) use ($legacyPop, $defaultPop) {
+                $join->whereRaw(
+                    "effective_pop.id = COALESCE(direct_pop.id, zone_pop.id, ({$legacyPop->toSql()}), ({$defaultPop->toSql()}))",
+                    [...$legacyPop->getBindings(), ...$defaultPop->getBindings()],
+                );
+            })
+            ->select([
+                'customer_totals.*',
+                'customer_page.*',
+                'packages.name as list_package_name',
+                'packages.price as list_package_price',
+                'areas.name as list_area_name',
+                'distribution_boxes.name as list_box_name',
+                'effective_pop.id as list_pop_id',
+                'effective_pop.name as list_pop_name',
+            ])
+            ->orderBy('customer_page.'.$this->sortColumn, $this->sortDirection)
+            ->orderBy('customer_page.id')
+            ->get();
+
+        $stats = $this->formatCustomerListStats($rows->first());
+        $customers = Subscriber::hydrate($rows->whereNotNull('id')->values()->all());
+
+        return [
+            'customers' => new LengthAwarePaginator(
+                $customers,
+                $stats['count'],
+                $this->perPage === -1 ? 10000 : $this->perPage,
+                $this->perPage === -1 ? 1 : $this->pageNumber,
+            ),
+            'stats' => $stats,
+        ];
     }
 
     public function getPopsListProperty(): Collection
@@ -1004,56 +1192,53 @@ class ListSubscribers extends ListRecords
      */
     public function getCustomerListStats(): array
     {
-        $query = clone $this->getTableQuery();
-        $subscribers = $query->with('package')->get();
+        return $this->formatCustomerListStats($this->getCustomerStatsQuery($this->getTableQuery())->first());
+    }
 
-        $totalDue = 0.0;
-        $totalAdvance = 0.0;
-        $totalRate = 0.0;
-        $onlineCount = 0;
-        $offlineCount = 0;
-        $lockedCount = 0;
-        $disabledCount = 0;
+    private function getCustomerStatsQuery(Builder $subscribers): QueryBuilder
+    {
+        $packageRates = Package::query()->select('id as rate_package_id', 'price');
 
-        foreach ($subscribers as $sub) {
-            $bal = (float) $sub->balance;
-            if ($bal < 0) {
-                $totalDue += $bal;
-            } else {
-                $totalAdvance += $bal;
-            }
-            $totalRate += (float) ($sub->package?->price ?? $sub->net_monthly_bill);
+        return $subscribers->toBase()
+            ->leftJoinSub($packageRates, 'package_rates', 'package_rates.rate_package_id', '=', 'subscribers.package_id')
+            ->selectRaw('COUNT(*) AS subscriber_count')
+            ->selectRaw('SUM(CASE WHEN subscribers.balance < 0 THEN subscribers.balance ELSE 0 END) AS total_due')
+            ->selectRaw('SUM(CASE WHEN subscribers.balance > 0 THEN subscribers.balance ELSE 0 END) AS total_advance')
+            ->selectRaw('SUM(package_rates.price) AS total_rate')
+            ->selectRaw('COUNT(CASE WHEN subscribers.is_online THEN 1 END) AS online_count')
+            ->selectRaw('COUNT(CASE WHEN subscribers.is_locked THEN 1 END) AS locked_count')
+            ->selectRaw("COUNT(CASE WHEN subscribers.status = 'disabled' THEN 1 END) AS disabled_count");
+    }
 
-            if ($sub->is_online) {
-                $onlineCount++;
-            } else {
-                $offlineCount++;
-            }
-
-            if ($sub->is_locked) {
-                $lockedCount++;
-            }
-
-            if ($sub->status === 'disabled') {
-                $disabledCount++;
-            }
-        }
+    /**
+     * @return array{total_due: float, total_advance: float, net_balance: float, total_rate: float, online_count: int, offline_count: int, locked_count: int, disabled_count: int, count: int}
+     */
+    private function formatCustomerListStats(object $stats): array
+    {
+        $totalDue = (float) $stats->total_due;
+        $totalAdvance = (float) $stats->total_advance;
+        $count = (int) $stats->subscriber_count;
+        $onlineCount = (int) $stats->online_count;
 
         return [
             'total_due' => $totalDue,
             'total_advance' => $totalAdvance,
             'net_balance' => $totalDue + $totalAdvance,
-            'total_rate' => $totalRate,
+            'total_rate' => (float) $stats->total_rate,
             'online_count' => $onlineCount,
-            'offline_count' => $offlineCount,
-            'locked_count' => $lockedCount,
-            'disabled_count' => $disabledCount,
-            'count' => $subscribers->count(),
+            'offline_count' => $count - $onlineCount,
+            'locked_count' => (int) $stats->locked_count,
+            'disabled_count' => (int) $stats->disabled_count,
+            'count' => $count,
         ];
     }
 
     protected function getHeaderActions(): array
     {
+        if (Filament::getCurrentPanel()?->getId() === 'admin') {
+            return [];
+        }
+
         $actions = [];
 
         if ($this->viewMode === 'index') {
@@ -1105,6 +1290,11 @@ class ListSubscribers extends ListRecords
                 ->visible(fn (): bool => (Auth::user()?->hasActionPermission('export_cust_info') || Auth::user()?->hasActionPermission('export_data')) ?? false)
                 ->url(route('subscribers.export-csv'))
                 ->openUrlInNewTab(),
+            Actions\Action::make('disReport')
+                ->label('DIS Report')
+                ->icon('heroicon-o-document-arrow-down')
+                ->authorize(fn (): bool => Auth::user()?->hasActionPermission('dis_report') ?? false)
+                ->url(route('subscribers.export-dis')),
             Actions\Action::make('runCutoff')
                 ->label('Run Expiration Cut-off')
                 ->icon('heroicon-o-bolt')

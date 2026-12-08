@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\Router;
 use App\Models\Subscriber;
+use Filament\Facades\Filament;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -19,6 +20,10 @@ class IspOverviewWidget extends BaseWidget
 
     public static function canView(): bool
     {
+        if (Filament::getCurrentPanel()?->getId() === 'zone' || request()->is('zone*')) {
+            return false;
+        }
+
         $user = auth()->user();
         if (! $user) {
             return false;

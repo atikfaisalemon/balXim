@@ -17,8 +17,10 @@ use App\Models\Router;
 use App\Models\Subscriber;
 use App\Models\User;
 use App\Models\Zone;
+use App\Services\MikrotikService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 class PopManagementTest extends TestCase
@@ -186,6 +188,108 @@ class PopManagementTest extends TestCase
         $subscriber = Subscriber::where('pppoe_username', 'mirpur_local_user')->first();
         $this->assertNotNull($subscriber);
         $this->assertEquals($this->branchPop->id, $subscriber->pop_id);
+    }
+
+    public function test_create_customer_steps_save_the_selected_package_and_device_details(): void
+    {
+        $this->mock(MikrotikService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('syncSecret')->once()->andReturn(true);
+        });
+
+        $page = Livewire::actingAs($this->mainUser)->test(CreateSubscriber::class)
+            ->assertSee('Create Customer')
+            ->assertSet('registration.customer_id', '1000')
+            ->set('registration', $this->registrationDetails('workflow-example'))
+            ->set('registration.customer_id', 'ABC-2501')
+            ->call('nextCustomerStep')
+            ->assertHasErrors(['registration.customer_id' => 'regex'])
+            ->set('registration.customer_id', '2501')
+            ->call('nextCustomerStep')
+            ->assertHasNoErrors()
+            ->assertSee('Device & Link Info')
+            ->call('nextDeviceStep')
+            ->assertHasErrors('registration.link.device')
+            ->set('registration.link.device', 'GPON')
+            ->set('registration.link.serial_number', 'DEMO-ONU-01')
+            ->set('registration.link.cables.0.id', 'CABLE-A')
+            ->set('registration.link.cables.0.color', 'blue')
+            ->call('nextDeviceStep')
+            ->assertHasNoErrors()
+            ->assertSee('Package & Billing Cycle');
+
+        $this->assertDatabaseMissing('subscribers', ['pppoe_username' => 'workflow-example']);
+
+        $page->set('registration.pop_id', $this->mainPop->id)
+            ->set('registration.package_id', $this->package->id)
+            ->set('registration.billing_cycle_day', 5)
+            ->call('finishRegistration')
+            ->assertHasNoErrors()
+            ->assertRedirect();
+
+        $customer = Subscriber::where('pppoe_username', 'workflow-example')->sole();
+        $this->assertSame('2501', $customer->customer_id);
+        $this->assertSame($this->package->id, $customer->package_id);
+        $this->assertSame($this->mainPop->id, $customer->pop_id);
+        $this->assertSame(5, $customer->billing_cycle_day);
+        $this->assertSame(5, $customer->expiry_date->day);
+        $this->assertSame('other', $customer->identity_document_type);
+        $this->assertSame('DEMO-ONU-01', $customer->device_link_details['serial_number']);
+        $this->assertSame(['id' => 'CABLE-A', 'color' => 'blue'], $customer->device_link_details['cables'][0]);
+
+        Livewire::test(CreateSubscriber::class)
+            ->assertSet('registration.customer_id', '2502')
+            ->set('registration', [...$this->registrationDetails('duplicate-customer-id'), 'customer_id' => '2501'])
+            ->call('nextCustomerStep')
+            ->assertHasErrors(['registration.customer_id' => 'unique']);
+    }
+
+    public function test_branch_create_customer_can_skip_device_and_cannot_submit_another_pop(): void
+    {
+        $this->mock(MikrotikService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('syncSecret')->once()->andReturn(true);
+        });
+
+        Livewire::actingAs($this->branchUser)->test(CreateSubscriber::class)
+            ->set('registration', $this->registrationDetails('branch-workflow-example'))
+            ->call('nextCustomerStep')
+            ->call('nextDeviceStep', true)
+            ->assertSee($this->branchPop->name)
+            ->assertDontSee($this->secondBranchPop->name)
+            ->set('registration.pop_id', $this->secondBranchPop->id)
+            ->set('registration.package_id', $this->package->id)
+            ->set('registration.billing_cycle_day', 27)
+            ->call('finishRegistration')
+            ->assertHasErrors('registration.pop_id')
+            ->set('registration.pop_id', $this->branchPop->id)
+            ->call('finishRegistration')
+            ->assertHasNoErrors()
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('subscribers', [
+            'pppoe_username' => 'branch-workflow-example',
+            'customer_id' => '1000',
+            'pop_id' => $this->branchPop->id,
+            'device_link_details' => null,
+        ]);
+    }
+
+    private function registrationDetails(string $username): array
+    {
+        return [
+            'name' => 'Workflow Example',
+            'pppoe_username' => $username,
+            'pppoe_password' => 'Local-test-password-1',
+            'password_confirmation' => 'Local-test-password-1',
+            'phone' => '01000000000',
+            'connection_type' => 'home_pppoe',
+            'gender' => '1',
+            'nid_number' => 'LOCAL-QA',
+            'identity_document_type' => 'other',
+            'house_no' => 'Example house',
+            'district' => 'Joypurhat',
+            'thana' => 'Akkelpur',
+            'link' => ['connection' => 'Fiber Optic', 'cables' => [[], [], []]],
+        ];
     }
 
     public function test_strict_isolation_branch_pops_cannot_see_subscribers_from_other_pops(): void
@@ -454,6 +558,102 @@ class PopManagementTest extends TestCase
             ->assertSee('HQ Main POP')
             ->assertSee('Mirpur Sub-POP')
             ->assertSee('★ Main POP');
+    }
+
+    public function test_admin_can_attach_a_router_from_the_pop_ip_column(): void
+    {
+        Livewire::actingAs($this->mainUser)->test(PopResource\Pages\ListPops::class)
+            ->assertSee('Attach router to Mirpur Sub-POP')
+            ->mountTableAction('assign_router', $this->branchPop)
+            ->assertSee('No router assigned.')
+            ->setTableActionData(['router_id' => $this->router->id])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors()
+            ->assertSee('Edit router for Mirpur Sub-POP')
+            ->assertSee('Edge BRAS [10.0.0.1]');
+
+        $this->assertDatabaseHas(Pop::class, [
+            'id' => $this->branchPop->id,
+            'router_id' => $this->router->id,
+        ]);
+    }
+
+    public function test_router_editor_prefills_existing_router_and_rejects_unknown_router(): void
+    {
+        $this->branchPop->update(['router_id' => $this->router->id]);
+
+        Livewire::actingAs($this->mainUser)->test(PopResource\Pages\ListPops::class)
+            ->mountTableAction('assign_router', $this->branchPop)
+            ->assertTableActionDataSet(['router_id' => $this->router->id])
+            ->assertSee('Current router: Edge BRAS [10.0.0.1]')
+            ->setTableActionData(['router_id' => $this->router->id + 100])
+            ->callMountedTableAction()
+            ->assertHasTableActionErrors(['router_id' => 'exists']);
+
+        $this->assertDatabaseHas(Pop::class, [
+            'id' => $this->branchPop->id,
+            'router_id' => $this->router->id,
+        ]);
+    }
+
+    public function test_main_pop_creation_uses_signal_icon_owner_regardless_of_the_list_filter(): void
+    {
+        $zone = Zone::create(['name' => 'Separate Zone']);
+        $zonePop = $zone->ownedPops()->create(['name' => 'Zone POP', 'code' => 'ZONE-POP']);
+
+        Livewire::actingAs($this->mainUser)->test(PopResource\Pages\ListPops::class)
+            ->filterTable('zone_id', $zone->id)
+            ->assertCanSeeTableRecords([$zonePop])
+            ->assertCanNotSeeTableRecords([$this->mainPop])
+            ->assertSee('Myself (Signal Icon)')
+            ->fillForm(['name' => 'Personal AREA', 'pop_type' => 'area'], 'creationForm')
+            ->set('data.zone_id', $zone->id)
+            ->set('data.is_main', true)
+            ->set('data.parent_id', $zonePop->id)
+            ->call('createPop')
+            ->assertHasFormErrors(['parent_id'], 'creationForm')
+            ->set('data.parent_id', $this->mainPop->id)
+            ->call('createPop')
+            ->assertHasNoFormErrors([], 'creationForm')
+            ->filterTable('zone_id', '0')
+            ->assertSee('Personal AREA')
+            ->assertCanNotSeeTableRecords([$zonePop]);
+
+        $this->assertDatabaseHas(Pop::class, [
+            'name' => 'Personal AREA',
+            'zone_id' => null,
+            'is_main' => false,
+            'parent_id' => $this->mainPop->id,
+            'mac_require' => false,
+            'mac_auth' => false,
+        ]);
+    }
+
+    public function test_direct_create_pop_page_saves_a_personal_pop_and_returns_to_the_list(): void
+    {
+        Livewire::actingAs($this->mainUser)->test(PopResource\Pages\CreatePop::class)
+            ->assertSee('Myself (Signal Icon)')
+            ->fillForm(['name' => 'Personal NOC', 'pop_type' => 'NOC'])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertRedirect(PopResource::getUrl('index'));
+
+        $this->assertDatabaseHas(Pop::class, ['name' => 'Personal NOC', 'zone_id' => null, 'pop_type' => 'NOC']);
+    }
+
+    public function test_pop_exports_follow_the_current_list_search(): void
+    {
+        Livewire::actingAs($this->mainUser)->test(PopResource\Pages\ListPops::class)
+            ->searchTable('Mirpur Sub-POP')
+            ->call('getPopExportRows')
+            ->assertReturned([
+                ['POP Owner', 'POP Name', 'IP', 'Manager', 'MAC Auth', 'Address', 'Parent', 'Type', 'Status', 'Prefix'],
+                ['Signal Icon', 'Mirpur Sub-POP', '-', '', 'Off', '', '', 'POP', 'Active', ''],
+            ])
+            ->call('exportPops', 'csv')
+            ->assertFileDownloaded('pops.csv')
+            ->call('exportPops', 'xlsx')
+            ->assertFileDownloaded('pops.xlsx');
     }
 
     public function test_only_one_main_pop_can_exist_at_any_time(): void

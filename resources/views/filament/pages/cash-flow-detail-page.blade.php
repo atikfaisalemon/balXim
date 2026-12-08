@@ -62,7 +62,7 @@
             <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden flex flex-col justify-between">
                 <div>
                     <div class="p-3 bg-blue-50 dark:bg-blue-950/40 border-b border-blue-100 dark:border-blue-900">
-                        <h4 class="font-bold text-sm text-blue-800 dark:text-blue-300 uppercase tracking-wider">Corporate User (Pay: Cash)</h4>
+                        <h4 class="font-bold text-sm text-blue-800 dark:text-blue-300 uppercase tracking-wider">Corporate Collections</h4>
                     </div>
                     <table class="w-full text-left text-xs">
                         <thead class="bg-gray-50 dark:bg-gray-900/50 uppercase font-semibold text-gray-500 border-b border-gray-200 dark:border-gray-700">
@@ -91,27 +91,32 @@
             <div class="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden flex flex-col justify-between">
                 <div>
                     <div class="p-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-100 dark:border-amber-900">
-                        <h4 class="font-bold text-sm text-amber-800 dark:text-amber-300 uppercase tracking-wider">SDT / ZONE (Pay: Cash)</h4>
+                        <h4 class="font-bold text-sm text-amber-800 dark:text-amber-300 uppercase tracking-wider">SDT / ZONE Collections</h4>
                     </div>
                     <table class="w-full text-left text-xs">
                         <thead class="bg-gray-50 dark:bg-gray-900/50 uppercase font-semibold text-gray-500 border-b border-gray-200 dark:border-gray-700">
                             <tr>
                                 <th class="py-2.5 px-3">Action Type</th>
                                 <th class="py-2.5 px-3 text-center">Total Trnx</th>
-                                <th class="py-2.5 px-3 text-right">Bill / Paid Amount</th>
+                                <th class="py-2.5 px-3 text-right">Received Amount</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
                             <tr>
-                                <td class="py-2.5 px-3 font-medium">{{ $d['zone']['action_type'] }}</td>
+                                <td class="py-2.5 px-3 font-medium">Settlement to Main Panel</td>
                                 <td class="py-2.5 px-3 text-center">{{ $d['zone']['trnx_count'] }}</td>
                                 <td class="py-2.5 px-3 text-right font-bold text-amber-600">৳{{ number_format($d['zone']['bill_amount'], 2) }}</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-3 font-medium">Reseller Customer Payments</td>
+                                <td class="py-2.5 px-3 text-center">{{ $d['zone']['customer_payment_count'] }}</td>
+                                <td class="py-2.5 px-3 text-right font-bold text-amber-600">৳{{ number_format($d['zone']['customer_payment_amount'], 2) }}</td>
                             </tr>
                         </tbody>
                     </table>
                 </div>
                 <div class="p-3 bg-gray-50 dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 flex justify-between font-bold text-xs">
-                    <span>Total Zone Collections:</span>
+                    <span>Settlements to Main Panel</span>
                     <span class="text-amber-600">৳{{ number_format($d['zone']['bill_amount'], 2) }}</span>
                 </div>
             </div>

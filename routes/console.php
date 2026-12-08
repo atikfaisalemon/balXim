@@ -24,3 +24,8 @@ Schedule::command('isp:generate-invoices --notify')
 Schedule::command('isp:sync-online-status')
     ->everyMinute()
     ->runInBackground();
+
+Schedule::command('olt:poll-onus')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(15)
+    ->runInBackground();

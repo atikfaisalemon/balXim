@@ -21,7 +21,7 @@ class AreaResource extends Resource
 
     protected static ?string $navigationLabel = 'Area / SQ Location';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 14;
 
     public static function canViewAny(): bool
     {

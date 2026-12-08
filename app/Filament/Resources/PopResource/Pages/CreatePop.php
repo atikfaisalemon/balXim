@@ -3,24 +3,33 @@
 namespace App\Filament\Resources\PopResource\Pages;
 
 use App\Filament\Resources\PopResource;
-use App\Models\User;
+use Filament\Forms\Form;
 use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
 
 class CreatePop extends CreateRecord
 {
     protected static string $resource = PopResource::class;
 
-    protected function mutateFormDataBeforeCreate(array $data): array
+    protected static string $view = 'filament.resources.pop-resource.pages.create-pop';
+
+    public function getHeading(): string
     {
-        if (empty($data['code'])) {
-            $prefix = ! empty($data['customer_prefix']) ? $data['customer_prefix'] : 'POP';
-            $data['code'] = strtoupper($prefix).'-'.strtoupper(substr(md5(uniqid((string) mt_rand(), true)), 0, 5));
-        }
+        return '';
+    }
 
-        if (! empty($data['manager_id']) && empty($data['manager_name'])) {
-            $data['manager_name'] = User::find($data['manager_id'])?->name;
-        }
+    public function form(Form $form): Form
+    {
+        return PopResource::creationForm($form);
+    }
 
-        return $data;
+    protected function handleRecordCreation(array $data): Model
+    {
+        return PopResource::createOwnedPop($data);
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return PopResource::getUrl('index');
     }
 }

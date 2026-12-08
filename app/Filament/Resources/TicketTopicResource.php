@@ -25,9 +25,7 @@ class TicketTopicResource extends Resource
 
     public static function canViewAny(): bool
     {
-        $user = Auth::user();
-
-        return ($user?->isMainPop() || $user?->hasMenuPermission('tickets')) ?? false;
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public static function form(Form $form): Form

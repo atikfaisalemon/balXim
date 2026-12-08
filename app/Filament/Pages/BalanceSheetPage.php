@@ -23,9 +23,7 @@ class BalanceSheetPage extends Page
 
     public static function canAccess(): bool
     {
-        $user = Auth::user();
-
-        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public ?string $startDate = null;
@@ -39,10 +37,6 @@ class BalanceSheetPage extends Page
         $this->startDate = now()->startOfMonth()->toDateString();
         $this->endDate = now()->endOfDay()->toDateString();
 
-        $user = Auth::user();
-        if ($user && ! $user->isMainPop()) {
-            $this->popId = $user->pop_id;
-        }
     }
 
     public function getBalanceSheetDataProperty(): array

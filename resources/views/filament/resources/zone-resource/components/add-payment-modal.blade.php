@@ -1,10 +1,4 @@
 @php
-    $users = \App\Models\User::orderBy('name')->get(['id', 'name', 'role']);
-    $systemBanks = \App\Models\CashBankAccount::where('type', 'bank')
-        ->orWhereNotNull('bank_name')
-        ->orderBy('name')
-        ->get(['id', 'name', 'bank_name', 'account_number', 'branch_name']);
-
     $standardBanks = [
         'Dutch-Bangla Bank (DBBL)',
         'BRAC Bank',
@@ -32,20 +26,23 @@
 
 <div
     x-data="{
+        saving: false,
         amount: '',
         paymentType: 'Cash',
         bankName: '',
         bankAccountId: '',
         customBank: '',
         isCustomBank: false,
-        receivedBy: '{{ Auth::user()?->name ?? 'Admin' }}',
+        receivedBy: @js(Auth::user()?->name ?? 'Admin'),
         receiptNumber: '',
         remarks: '',
         chequeNumber: '',
         chequeBank: '',
         chequeDate: '{{ now()->format('Y-m-d') }}',
         chequeType: 'AC Payee',
-        onBankChange(val) {
+        onBankChange(option) {
+            const val = option.dataset.bankName || option.value;
+            this.bankAccountId = option.dataset.accountId || '';
             if (val === 'CUSTOM') {
                 this.isCustomBank = true;
                 this.bankName = this.customBank;
@@ -57,6 +54,7 @@
             }
         },
         savePayment() {
+            if (this.saving) return;
             if (!this.amount || parseFloat(this.amount) <= 0) {
                 alert('Please enter a valid payment amount.');
                 return;
@@ -66,6 +64,7 @@
                 return;
             }
             const finalBank = this.isCustomBank ? this.customBank : (this.bankName || this.chequeBank);
+            this.saving = true;
             $wire.executeAddZonePayment({{ $zone->id }}, {
                 amount: this.amount,
                 payment_method: this.paymentType,
@@ -78,31 +77,33 @@
                 cheque_number: this.chequeNumber,
                 cheque_date: this.chequeDate,
                 cheque_type: this.chequeType,
-            });
+            }).finally(() => { this.saving = false; });
         },
         resetForm() {
             this.amount = '';
             this.paymentType = 'Cash';
             this.bankName = '';
             this.bankAccountId = '';
+            this.$refs.receivingAccount.selectedIndex = 0;
             this.customBank = '';
             this.isCustomBank = false;
-            this.receivedBy = '{{ Auth::user()?->name ?? 'Admin' }}';
+            this.receivedBy = @js(Auth::user()?->name ?? 'Admin');
             this.receiptNumber = '';
             this.remarks = '';
             this.chequeNumber = '';
             this.chequeBank = '';
         }
     }"
-    class="text-xs font-sans p-1 max-w-lg mx-auto"
+    class="text-xs font-sans w-full bg-white dark:bg-gray-900 overflow-hidden"
 >
     <!-- Modal Card Header -->
-    <div class="bg-cyan-600 text-white font-bold text-center py-2 px-3 rounded-t text-sm tracking-wide">
-        Add Payment(SDT/Zone)
+    <div class="bg-cyan-600 text-white font-bold py-2.5 px-4 text-sm tracking-wide flex justify-between items-center">
+        <span><i class="fa fa-credit-card mr-1.5"></i> Add Payment (SDT / Zone)</span>
+        <span class="text-xs font-normal opacity-85 mr-6">{{ $zone->name }} (#{{ $zone->sdt_id }})</span>
     </div>
 
     <!-- Table form matching maXim reselleraddpayment -->
-    <div class="border border-t-0 border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 rounded-b p-4 space-y-3">
+    <div class="p-4 space-y-3">
         <div class="grid grid-cols-12 items-center gap-2">
             <label class="col-span-4 font-bold text-gray-700 dark:text-gray-200">Name</label>
             <div class="col-span-8 text-gray-900 dark:text-gray-100 font-semibold">
@@ -132,10 +133,6 @@
                     <option value="Cash">Cash</option>
                     <option value="Cheque">Cheque</option>
                     <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="OTC/Service/Other Charge">OTC/Service/Other Charge</option>
-                    <option value="Return">Return</option>
-                    <option value="Discount">Discount</option>
-                    <option value="Commission">Commission</option>
                     <option value="bKash">bKash</option>
                     <option value="Nagad">Nagad</option>
                     <option value="Rocket">Rocket</option>
@@ -152,16 +149,16 @@
             </label>
             <div class="col-span-8 space-y-1.5">
                 <select
-                    x-model="bankName"
-                    @change="onBankChange($event.target.value)"
+                    x-ref="receivingAccount"
+                    @change="onBankChange($event.target.selectedOptions[0])"
                     class="w-full text-xs rounded border-gray-300 dark:border-gray-600 dark:bg-gray-800 py-1.5 focus:ring-cyan-500"
                 >
                     <option value="">-- Select Bank / Account --</option>
                     @if($systemBanks->isNotEmpty())
-                        <optgroup label="Configured Bank Accounts">
+                        <optgroup label="Main-panel receiving accounts">
                             @foreach($systemBanks as $sb)
-                                <option value="{{ $sb->bank_name ?: $sb->name }}">
-                                    {{ $sb->name }} ({{ $sb->bank_name ?? 'Bank' }} - {{ $sb->account_number ?: 'A/C' }})
+                                <option value="account-{{ $sb->id }}" data-account-id="{{ $sb->id }}" data-bank-name="{{ $sb->bank_name ?: $sb->name }}">
+                                    {{ $sb->name }}{{ $sb->account_number ? ' ('.$sb->account_number.')' : '' }}
                                 </option>
                             @endforeach
                         </optgroup>
@@ -267,7 +264,13 @@
             </div>
         </div>
 
-        <!-- Buttons matching maXim Save & Reset -->
+        @foreach (['amount', 'payment_method', 'payment_date', 'cash_bank_account_id', 'cheque_number'] as $field)
+            @foreach ($errors->get($field) as $message)
+                <p role="alert" class="text-xs text-red-600 dark:text-red-400">{{ $message }}</p>
+            @endforeach
+        @endforeach
+
+        <!-- Payment controls -->
         <div class="flex items-center justify-end gap-2 pt-3 border-t">
             <button
                 type="button"
@@ -279,6 +282,7 @@
             <button
                 type="button"
                 @click="savePayment()"
+                :disabled="saving"
                 class="px-4 py-1.5 text-xs font-bold text-white rounded shadow transition flex items-center gap-1.5 cursor-pointer"
                 style="background-color: #17a2b8;"
             >

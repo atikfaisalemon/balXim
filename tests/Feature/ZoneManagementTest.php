@@ -3,11 +3,16 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Auth\Login;
+use App\Filament\Pages\DueReportPage;
+use App\Filament\Pages\MisReportPage;
 use App\Filament\Pages\ZoneCustomerSummary;
+use App\Filament\Resources\PopResource;
+use App\Filament\Resources\SubscriberResource;
 use App\Filament\Resources\ZonePaymentResource;
 use App\Filament\Resources\ZoneResource;
 use App\Filament\Resources\ZoneResource\Pages\CreateZone;
 use App\Models\DistributionBox;
+use App\Models\Invoice;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\Router;
@@ -17,9 +22,14 @@ use App\Models\Zone;
 use App\Models\ZoneOverdraftHistory;
 use App\Models\ZonePackageRate;
 use App\Models\ZonePayment;
+use App\Services\BillingService;
+use App\Services\MikrotikService;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 class ZoneManagementTest extends TestCase
@@ -119,6 +129,237 @@ class ZoneManagementTest extends TestCase
             ->assertSee('AYMAPUR_POP')
             ->assertSee('1690')
             ->assertSee('Md Johny');
+    }
+
+    public function test_zone_list_sets_an_activation_rate_and_revokes_package_access(): void
+    {
+        $this->mock(MikrotikService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('syncSecret')->andReturn(true);
+        });
+        $pop = Pop::create(['name' => 'Rate Reseller POP', 'code' => 'RATE-POP', 'is_main' => false]);
+        $zone = Zone::create(['name' => 'Rate Reseller', 'pop_id' => $pop->id, 'login_username' => 'rate-reseller', 'status' => 'active', 'balance' => 3000]);
+        $this->actingAs($this->adminUser);
+
+        $list = Livewire::test(ZoneResource\Pages\ListZones::class)
+            ->call('openModal', $zone->id, 'rates')
+            ->assertSee('Available Plans')
+            ->assertSee($this->package->name)
+            ->call('editPackageRate', $this->package->id)
+            ->set('rateForm.custom_price', '1050')
+            ->set('rateForm.vat_percent', '5')
+            ->set('rateForm.one_time_charge', '25')
+            ->call('savePackageRate')
+            ->assertHasNoErrors()
+            ->assertSee('Rate List For Rate Reseller')
+            ->assertSee('1,000.00')
+            ->assertSee('50.00');
+
+        $operator = $zone->getOperatorUser();
+        $this->actingAs($operator);
+        $subscriber = app(BillingService::class)->registerSubscriber([
+            'name' => 'Rate Customer',
+            'phone' => '01718000000',
+            'pppoe_username' => 'rate-customer',
+            'pppoe_password' => 'test-password',
+            'package_id' => $this->package->id,
+            'router_id' => $this->router->id,
+            'zone_id' => $zone->id,
+            'expiry_date' => now()->addMonth(),
+            'status' => 'active',
+        ], $zone);
+
+        $this->assertSame('1925.00', $zone->fresh()->balance);
+        $this->assertDatabaseHas(Invoice::class, ['subscriber_id' => $subscriber->id, 'billed_zone_id' => $zone->id, 'zone_wholesale_amount' => 1075]);
+        $subscriber->recharge(days: 30, paidAmount: 500);
+        $this->assertSame('875.00', $zone->fresh()->balance);
+
+        $this->actingAs($this->adminUser);
+        $list->call('revokePackageRate', $this->package->id)->assertHasNoErrors()->assertSee('No package rates assigned.');
+        $this->assertDatabaseHas(ZonePackageRate::class, ['zone_id' => $zone->id, 'package_id' => $this->package->id, 'is_enabled' => false]);
+
+        $this->actingAs($operator);
+        $this->expectException(ValidationException::class);
+        $subscriber->recharge(days: 30, paidAmount: 500);
+    }
+
+    public function test_zone_link_permission_editor_saves_a_single_scoped_link_without_changing_other_grants(): void
+    {
+        $zone = Zone::create([
+            'name' => 'Permission Reseller',
+            'login_username' => 'permission-reseller',
+            'menu_permissions' => ['dashboard', 'reports', 'sdt_zone'],
+            'action_permissions' => [],
+        ]);
+
+        $editor = Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
+            ->call('openModal', $zone->id, 'menu')
+            ->assertSee('Edit Link Permission for Permission Reseller')
+            ->assertSeeHtmlInOrder(['Ledger Report', 'Cash/Bank List', 'Bill Entry', 'PAKAGE', 'Deashboard', 'Add Customer (Lessinfo)', 'Authenticator App', 'My Rates', 'Online Payment']);
+        $this->assertSame(62, substr_count($editor->html(), 'wire:change="setMenuLinkPermission('));
+
+        $editor->call('setMenuLinkPermission', $zone->id, 'due_report', false)->assertHasNoErrors();
+        $this->assertFalse($zone->fresh()->getSetting('menu_link_permissions.due_report'));
+        $this->assertSame(['dashboard', 'reports', 'sdt_zone'], $zone->fresh()->menu_permissions);
+
+        $this->actingAs($zone->getOperatorUser());
+        $this->assertFalse(DueReportPage::canAccess());
+        $this->assertTrue(MisReportPage::canAccess());
+
+        Livewire::test(ZoneResource\Pages\ListZones::class)
+            ->call('setMenuLinkPermission', $zone->id, 'due_report', true)->assertForbidden();
+    }
+
+    public function test_zone_action_permission_table_toggles_legacy_permissions_and_keeps_unlisted_grants(): void
+    {
+        $zone = Zone::create([
+            'name' => 'Permission Reseller',
+            'login_username' => 'permission-reseller',
+            'action_permissions' => ['renew_subscribers', 'bank_manage_accounts'],
+        ]);
+
+        $editor = Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
+            ->call('openModal', $zone->id, 'action')
+            ->assertSeeInOrder(['Edit Action Permission.. for Permission Reseller', 'SL', 'Group', 'Action Name', 'Allowed', 'Corp Edit Payment', 'ONU_RESTART', 'BTRC FROM EDIT', 'SMS_TO_ALL', 'Create User', 'Edit User Info', 'Login as User', 'View Password', 'User Edit Links']);
+        $this->assertSame(50, substr_count($editor->html(), 'wire:change="setActionPermission('));
+
+        $editor->call('setActionPermission', $zone->id, 'renew_subscriber', false)->assertHasNoErrors();
+        $this->assertSame(['bank_manage_accounts'], $zone->fresh()->action_permissions);
+        $this->assertFalse($zone->getOperatorUser()->hasActionPermission('renew_subscriber'));
+
+        $editor->call('setActionPermission', $zone->id, 'renew_subscriber', true)->assertHasNoErrors();
+        $this->assertTrue($zone->getOperatorUser()->hasActionPermission('renew_subscriber'));
+        $editor->call('setActionPermission', $zone->id, 'adjust_od', true)->assertNotFound();
+    }
+
+    public function test_paid_reseller_registration_debits_the_activation_rate_only_once(): void
+    {
+        $this->mock(MikrotikService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('syncSecret')->andReturn(true);
+        });
+        $zone = Zone::create(['name' => 'Prepaid Reseller', 'status' => 'active', 'balance' => 500]);
+        $zone->packageRates()->create(['package_id' => $this->package->id, 'custom_price' => 420, 'one_time_charge' => 20]);
+
+        $subscriber = app(BillingService::class)->registerSubscriber([
+            'name' => 'Prepaid Customer',
+            'phone' => '01718000000',
+            'pppoe_username' => 'prepaid-customer',
+            'pppoe_password' => 'test-password',
+            'package_id' => $this->package->id,
+            'router_id' => $this->router->id,
+            'zone_id' => $zone->id,
+            'expiry_date' => now(),
+            'status' => 'active',
+        ], $zone, initialPayment: 500);
+
+        $this->assertSame('60.00', $zone->fresh()->balance);
+        $this->assertDatabaseHas(Invoice::class, ['subscriber_id' => $subscriber->id, 'billed_zone_id' => $zone->id, 'zone_wholesale_amount' => 440, 'status' => 'paid']);
+        $this->assertDatabaseCount('invoices', 1);
+    }
+
+    public function test_zone_add_pop_creates_owned_pops_and_rejects_cross_zone_parents(): void
+    {
+        $zone = Zone::create(['name' => 'POP Reseller', 'status' => 'active', 'login_username' => 'pop-reseller']);
+        $otherZone = Zone::create(['name' => 'Other Reseller', 'status' => 'active']);
+        $outsidePop = $otherZone->ownedPops()->create(['name' => 'Other POP', 'code' => 'OTHER-POP']);
+
+        $this->actingAs($this->adminUser)
+            ->get(PopResource::getUrl('zone', ['zone' => $zone], panel: 'admin'))
+            ->assertSee('Create POP');
+
+        Livewire::test(PopResource\Pages\ListPops::class, ['zone' => $zone->id])
+            ->assertSee('Create POP')
+            ->assertSee('Reseller')
+            ->assertCanNotSeeTableRecords([$outsidePop])
+            ->fillForm([
+                'name' => 'First Reseller POP',
+                'pop_type' => 'area',
+                'parent_id' => $outsidePop->id,
+                'is_active' => '0',
+                'core_color' => 'aqua',
+                'is_store' => true,
+            ], 'creationForm')
+            ->call('createPop')
+            ->assertHasErrors('data.parent_id')
+            ->set('data.parent_id', null)
+            ->call('createPop')
+            ->assertHasNoErrors()
+            ->assertSee('First Reseller POP')
+            ->assertCanNotSeeTableRecords([$outsidePop]);
+
+        $ownPop = $zone->fresh()->pop;
+        $this->assertSame('First Reseller POP', $ownPop->name);
+        $this->assertSame($zone->id, $ownPop->zone_id);
+        $this->assertFalse($ownPop->is_active);
+        $this->assertSame('aqua', $ownPop->core_color);
+        $this->assertTrue($ownPop->is_store);
+        $this->assertSame('First Reseller POP', $ownPop->store_name);
+        $this->assertSame($ownPop->id, $zone->getOperatorUser()->fresh()->pop_id);
+    }
+
+    public function test_zone_operator_can_view_only_their_zone_pops_and_cannot_create_them(): void
+    {
+        $zone = Zone::create([
+            'name' => 'Operator Zone',
+            'login_username' => 'reader-zone',
+            'status' => 'active',
+            'menu_permissions' => ['sdt_zone'],
+        ]);
+        $ownPop = $zone->ownedPops()->create(['name' => 'Operator POP', 'code' => 'OPERATOR-POP']);
+        $otherZone = Zone::create(['name' => 'Unrelated Zone', 'status' => 'active']);
+
+        $this->actingAs($zone->getOperatorUser())
+            ->get(PopResource::getUrl('zone', ['zone' => $otherZone], panel: 'zone'))
+            ->assertNotFound();
+        $this->get(PopResource::getUrl('zone', ['zone' => $zone], panel: 'zone'))
+            ->assertSee($ownPop->name)
+            ->assertDontSee('Attach router to Operator POP')
+            ->assertDontSee('Create POP');
+
+        Filament::setCurrentPanel(Filament::getPanel('zone'));
+        Livewire::test(PopResource\Pages\ListPops::class, ['zone' => $zone->id])
+            ->assertTableActionHidden('assign_router', $ownPop)
+            ->call('createPop')
+            ->assertForbidden();
+    }
+
+    public function test_reseller_billing_day_changes_follow_the_zone_policy(): void
+    {
+        $zone = Zone::create([
+            'name' => 'Cycle Reseller',
+            'status' => 'active',
+            'login_username' => 'cycle-reseller',
+            'action_permissions' => ['change_billing_cycle'],
+            'reseller_settings' => ['allowed_bill_cycles' => [1]],
+        ]);
+
+        Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
+            ->call('openModal', $zone->id, 'billCycle')
+            ->assertSee('Available Bill Cycles')
+            ->call('setBillingCycleAvailability', 5, true)
+            ->call('setBillingCycleAvailability', 1, false)
+            ->set('billCycleForm.billing_cycle_change_allowed', true)
+            ->call('saveBillCyclePolicy')
+            ->assertHasNoErrors();
+
+        $this->actingAs($zone->getOperatorUser());
+        $this->assertTrue(SubscriberResource::canChangeBillingCycle());
+        $this->assertSame([5 => 'Day 5'], SubscriberResource::billingCycleDayOptions());
+    }
+
+    public function test_zone_list_overdraft_history_filters_by_date(): void
+    {
+        $zone = Zone::create(['name' => 'OD Reseller', 'status' => 'active']);
+        $this->travelTo(now()->subDays(2), fn () => $zone->adjustOverdraft(1000, 'Earlier approval'));
+        $zone->adjustOverdraft(2000, 'Current approval');
+
+        Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
+            ->call('openModal', $zone->id, 'odrep')
+            ->assertSee('Earlier approval')
+            ->set('odHistoryFrom', today()->toDateString())
+            ->set('odHistoryThrough', today()->toDateString())
+            ->call('applyOdHistoryDates')
+            ->assertSee('Current approval')
+            ->assertDontSee('Earlier approval');
     }
 
     public function test_adjust_zone_overdraft_action(): void
@@ -262,7 +503,15 @@ class ZoneManagementTest extends TestCase
         Livewire::test(ZoneCustomerSummary::class)
             ->assertSuccessful()
             ->assertSee('ALADIPUR_POP')
-            ->assertSee('1000');
+            ->assertSee('1000')
+            ->assertSee('Online')
+            ->assertSee('Locked')
+            ->assertSee('Free');
+
+        $this->get(route('filament.admin.resources.subscribers.index', [
+            'zoneId' => $zone->id,
+            'matrixFilter' => 'expired',
+        ]))->assertSuccessful()->assertSee('sub_expired')->assertDontSee('sub_active');
 
         $this->assertEquals(1000.0, $zone->approx_monthly_bill);
     }
@@ -393,6 +642,41 @@ class ZoneManagementTest extends TestCase
         $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
     }
 
+    public function test_zone_list_exports_match_the_status_and_search_filters(): void
+    {
+        Zone::create(['name' => 'North Export Match', 'status' => 'active']);
+        Zone::create(['name' => 'North Export Inactive', 'status' => 'inactive']);
+        Zone::create(['name' => 'South Export Active', 'status' => 'active']);
+        $filters = ['status' => 'active', 'search' => 'North Export'];
+        $this->actingAs($this->adminUser);
+
+        $csv = $this->get(route('zones.export-csv', $filters))->assertSuccessful()->streamedContent();
+        $this->assertStringContainsString('North Export Match', $csv);
+        $this->assertStringNotContainsString('North Export Inactive', $csv);
+        $this->assertStringNotContainsString('South Export Active', $csv);
+
+        $xlsx = $this->get(route('zones.export-xlsx', $filters))
+            ->assertSuccessful()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->streamedContent();
+        $file = tmpfile();
+        fwrite($file, $xlsx);
+        $workbook = new \ZipArchive;
+
+        try {
+            $this->assertTrue($workbook->open(stream_get_meta_data($file)['uri']) === true);
+            $sheet = $workbook->getFromName('xl/worksheets/sheet1.xml');
+            $workbook->close();
+        } finally {
+            fclose($file);
+        }
+
+        $this->assertIsString($sheet);
+        $this->assertStringContainsString('North Export Match', $sheet);
+        $this->assertStringNotContainsString('North Export Inactive', $sheet);
+        $this->assertStringNotContainsString('South Export Active', $sheet);
+    }
+
     public function test_zone_payments_csv_export_endpoint(): void
     {
         $zone = Zone::create([
@@ -414,6 +698,65 @@ class ZoneManagementTest extends TestCase
         $response = $this->get(route('zone-payments.export-csv'));
         $response->assertSuccessful();
         $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
+    }
+
+    public function test_zone_collection_report_and_csv_use_the_same_filters(): void
+    {
+        $zone = Zone::create(['name' => 'North Zone', 'pop_id' => $this->pop->id]);
+        $otherZone = Zone::create(['name' => 'South Zone', 'pop_id' => $this->pop->id]);
+        $matched = ZonePayment::create([
+            'zone_id' => $zone->id,
+            'amount' => 500,
+            'payment_date' => '2026-07-15 15:00:00',
+            'payment_method' => 'Cash',
+            'received_by' => 'Counter A',
+            'entry_by' => 'Billing Desk',
+            'receipt_number' => 'REPORT-MATCH',
+        ]);
+        $outsideDate = $matched->replicate()->fill([
+            'payment_date' => '2026-07-16 00:00:00',
+            'receipt_number' => 'REPORT-OUTSIDE',
+        ]);
+        $outsideDate->save();
+        $outsideZone = $matched->replicate()->fill([
+            'zone_id' => $otherZone->id,
+            'receipt_number' => 'REPORT-OTHER-ZONE',
+        ]);
+        $outsideZone->save();
+        $outsideSearch = $matched->replicate()->fill(['receipt_number' => 'REPORT-OTHER-RECEIPT']);
+        $outsideSearch->save();
+
+        $filters = [
+            'from_date' => '2026-07-15',
+            'to_date' => '2026-07-15',
+            'zone_id' => $zone->id,
+            'payment_method' => 'cash',
+            'received_by' => 'Counter A',
+            'entry_by' => 'Billing Desk',
+        ];
+
+        $this->actingAs($this->adminUser);
+
+        Livewire::test(ZonePaymentResource\Pages\ListZonePayments::class)
+            ->filterTable('report', $filters)
+            ->searchTable('North REPORT-MATCH')
+            ->assertCanSeeTableRecords([$matched])
+            ->assertCanNotSeeTableRecords([$outsideDate, $outsideZone, $outsideSearch])
+            ->assertSee(route('zone-payments.export-csv', [...$filters, 'search' => 'North REPORT-MATCH']));
+
+        $response = $this->get(route('zone-payments.export-csv', $filters))->assertSuccessful();
+        $content = $response->streamedContent();
+        $this->assertStringContainsString('REPORT-MATCH', $content);
+        $this->assertStringNotContainsString('REPORT-OUTSIDE', $content);
+        $this->assertStringNotContainsString('REPORT-OTHER-ZONE', $content);
+
+        $searched = $this->get(route('zone-payments.export-csv', [...$filters, 'search' => 'North REPORT-MATCH']))
+            ->assertSuccessful()->streamedContent();
+        $this->assertStringContainsString('REPORT-MATCH', $searched);
+        $this->assertStringNotContainsString('REPORT-OTHER-RECEIPT', $searched);
+
+        $this->get(route('zone-payments.export-csv', ['to_date' => '2026-07-15']))
+            ->assertSuccessful();
     }
 
     public function test_zone_operator_user_is_synced_and_can_login(): void
@@ -438,6 +781,7 @@ class ZoneManagementTest extends TestCase
         $this->assertTrue(Hash::check('Admin@Emon@2026#', $user->password));
 
         // Test login with zone username
+        Filament::setCurrentPanel(Filament::getPanel('zone'));
         Livewire::test(Login::class)
             ->fillForm([
                 'login' => 'khalek@signalicon',
@@ -472,9 +816,12 @@ class ZoneManagementTest extends TestCase
                 'sdt_id' => '2050',
                 'pop_id' => $this->pop->id,
                 'login_username' => 'newzone@signalicon',
-                'password' => 'SecretPass@2026',
+                'password' => 'fixture-zone-password-2026',
+                'password_confirmation' => 'fixture-zone-password-2026',
                 'contact_name' => 'Test Operator',
                 'phone' => '01700000000',
+                'address' => 'Akkelpur, Joypurhat',
+                'thana' => 'Akkelpur',
                 'status' => 'active',
             ])
             ->call('create')
@@ -484,33 +831,36 @@ class ZoneManagementTest extends TestCase
             'name' => 'NEW_TEST_ZONE',
             'sdt_id' => '2050',
             'login_username' => 'newzone@signalicon',
-            'plain_password_hint' => 'SecretPass@2026',
+            'plain_password_hint' => null,
         ]);
 
         $zone = Zone::where('sdt_id', '2050')->first();
         $this->assertNotNull($zone);
-        $this->assertTrue(Hash::check('SecretPass@2026', $zone->password));
+        $this->assertTrue(Hash::check('fixture-zone-password-2026', $zone->password));
 
         // Verify User account was auto-created
         $this->assertDatabaseHas('users', [
             'username' => 'newzone@signalicon',
             'name' => 'Test Operator',
+            'plain_password_hint' => null,
         ]);
 
         $createdUser = User::where('username', 'newzone@signalicon')->first();
         $this->assertNotNull($createdUser);
-        $this->assertTrue(Hash::check('SecretPass@2026', $createdUser->password));
+        $this->assertTrue(Hash::check('fixture-zone-password-2026', $createdUser->password));
 
         // Verify that operator can now log in via Login page using the new username
         auth()->logout();
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
 
         Livewire::test(Login::class)
             ->fillForm([
                 'login' => 'newzone@signalicon',
-                'password' => 'SecretPass@2026',
+                'password' => 'fixture-zone-password-2026',
             ])
             ->call('authenticate')
-            ->assertHasNoFormErrors();
+            ->assertHasNoFormErrors()
+            ->assertRedirect(route('filament.zone.pages.dashboard'));
 
         $this->assertAuthenticatedAs($createdUser);
     }
@@ -527,6 +877,28 @@ class ZoneManagementTest extends TestCase
                 'password' => '',
             ])
             ->call('create')
-            ->assertHasFormErrors(['login_username' => 'required', 'password' => 'required']);
+            ->assertHasFormErrors([
+                'login_username' => 'required',
+                'password' => 'required',
+                'password_confirmation' => 'required',
+            ]);
+    }
+
+    public function test_create_zone_rejects_a_mismatched_password_confirmation(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        Livewire::test(CreateZone::class)
+            ->fillForm([
+                'name' => 'Confirmation Zone',
+                'login_username' => 'confirmation-zone',
+                'password' => 'fixture-first-zone-password',
+                'password_confirmation' => 'Different-Password-2026',
+                'phone' => '01700000000',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['password_confirmation' => 'same']);
+
+        $this->assertDatabaseMissing('users', ['username' => 'confirmation-zone']);
     }
 }

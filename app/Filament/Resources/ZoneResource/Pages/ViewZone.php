@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ZoneResource\Pages;
 
+use App\Filament\Resources\ZonePaymentResource;
 use App\Filament\Resources\ZoneResource;
 use App\Models\Zone;
 use Filament\Actions;
@@ -21,6 +22,7 @@ class ViewZone extends ViewRecord
 
             // 1. Add Payment / Deposit
             Actions\Action::make('addPayment')
+                ->authorize(fn (): bool => ZonePaymentResource::canCreate())
                 ->label('Record Payment')
                 ->icon('heroicon-o-banknotes')
                 ->color('success')
@@ -47,6 +49,7 @@ class ViewZone extends ViewRecord
                         ->default('cash')
                         ->required()
                         ->live(),
+                    ZonePaymentResource::receivingAccountField(),
                     Forms\Components\TextInput::make('receipt_number')
                         ->label('Receipt # / Trx ID'),
                     Forms\Components\TextInput::make('received_by')
@@ -80,6 +83,7 @@ class ViewZone extends ViewRecord
 
             // 2. Adjust Overdraft (OD) Limit
             Actions\Action::make('adjustOd')
+                ->authorize(fn (): bool => ZoneResource::canManageSettings())
                 ->label('Adjust OD Limit')
                 ->icon('heroicon-o-credit-card')
                 ->color('warning')
@@ -111,6 +115,7 @@ class ViewZone extends ViewRecord
 
             // 3. Password Management (Change Password)
             Actions\Action::make('changePassword')
+                ->authorize(fn (): bool => auth()->user()?->isMainPop() && auth()->user()->hasActionPermission('reset_zone_password'))
                 ->label('Change Password')
                 ->icon('heroicon-o-key')
                 ->color('gray')
@@ -139,6 +144,7 @@ class ViewZone extends ViewRecord
 
             // 4. View / Reveal Password
             Actions\Action::make('viewPassword')
+                ->authorize(fn (): bool => ZoneResource::canManageSettings())
                 ->label('View Password')
                 ->icon('heroicon-o-eye')
                 ->color('gray')
@@ -152,6 +158,7 @@ class ViewZone extends ViewRecord
 
             // 5. Action & Menu Permissions
             Actions\Action::make('permissions')
+                ->authorize(fn (): bool => ZoneResource::canManageSettings())
                 ->label('Permissions')
                 ->icon('heroicon-o-shield-check')
                 ->color('info')
@@ -176,6 +183,7 @@ class ViewZone extends ViewRecord
 
             // 6. Billing Cycle Settings
             Actions\Action::make('billingCycle')
+                ->authorize(fn (): bool => ZoneResource::canManageSettings())
                 ->label('Billing Cycle')
                 ->icon('heroicon-o-calendar')
                 ->color('gray')

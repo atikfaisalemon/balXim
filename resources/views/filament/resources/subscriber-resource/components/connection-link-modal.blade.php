@@ -4,6 +4,7 @@
     $olt = $onu?->olt;
     $box = $subscriber->box;
     $pop = $subscriber->pop;
+    $registrationLink = $subscriber->device_link_details;
 @endphp
 
 <div style="font-family: Arial, sans-serif; font-size: 13px; color: #222; line-height: 1.5;">
@@ -11,6 +12,31 @@
         <h4 style="margin: 0; color: #007bff; font-size: 15px; font-weight: bold;">Connection Link Hierarchy (End-to-End Topology)</h4>
         <div style="font-size: 12px; color: #666;">Subscriber: <strong>{{ $subscriber->name }}</strong> ({{ $subscriber->pppoe_username }})</div>
     </div>
+
+    @if ($registrationLink)
+        <div class="mb-4 rounded border border-gray-200 p-3">
+            <h4 class="mb-2 font-bold">Device &amp; Link Info</h4>
+            <dl class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                @foreach (['connection' => 'Conn. type', 'device' => 'Device', 'serial_number' => 'Serial No', 'onu_ownership' => 'ONU Ownership', 'switch_port' => 'SW Port No', 'remarks' => 'Remarks'] as $field => $label)
+                    @if (filled($registrationLink[$field] ?? null))
+                        <div><dt class="font-semibold">{{ $label }}</dt><dd>{{ $registrationLink[$field] }}</dd></div>
+                    @endif
+                @endforeach
+                @foreach ($registrationLink['cables'] ?? [] as $cable)
+                    @continue(! array_filter($cable, fn ($value) => filled($value)))
+                    <div>
+                        <dt class="font-semibold">Cable {{ $loop->iteration }}</dt>
+                        <dd>{{ implode(' · ', array_filter([
+                            $cable['id'] ?? null,
+                            filled($cable['core'] ?? null) ? 'Core '.$cable['core'] : null,
+                            filled($cable['length'] ?? null) ? $cable['length'].' m' : null,
+                            \App\Models\Pop::CORE_COLORS[$cable['color'] ?? ''] ?? null,
+                        ])) }}</dd>
+                    </div>
+                @endforeach
+            </dl>
+        </div>
+    @endif
 
     {{-- Tier 1: Gateway Core Router --}}
     <div style="border: 1px solid #ddd; border-radius: 6px; padding: 12px; margin-bottom: 10px; background: #fafafa;">

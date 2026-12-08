@@ -13,9 +13,15 @@ use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
+use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PopResource extends Resource
 {
@@ -33,26 +39,122 @@ class PopResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('pop')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('pop')) ?? false;
     }
 
     public static function canCreate(): bool
     {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('add_pop');
+    }
+
+    public static function canCreateForZone(): bool
+    {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('pop')) ?? false;
+        return $user?->isMainPop() && $user->hasActionPermission('add_zone_pop') && ZoneResource::canViewAny();
     }
 
     public static function canEdit(Model $record): bool
     {
-        $user = Auth::user();
-
-        return ($user?->isMainPop() || $user?->hasMenuPermission('pop')) ?? false;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('edit_pop');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return (Auth::user()?->isMainPop() ?? true) && ! $record->is_main;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('delete_pop') && ! $record->is_main;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = Auth::user();
+
+        if ($user && ! $user->isMainPop()) {
+            $zone = $user->operatorZone();
+            if ($zone) {
+                $query->whereIn('pops.id', $zone->customerPops()->select('id'));
+            } else {
+                $query->whereKey($user->pop_id);
+            }
+        }
+
+        return $query;
+    }
+
+    public static function creationForm(Form $form, ?Zone $zone = null): Form
+    {
+        $yesNo = [1 => 'YES (default)', 0 => 'NO'];
+        $uplinkTypes = ['cat5' => 'Cat-5', 'opticfiber' => 'Optical Fiber'];
+
+        return $form->columns(1)->inlineLabel()->schema([
+            Forms\Components\Placeholder::make('owner')
+                ->label($zone ? 'Reseller' : 'Admin')
+                ->content($zone?->name ?? 'Myself (Signal Icon)'),
+            Forms\Components\TextInput::make('name')->label('POP/AREA Name')->rule('string')->required()->maxLength(100),
+            Forms\Components\TextInput::make('address')->rule('string')->maxLength(255),
+            Forms\Components\TextInput::make('remarks')->rule('string')->maxLength(255),
+            Forms\Components\Select::make('parent_id')
+                ->label('Parent AREA')
+                ->options(fn (): array => static::parentPops($zone)->orderBy('name')->pluck('name', 'id')->all())
+                ->searchable()
+                ->rule('integer'),
+            Forms\Components\Select::make('pop_type')
+                ->label('POP Type')->options(Pop::POP_TYPES)->in(array_keys(Pop::POP_TYPES))->required(),
+            Forms\Components\Select::make('mac_require')
+                ->label('User MAC Required?')->options($yesNo)->default('0')->rules(['boolean'])->required(),
+            Forms\Components\Select::make('mac_auth')
+                ->label('MAC Auth')->options($yesNo)->default('0')->rules(['boolean'])->required(),
+            Forms\Components\Select::make('uplink_type')
+                ->options($uplinkTypes)->in(array_keys($uplinkTypes)),
+            Forms\Components\TextInput::make('latitude')->numeric()->minValue(-90)->maxValue(90),
+            Forms\Components\TextInput::make('longitude')->numeric()->minValue(-180)->maxValue(180),
+            Forms\Components\TextInput::make('uplink_length')
+                ->numeric()->step('0.01')->minValue(0)->maxValue(999999.99)->rule('decimal:0,2')->suffix('m'),
+            Forms\Components\Select::make('is_active')
+                ->label('Status')->options([1 => 'YES', 0 => 'NO'])->default('1')->rules(['boolean'])->required(),
+            Forms\Components\Select::make('core_color')
+                ->label('Core Color')->options(Pop::CORE_COLORS)->in(array_keys(Pop::CORE_COLORS)),
+            Forms\Components\Toggle::make('is_store')
+                ->label('Create Store')->default(false)->live()->rules(['boolean'])
+                ->helperText(fn (Forms\Get $get): ?string => $get('is_store') ? 'Create New Store' : null),
+        ]);
+    }
+
+    public static function createOwnedPop(array $data, ?Zone $zone = null): Pop
+    {
+        abort_unless($zone === null ? static::canCreate() : static::canCreateForZone(), 403);
+
+        return DB::transaction(function () use ($data, $zone): Pop {
+            if ($zone) {
+                $zone = ZoneResource::getEloquentQuery()->lockForUpdate()->findOrFail($zone->id);
+            }
+
+            if (filled($data['parent_id'] ?? null) && ! static::parentPops($zone)->whereKey($data['parent_id'])->exists()) {
+                throw ValidationException::withMessages(['data.parent_id' => 'Select a parent POP from this owner.']);
+            }
+
+            $pop = Pop::create([
+                ...Arr::only($data, [
+                    'name', 'address', 'remarks', 'parent_id', 'pop_type', 'mac_require', 'mac_auth',
+                    'uplink_type', 'latitude', 'longitude', 'uplink_length', 'is_active', 'core_color', 'is_store',
+                ]),
+                'code' => 'POP-'.Str::upper(Str::random(12)),
+                'zone_id' => $zone?->id,
+                'is_main' => false,
+                'store_name' => ($data['is_store'] ?? false) ? $data['name'] : null,
+            ]);
+
+            if ($zone && $zone->refresh()->pop_id === $pop->id) {
+                $zone->save();
+            }
+
+            return $pop;
+        });
+    }
+
+    private static function parentPops(?Zone $zone): Builder
+    {
+        return $zone ? $zone->customerPops() : Pop::query()->whereNull('zone_id');
     }
 
     public static function form(Form $form): Form
@@ -219,34 +321,32 @@ class PopResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('owner_label')
                     ->label('POP Owner')
+                    ->state(fn (Pop $record, Pages\ListPops $livewire): string => $livewire->zone?->name ?? $record->owner_label)
                     ->weight('bold')
                     ->color(fn (Pop $record): string => $record->is_active ? 'primary' : 'danger')
-                    ->searchable(query: function ($query, string $search) {
-                        return $query->whereHas('zone', fn ($q) => $q->where('name', 'like', "%{$search}%"));
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        return $query->whereHas('zone', fn (Builder $zone) => $zone->whereLike('name', "%{$search}%"))
+                            ->when(str_contains('signal icon', strtolower($search)),
+                                fn (Builder $query): Builder => $query->orWhereNull('pops.zone_id'));
                     })
-                    ->sortable(),
+                    ->sortable(query: fn (Builder $query, string $direction): Builder => $query
+                        ->orderBy(Zone::select('name')->whereColumn('zones.id', 'pops.zone_id'), $direction)),
 
                 Tables\Columns\TextColumn::make('name')
                     ->label('POP Name')
                     ->weight('bold')
                     ->searchable()
                     ->sortable()
-                    ->description(fn (Pop $record): ?string => $record->customer_prefix ? "Prefix: {$record->customer_prefix}" : null),
+                    ->description(fn (Pop $record): ?string => $record->is_main ? '★ Main POP' : null),
 
-                Tables\Columns\TextColumn::make('is_main')
-                    ->label('Role')
-                    ->badge()
-                    ->color(fn (bool $state): string => $state ? 'success' : 'gray')
-                    ->formatStateUsing(fn (bool $state): string => $state ? '★ Main POP' : 'Branch POP'),
-
-                Tables\Columns\TextColumn::make('router_label')
+                Tables\Columns\ViewColumn::make('router_label')
                     ->label('IP')
-                    ->badge(false)
-                    ->color(fn (Pop $record): string => $record->router_id ? 'info' : 'gray'),
+                    ->view('filament.resources.pop-resource.components.router-cell')
+                    ->disabledClick(),
 
-                Tables\Columns\TextColumn::make('manager')
+                Tables\Columns\TextColumn::make('manager.name')
                     ->label('Manager')
-                    ->formatStateUsing(fn (Pop $record): string => $record->manager?->name ?? $record->manager_name ?? '-')
+                    ->default(fn (Pop $record): ?string => $record->manager_name)
                     ->placeholder('-'),
 
                 Tables\Columns\TextColumn::make('mac_auth')
@@ -258,6 +358,7 @@ class PopResource extends Resource
                 Tables\Columns\TextColumn::make('address')
                     ->label('Address')
                     ->limit(25)
+                    ->searchable()
                     ->toggleable(),
 
                 Tables\Columns\TextColumn::make('parent.name')
@@ -285,31 +386,38 @@ class PopResource extends Resource
 
                 Tables\Columns\ToggleColumn::make('enable_expiry')
                     ->label('Enable Expiry')
+                    ->disabled(fn (): bool => ! static::canCreate())
+                    ->toggleable(isToggledHiddenByDefault: true)
                     ->tooltip('When Enabled, Expired Customers of this POP will not be able to use internet.'),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('zone_id')
                     ->label('POP Owner')
-                    ->options(fn () => Zone::pluck('name', 'id')->prepend('Signal Icon (HQ)', '0'))
-                    ->query(function ($query, array $data) {
-                        if (isset($data['value'])) {
-                            if ($data['value'] === '0') {
-                                $query->whereNull('zone_id');
-                            } else {
-                                $query->where('zone_id', $data['value']);
-                            }
-                        }
+                    ->placeholder('All owners')
+                    ->options(fn () => Zone::orderBy('name')->pluck('name', 'id')->prepend('Signal Icon', '0'))
+                    ->visible(fn (Pages\ListPops $livewire): bool => static::canCreate() && $livewire->zoneId === null)
+                    ->query(function (Builder $query, array $data): Builder {
+                        $owner = $data['value'] ?? null;
+
+                        return match (true) {
+                            $owner === '0' || $owner === 0 => $query->whereNull('pops.zone_id'),
+                            is_int($owner) || (is_string($owner) && ctype_digit($owner)) => $query->where('pops.zone_id', $owner),
+                            default => $query,
+                        };
                     }),
 
-                Tables\Filters\SelectFilter::make('pop_type')
-                    ->label('POP Type')
-                    ->options(Pop::POP_TYPES),
-
-                Tables\Filters\TernaryFilter::make('is_active')
-                    ->label('Active Status'),
-            ])
-            ->actions([
+                Tables\Filters\SelectFilter::make('pop_type')->label('POP Type')->options(Pop::POP_TYPES),
+                Tables\Filters\TernaryFilter::make('is_active')->label('Status'),
+            ], layout: FiltersLayout::AboveContent)
+            ->filtersFormColumns(3)
+            ->paginated([25, 50, 100, 200, 300, 'all'])
+            ->defaultPaginationPageOption(25)
+            ->defaultSort('name')
+            ->emptyStateHeading('No POPs found')
+            ->actionsColumnLabel('Actions')
+            ->actions([Tables\Actions\ActionGroup::make([
                 Tables\Actions\Action::make('loginToZone')
+                    ->authorize(fn (): bool => static::canCreate())
                     ->label('Zone Login')
                     ->icon('heroicon-s-arrow-right-on-rectangle')
                     ->color('success')
@@ -317,18 +425,27 @@ class PopResource extends Resource
                     ->size('sm')
                     ->tooltip('Login directly into this POP\'s Zone')
                     ->url(fn (Pop $record): ?string => ($record->zone ?? $record->zones()->first()) ? route('zone.login', $record->zone ?? $record->zones()->first()) : null)
-                    ->visible(fn (Pop $record): bool => ! $record->is_main && ($record->zone !== null || $record->zones()->exists()) && ((Auth::user()?->isMainPop() ?? false) || session()->has('impersonated_from_admin_id'))),
+                    ->visible(fn (Pop $record): bool => ! $record->is_main && ($record->zone !== null || $record->zones()->exists()) && (Auth::user()?->isMainPop() ?? false)),
 
                 Tables\Actions\Action::make('assign_router')
+                    ->authorize(fn (): bool => static::canCreate())
                     ->label('Edit Router')
                     ->icon('heroicon-o-server-stack')
                     ->color('primary')
+                    ->modalHeading(fn (Pop $record): string => "Attach Router with POP {$record->name}")
+                    ->modalDescription(fn (Pop $record): string => $record->router
+                        ? "Current router: {$record->router_label}"
+                        : 'No router assigned.')
+                    ->modalSubmitActionLabel('Submit')
+                    ->fillForm(fn (Pop $record): array => ['router_id' => $record->router_id])
                     ->form([
                         Forms\Components\Select::make('router_id')
-                            ->label('Assign Router / BRAS')
-                            ->options(Router::all()->mapWithKeys(fn ($r) => [$r->id => "{$r->name} [{$r->ip_address}]"]))
-                            ->default(fn (Pop $record) => $record->router_id)
+                            ->label('Router')
+                            ->options(fn (): array => Router::query()->orderBy('name')->get(['id', 'name', 'ip_address'])
+                                ->mapWithKeys(fn (Router $router): array => [$router->id => "{$router->name} [{$router->ip_address}]"])->all())
                             ->required()
+                            ->rule('integer')
+                            ->exists(Router::class, 'id')
                             ->searchable(),
                     ])
                     ->action(function (Pop $record, array $data): void {
@@ -341,6 +458,7 @@ class PopResource extends Resource
                     }),
 
                 Tables\Actions\Action::make('sync2mik')
+                    ->authorize(fn (): bool => static::canCreate())
                     ->label('Sync MikroTik')
                     ->icon('heroicon-o-arrow-path')
                     ->color('warning')
@@ -379,6 +497,7 @@ class PopResource extends Resource
                     }),
 
                 Tables\Actions\Action::make('assign_manager')
+                    ->authorize(fn (): bool => static::canCreate())
                     ->label('Edit Manager')
                     ->icon('heroicon-o-user')
                     ->color('info')
@@ -407,12 +526,7 @@ class PopResource extends Resource
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make()
                     ->visible(fn (Pop $record): bool => ! $record->is_main),
-            ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
-            ]);
+            ])->extraAttributes(['aria-label' => 'POP actions'])]);
     }
 
     public static function getRelations(): array
@@ -427,6 +541,7 @@ class PopResource extends Resource
         return [
             'index' => Pages\ListPops::route('/'),
             'create' => Pages\CreatePop::route('/create'),
+            'zone' => Pages\ListPops::route('/zone/{zone}'),
             'edit' => Pages\EditPop::route('/{record}/edit'),
         ];
     }

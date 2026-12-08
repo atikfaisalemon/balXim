@@ -4,22 +4,81 @@ namespace App\Services;
 
 use App\Models\AccountHead;
 use App\Models\CashBankAccount;
+use App\Models\CorporateInvoice;
 use App\Models\LedgerEntry;
 use App\Models\Payment;
+use App\Models\Pop;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\ZonePayment;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AccountingService
 {
+    public function getCashAccountLedger(
+        CashBankAccount $account,
+        Carbon $from,
+        Carbon $to,
+        string $voucherType = 'all',
+        string $counterAccount = 'all',
+    ): array {
+        $ledger = $account->ledgerEntries()->getQuery();
+        $net = 'COALESCE(SUM(debit - credit), 0) AS net';
+        $opening = (float) $account->current_balance
+            - (float) (clone $ledger)->selectRaw($net)->value('net')
+            + (float) (clone $ledger)->where('date', '<', $from)->selectRaw($net)->value('net');
+
+        $entries = $ledger->with('voucher')
+            ->whereBetween('date', [$from, $to])
+            ->when($voucherType !== 'all', fn (Builder $entries) => $entries->whereHas(
+                'voucher', fn (Builder $vouchers) => $vouchers->where('voucher_type', $voucherType),
+            ))
+            ->when($counterAccount !== 'all', fn (Builder $entries) => $entries->whereHas(
+                'voucher', fn (Builder $vouchers) => $counterAccount === 'cash'
+                    ? $vouchers->whereNotNull('from_account_id')->whereNotNull('to_account_id')
+                    : $vouchers->where('account_head_id', (int) substr($counterAccount, 5)),
+            ))
+            ->orderBy('date')->orderBy('id')->get();
+
+        $balance = $opening;
+        $totalDebit = $totalCredit = 0.0;
+        $rows = [];
+        foreach ($entries as $entry) {
+            $debit = (float) $entry->debit;
+            $credit = (float) $entry->credit;
+            $totalDebit += $debit;
+            $totalCredit += $credit;
+            $balance += $debit - $credit;
+            $rows[] = [
+                'voucher_no' => $entry->voucher?->voucher_no ?? "TRX-{$entry->id}",
+                'date' => $entry->date?->format('Y-m-d H:i') ?? '',
+                'entry_by' => $entry->entry_by ?: 'System',
+                'description' => $entry->description ?: $entry->voucher?->description,
+                'debit' => $debit,
+                'credit' => $credit,
+                'balance' => round($balance, 2),
+            ];
+        }
+
+        return [
+            'account_name' => $account->name,
+            'opening_balance' => round($opening, 2),
+            'entries' => $rows,
+            'total_debit' => round($totalDebit, 2),
+            'total_credit' => round($totalCredit, 2),
+            'closing_balance' => round($balance, 2),
+        ];
+    }
+
     /**
      * Create a double-entry balanced voucher and corresponding ledger entries.
      */
-    public function createVoucher(array $data): Voucher
+    public function createVoucher(array $data, bool $updateCashBalances = true): Voucher
     {
-        return DB::transaction(function () use ($data) {
+        return DB::transaction(function () use ($data, $updateCashBalances) {
             $amount = (float) $data['amount'];
             $date = $data['date'] ?? now();
             $voucherType = $data['voucher_type'] ?? 'journal';
@@ -32,6 +91,9 @@ class AccountingService
             $popId = $data['pop_id'] ?? null;
             $subscriberId = $data['subscriber_id'] ?? null;
             $zoneId = $data['zone_id'] ?? null;
+
+            $accounts = CashBankAccount::query()->whereKey(array_values(array_filter([$fromAccountId, $toAccountId])))
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
             $voucher = Voucher::create([
                 'voucher_no' => $data['voucher_no'] ?? null,
@@ -47,6 +109,7 @@ class AccountingService
                 'description' => $description,
                 'pop_id' => $popId,
                 'subscriber_id' => $subscriberId,
+                'corporate_invoice_id' => $data['corporate_invoice_id'] ?? null,
                 'zone_id' => $zoneId,
             ]);
 
@@ -54,9 +117,11 @@ class AccountingService
 
             // 1. If From Cash/Bank Account is specified: Credit that account (money leaves)
             if ($fromAccountId) {
-                $fromAcc = CashBankAccount::find($fromAccountId);
+                $fromAcc = $accounts->get($fromAccountId);
                 if ($fromAcc) {
-                    $fromAcc->withdraw($amount);
+                    if ($updateCashBalances) {
+                        $fromAcc->withdraw($amount);
+                    }
                     LedgerEntry::create([
                         'voucher_id' => $voucher->id,
                         'account_head_id' => $fromAcc->account_head_id,
@@ -77,9 +142,11 @@ class AccountingService
 
             // 2. If To Cash/Bank Account is specified: Debit that account (money enters)
             if ($toAccountId) {
-                $toAcc = CashBankAccount::find($toAccountId);
+                $toAcc = $accounts->get($toAccountId);
                 if ($toAcc) {
-                    $toAcc->deposit($amount);
+                    if ($updateCashBalances) {
+                        $toAcc->deposit($amount);
+                    }
                     LedgerEntry::create([
                         'voucher_id' => $voucher->id,
                         'account_head_id' => $toAcc->account_head_id,
@@ -186,7 +253,8 @@ class AccountingService
         AccountHead $expenseHead,
         float $amount,
         ?string $notes = null,
-        ?User $by = null
+        ?User $by = null,
+        ?string $date = null
     ): Voucher {
         return $this->createVoucher([
             'voucher_type' => 'expense',
@@ -194,7 +262,7 @@ class AccountingService
             'from_account_id' => $from->id,
             'account_head_id' => $expenseHead->id,
             'amount' => $amount,
-            'date' => now(),
+            'date' => $date ?? now(),
             'description' => $notes ?: "Expense: {$expenseHead->name}",
             'created_by' => $by?->id ?? auth()->id(),
             'pop_id' => $from->pop_id,
@@ -217,35 +285,63 @@ class AccountingService
             return $existing->voucher;
         }
 
-        $createdById = $payment->collector_id ?: auth()->id();
+        $actor = auth()->user();
+        $isZoneCollection = $actor && ! $actor->isMainPop();
+        $isMappedMainCollector = $actor?->isMainPop() && ! $actor->canManageMainBankMappings();
+        $createdById = $payment->collector_id ?: $actor?->id;
         $entryByName = 'System';
 
-        if ($payment->received_by) {
-            if (is_numeric($payment->received_by)) {
-                $createdById = (int) $payment->received_by;
-                $entryByName = User::find($createdById)?->name ?? 'System';
-            } else {
-                $user = User::where('name', $payment->received_by)->orWhere('username', $payment->received_by)->first();
-                if ($user) {
-                    $createdById = $user->id;
-                    $entryByName = $user->name;
-                } else {
-                    $entryByName = (string) $payment->received_by;
-                }
+        if ($isZoneCollection) {
+            if ($payment->collector_id && $payment->collector_id !== $actor->id) {
+                throw ValidationException::withMessages(['collector_id' => 'Use your POP cash account to receive payments.']);
             }
+
+            $createdById = $actor->id;
+            $entryByName = $actor->name;
+        } elseif ($isMappedMainCollector) {
+            if ($payment->collector_id && $payment->collector_id !== $actor->id) {
+                throw ValidationException::withMessages(['collector_id' => 'Use your assigned Cash/Bank account to receive payments.']);
+            }
+
+            $createdById = $actor->id;
+            $entryByName = $actor->name;
+        } elseif ($payment->collector_id || $payment->received_by) {
+            $collectors = $actor?->isMainPop() ? User::mainPanel() : User::query();
+            if ($payment->collector_id || is_numeric($payment->received_by)) {
+                $collector = $collectors->find($payment->collector_id ?: (int) $payment->received_by);
+                if ($payment->collector_id && $actor?->isMainPop() && ! $collector) {
+                    throw ValidationException::withMessages(['collector_id' => 'Select a main-panel collector.']);
+                }
+            } else {
+                $collector = $collectors->where(fn (Builder $users) => $users->where('name', $payment->received_by)
+                    ->orWhere('username', $payment->received_by))->first();
+            }
+
+            $createdById = $collector?->id ?? $createdById;
+            $entryByName = $collector?->name ?? ($payment->received_by ?: 'System');
         }
 
-        $operatorAccount = null;
-        if ($createdById) {
-            $operatorAccount = CashBankAccount::where('user_id', $createdById)->first();
+        $subscriber = $payment->subscriber;
+        $zone = $actor?->isMainPop() ? null : $subscriber?->billingZone();
+        $accounts = CashBankAccount::active()->where('type', 'cash');
+        if ($actor?->isMainPop()) {
+            $accounts->mainPanel();
+        } elseif ($zone) {
+            $accounts->whereIn('pop_id', $zone->customerPops()->select('id'));
+        } elseif ($subscriber?->pop_id && ! $subscriber->pop?->isMain()) {
+            $accounts->where('pop_id', $subscriber->pop_id);
+        } else {
+            $accounts->mainPanel();
         }
 
-        if (! $operatorAccount) {
-            // Fallback to primary cash account or first active cash account
-            $operatorAccount = CashBankAccount::where('type', 'cash')->first();
-        }
+        $collector = ! $isZoneCollection && $createdById ? User::find($createdById) : null;
+        $mainCollector = $collector?->isMainPop() ? $collector : null;
+        $operatorAccount = $isZoneCollection || $mainCollector ? null : ($collector
+            ? (clone $accounts)->availableTo($collector, 'can_deposit')
+                ->orderByRaw('CASE WHEN user_id = ? THEN 0 ELSE 1 END', [$collector->id])->orderBy('id')->first()
+            : $accounts->orderBy('id')->first());
 
-        if (! $operatorAccount) {
+        if (! $isZoneCollection && ! $mainCollector && ! $operatorAccount) {
             return null;
         }
 
@@ -259,10 +355,45 @@ class AccountingService
             ]
         );
 
-        $subscriber = $payment->subscriber;
         $subscriberName = $subscriber ? "{$subscriber->name} ({$subscriber->username})" : 'Customer';
 
-        return DB::transaction(function () use ($payment, $operatorAccount, $incomeHead, $subscriberName, $subscriber, $createdById, $entryByName) {
+        return DB::transaction(function () use ($payment, $operatorAccount, $incomeHead, $subscriberName, $subscriber, $zone, $actor, $isZoneCollection, $createdById, $entryByName, $mainCollector) {
+            if ($isZoneCollection) {
+                $operatorAccount = $zone && $actor->operatorZone()?->id === $zone->id
+                    ? CashBankAccount::zoneCollectionAccount($actor, lock: true) : null;
+                if (! $operatorAccount) {
+                    throw ValidationException::withMessages(['amount' => 'No POP cash account is available for this collection.']);
+                }
+            } elseif ($mainCollector) {
+                $operatorAccount = CashBankAccount::mainCollectionAccount($mainCollector, lock: true);
+                if (! $operatorAccount) {
+                    if ($mainCollector->canManageMainBankMappings()) {
+                        return null;
+                    }
+
+                    throw ValidationException::withMessages(['amount' => 'No assigned Cash/Bank account can receive this payment.']);
+                }
+            } else {
+                $operatorAccount = CashBankAccount::query()->lockForUpdate()->findOrFail($operatorAccount->id);
+            }
+            $existing = LedgerEntry::where('payment_id', $payment->id)->first();
+            if ($existing) {
+                return $existing->voucher;
+            }
+
+            if ($payment->payment_method === 'cash' && $operatorAccount->cash_limit > 0
+                && round((float) $operatorAccount->current_balance + (float) $payment->amount, 2) > (float) $operatorAccount->cash_limit) {
+                throw ValidationException::withMessages(['amount' => "{$operatorAccount->name} has reached its cash collection limit."]);
+            }
+
+            if ($isZoneCollection) {
+                $payment->updateQuietly(['received_by' => $operatorAccount->name, 'collector_id' => $actor->id]);
+            } elseif ($mainCollector && ! $mainCollector->canManageMainBankMappings()) {
+                $payment->updateQuietly(['received_by' => $mainCollector->name, 'collector_id' => $mainCollector->id]);
+            }
+
+            $collectionPopId = $operatorAccount->pop_id ?? ($actor?->isMainPop() ? $actor->pop_id : $subscriber?->pop_id);
+
             $voucher = Voucher::create([
                 'voucher_type' => 'receipt',
                 'category' => 'inflow',
@@ -273,7 +404,8 @@ class AccountingService
                 'created_by' => $createdById,
                 'status' => 'approved',
                 'description' => "Customer Payment received from {$subscriberName}",
-                'pop_id' => $subscriber?->pop_id,
+                'pop_id' => $collectionPopId,
+                'zone_id' => $zone?->id,
                 'subscriber_id' => $payment->subscriber_id,
             ]);
 
@@ -293,7 +425,8 @@ class AccountingService
                 'balance' => $operatorAccount->current_balance,
                 'description' => "Payment from {$subscriberName}",
                 'entry_by' => $entryByName,
-                'pop_id' => $subscriber?->pop_id,
+                'pop_id' => $collectionPopId,
+                'zone_id' => $zone?->id,
             ]);
 
             // 2. Credit Income Head (Revenue increases)
@@ -309,8 +442,9 @@ class AccountingService
                 'credit' => $payment->amount,
                 'balance' => $incomeHead->calculateBalance(),
                 'description' => "Revenue: Payment from {$subscriberName}",
-                'entry_by' => User::find($payment->received_by)?->name ?? 'System',
-                'pop_id' => $subscriber?->pop_id,
+                'entry_by' => $entryByName,
+                'pop_id' => $collectionPopId,
+                'zone_id' => $zone?->id,
             ]);
 
             return $voucher;
@@ -320,159 +454,176 @@ class AccountingService
     /**
      * Hook when a Zone payment is received.
      */
-    public function syncZonePaymentCollection(ZonePayment $zonePayment): ?Voucher
+    public function syncZonePaymentCollection(ZonePayment $zonePayment, bool $updateCashBalance = true): ?Voucher
     {
-        $existing = LedgerEntry::where('zone_payment_id', $zonePayment->id)->first();
-        if ($existing) {
-            return $existing->voucher;
-        }
+        return DB::transaction(function () use ($zonePayment, $updateCashBalance): ?Voucher {
+            $payment = ZonePayment::query()->lockForUpdate()->findOrFail($zonePayment->id);
+            $existing = LedgerEntry::where('zone_payment_id', $payment->id)->first();
+            if ($existing) {
+                return $existing->voucher;
+            }
 
-        $operatorAccount = CashBankAccount::where('type', 'cash')->first();
-        if (! $operatorAccount) {
-            return null;
-        }
+            $actor = auth()->user();
+            $accounts = CashBankAccount::active()->mainPanel();
+            if ($actor?->isMainPop()) {
+                $accounts->availableTo($actor, 'can_deposit');
+            }
 
-        $zoneIncomeHead = AccountHead::firstOrCreate(
-            ['code' => '4200'],
-            [
-                'name' => 'Zone Revenue',
-                'type' => 'income',
-                'is_system' => true,
-                'is_active' => true,
-            ]
-        );
+            if ($payment->cash_bank_account_id) {
+                $account = $accounts->lockForUpdate()->find($payment->cash_bank_account_id);
+                if (! $account) {
+                    throw ValidationException::withMessages(['cash_bank_account_id' => 'Select an active main-panel receiving account.']);
+                }
+            } else {
+                $preferredType = match ($payment->payment_method) {
+                    'cash' => 'cash',
+                    'cheque', 'bank_transfer' => 'bank',
+                    default => 'mobile_banking',
+                };
+                $account = (clone $accounts)->where('type', $preferredType)->orderBy('id')->lockForUpdate()->first()
+                    ?? (clone $accounts)->where('type', 'cash')->orderBy('id')->lockForUpdate()->first()
+                    ?? $accounts->orderBy('id')->lockForUpdate()->first();
+            }
 
-        $zone = $zonePayment->zone;
-        $zoneName = $zone ? "{$zone->name} (SDT: {$zone->sdt_id})" : 'Zone';
+            if (! $account) {
+                if ($actor?->isMainPop() && ! $actor->canManageMainBankMappings()) {
+                    throw ValidationException::withMessages(['cash_bank_account_id' => 'No assigned Cash/Bank account can receive this settlement.']);
+                }
 
-        return DB::transaction(function () use ($zonePayment, $operatorAccount, $zoneIncomeHead, $zoneName, $zone) {
-            $voucher = Voucher::create([
+                $mainPopId = Pop::where('is_main', true)->lockForUpdate()->value('id');
+                $account = CashBankAccount::firstOrCreate(
+                    ['name' => 'Main Cash Drawer', 'type' => 'cash', 'pop_id' => $mainPopId, 'is_active' => true],
+                    ['current_balance' => 0],
+                );
+            }
+
+            $incomeHead = AccountHead::firstOrCreate(
+                ['code' => '4200'],
+                ['name' => 'Zone Revenue', 'type' => 'income', 'is_system' => true, 'is_active' => true],
+            );
+
+            $payment->updateQuietly(['cash_bank_account_id' => $account->id]);
+            $voucher = $this->createVoucher([
                 'voucher_type' => 'receipt',
                 'category' => 'inflow',
-                'to_account_id' => $operatorAccount->id,
-                'account_head_id' => $zoneIncomeHead->id,
-                'amount' => $zonePayment->amount,
-                'date' => $zonePayment->payment_date ?: now(),
-                'created_by' => auth()->id(),
+                'to_account_id' => $account->id,
+                'account_head_id' => $incomeHead->id,
+                'amount' => $payment->amount,
+                'date' => $payment->payment_date,
                 'status' => 'approved',
-                'description' => "Zone Payment received from {$zoneName}",
-                'pop_id' => $zone?->pop_id,
-                'zone_id' => $zonePayment->zone_id,
-            ]);
+                'description' => "Zone Payment from {$payment->zone->name}",
+                'pop_id' => $account->pop_id ?? Pop::where('is_main', true)->value('id'),
+                'zone_id' => $payment->zone_id,
+            ], $updateCashBalance);
 
-            $operatorAccount->deposit((float) $zonePayment->amount);
-
-            // 1. Debit Cash/Bank
-            LedgerEntry::create([
-                'voucher_id' => $voucher->id,
-                'account_head_id' => $operatorAccount->account_head_id,
-                'cash_bank_account_id' => $operatorAccount->id,
-                'user_id' => $operatorAccount->user_id,
-                'zone_id' => $zonePayment->zone_id,
-                'zone_payment_id' => $zonePayment->id,
-                'date' => $zonePayment->payment_date ?: now(),
-                'debit' => $zonePayment->amount,
-                'credit' => 0,
-                'balance' => $operatorAccount->current_balance,
-                'description' => "Zone Payment from {$zoneName}",
-                'entry_by' => 'System',
-                'pop_id' => $zone?->pop_id,
-            ]);
-
-            // 2. Credit Zone Revenue
-            LedgerEntry::create([
-                'voucher_id' => $voucher->id,
-                'account_head_id' => $zoneIncomeHead->id,
-                'cash_bank_account_id' => null,
-                'zone_id' => $zonePayment->zone_id,
-                'zone_payment_id' => $zonePayment->id,
-                'date' => $zonePayment->payment_date ?: now(),
-                'debit' => 0,
-                'credit' => $zonePayment->amount,
-                'balance' => $zoneIncomeHead->calculateBalance(),
-                'description' => "Zone Revenue from {$zoneName}",
-                'entry_by' => 'System',
-                'pop_id' => $zone?->pop_id,
-            ]);
+            $voucher->ledgerEntries()->update(['zone_payment_id' => $payment->id]);
 
             return $voucher;
         });
     }
 
+    public function reverseZonePaymentCollection(ZonePayment $payment): void
+    {
+        $entries = LedgerEntry::query()->where('zone_payment_id', $payment->id)->get();
+
+        foreach ($entries->whereNotNull('cash_bank_account_id') as $entry) {
+            $account = CashBankAccount::query()->lockForUpdate()->find($entry->cash_bank_account_id);
+            $account?->withdraw((float) $entry->debit - (float) $entry->credit);
+        }
+
+        Voucher::whereKey($entries->pluck('voucher_id')->filter()->unique()->all())->delete();
+    }
+
+    public function recordCorporatePayment(CorporateInvoice $invoice, int $accountId, float $amount, User $user): Voucher
+    {
+        abort_unless($user->isMainPop() || $user->hasActionPermission('corp_edit_payment'), 403);
+
+        return DB::transaction(function () use ($invoice, $accountId, $amount, $user): Voucher {
+            $locked = CorporateInvoice::query()
+                ->whereHas('subscriber', fn ($subscriber) => $subscriber->visibleTo($user))
+                ->lockForUpdate()->findOrFail($invoice->id);
+
+            if ($amount < 0.01 || $amount > (float) $locked->due_amount || round($amount, 2) !== $amount) {
+                throw ValidationException::withMessages(['payment_amount' => 'Enter a valid amount up to the remaining invoice balance.']);
+            }
+
+            $account = CashBankAccount::active()->availableTo($user, 'can_deposit')->find($accountId);
+            if (! $account) {
+                throw ValidationException::withMessages(['cash_bank_account_id' => 'Select a receiving account you can post to.']);
+            }
+
+            $incomeHead = AccountHead::firstOrCreate(
+                ['code' => '4100'],
+                ['name' => 'Corporate Internet Revenue', 'type' => 'income', 'is_system' => true, 'is_active' => true],
+            );
+            $voucher = $this->createVoucher([
+                'voucher_type' => 'receipt',
+                'category' => 'inflow',
+                'to_account_id' => $account->id,
+                'account_head_id' => $incomeHead->id,
+                'amount' => $amount,
+                'status' => 'approved',
+                'description' => "Corporate payment for {$locked->invoice_number}",
+                'created_by' => $user->id,
+                'subscriber_id' => $locked->subscriber_id,
+                'corporate_invoice_id' => $locked->id,
+                'zone_id' => $locked->subscriber->billingZone()?->id,
+                'pop_id' => $account->pop_id ?? $locked->subscriber->pop_id,
+            ]);
+
+            $paid = round((float) $locked->paid_amount + $amount, 2);
+            $due = max(0.0, round((float) $locked->total_amount - $paid, 2));
+            $locked->update(['paid_amount' => $paid, 'due_amount' => $due, 'status' => $due > 0 ? 'partial' : 'paid']);
+
+            return $voucher;
+        }, 3);
+    }
+
+    public function corporatePayments(): Builder
+    {
+        return Voucher::query()->where('voucher_type', 'receipt')->whereNotNull('corporate_invoice_id');
+    }
+
     /**
      * Compute Cash Flow report matching maXim format.
      */
-    public function getCashFlow(string $fromDate, string $toDate, ?int $popId = null): array
+    public function getCashFlow(string $fromDate, string $toDate, ?int $popId = null, bool $mainPanelOnly = false, ?User $viewer = null): array
     {
         $from = Carbon::parse($fromDate)->startOfDay();
         $to = Carbon::parse($toDate)->endOfDay();
 
         $accounts = CashBankAccount::query()
+            ->when($mainPanelOnly, fn ($query) => $query->mainPanel())
+            ->when($viewer, fn ($query) => $query->availableTo($viewer))
             ->when($popId, fn ($q) => $q->where('pop_id', $popId))
             ->get();
 
+        $movement = LedgerEntry::query()
+            ->join('vouchers', 'vouchers.id', '=', 'ledger_entries.voucher_id')
+            ->whereIn('ledger_entries.cash_bank_account_id', $accounts->modelKeys())
+            ->select('ledger_entries.cash_bank_account_id')
+            ->selectRaw('SUM(ledger_entries.debit - ledger_entries.credit) AS net')
+            ->selectRaw('SUM(CASE WHEN ledger_entries.date < ? THEN ledger_entries.debit - ledger_entries.credit ELSE 0 END) AS prior_net', [$from])
+            ->selectRaw("SUM(CASE WHEN ledger_entries.date BETWEEN ? AND ? AND vouchers.voucher_type = 'contra' THEN ledger_entries.debit ELSE 0 END) AS b2b_in", [$from, $to])
+            ->selectRaw("SUM(CASE WHEN ledger_entries.date BETWEEN ? AND ? AND vouchers.voucher_type = 'contra' THEN ledger_entries.credit ELSE 0 END) AS b2b_out", [$from, $to])
+            ->selectRaw("SUM(CASE WHEN ledger_entries.date BETWEEN ? AND ? AND vouchers.voucher_type <> 'contra' THEN ledger_entries.debit ELSE 0 END) AS inflow", [$from, $to])
+            ->selectRaw("SUM(CASE WHEN ledger_entries.date BETWEEN ? AND ? AND vouchers.voucher_type <> 'contra' AND (vouchers.voucher_type = 'expense' OR vouchers.category = 'expense') THEN ledger_entries.credit ELSE 0 END) AS expense", [$from, $to])
+            ->selectRaw("SUM(CASE WHEN ledger_entries.date BETWEEN ? AND ? AND vouchers.voucher_type NOT IN ('contra', 'expense') AND vouchers.category <> 'expense' THEN ledger_entries.credit ELSE 0 END) AS outflow", [$from, $to])
+            ->groupBy('ledger_entries.cash_bank_account_id')
+            ->toBase()->get()->keyBy('cash_bank_account_id');
+
         $rows = [];
-        $totals = [
-            'ob' => 0,
-            'inflow' => 0,
-            'b2b_in' => 0,
-            'outflow' => 0,
-            'b2b_out' => 0,
-            'expense' => 0,
-            'cb' => 0,
-        ];
+        $totals = array_fill_keys(['ob', 'inflow', 'b2b_in', 'outflow', 'b2b_out', 'expense', 'cb'], 0);
 
         foreach ($accounts as $account) {
-            // Historical transactions before $from determine Opening Balance
-            $priorDebits = (float) LedgerEntry::where('cash_bank_account_id', $account->id)
-                ->where('date', '<', $from)
-                ->sum('debit');
-
-            $priorCredits = (float) LedgerEntry::where('cash_bank_account_id', $account->id)
-                ->where('date', '<', $from)
-                ->sum('credit');
-
-            // If account has an initial balance baseline
-            $ob = $priorDebits - $priorCredits;
-            if ($ob < 0 && $account->current_balance > 0 && $priorDebits == 0) {
-                $ob = (float) $account->current_balance;
-            }
-
-            // Inflow: vouchers in range with category inflow
-            $inflow = (float) Voucher::where('to_account_id', $account->id)
-                ->where('category', 'inflow')
-                ->whereBetween('date', [$from, $to])
-                ->sum('amount');
-
-            // bank2bank in: contra transfers received
-            $b2bIn = (float) Voucher::where('to_account_id', $account->id)
-                ->where('voucher_type', 'contra')
-                ->whereBetween('date', [$from, $to])
-                ->sum('amount');
-
-            // Outflow: general payments out (excluding contra and expense)
-            $outflow = (float) Voucher::where('from_account_id', $account->id)
-                ->where('voucher_type', 'payment')
-                ->where('category', 'outflow')
-                ->whereBetween('date', [$from, $to])
-                ->sum('amount');
-
-            // bank2bank out: contra transfers sent
-            $b2bOut = (float) Voucher::where('from_account_id', $account->id)
-                ->where('voucher_type', 'contra')
-                ->whereBetween('date', [$from, $to])
-                ->sum('amount');
-
-            // Expense: direct expenses paid
-            $expense = (float) Voucher::where('from_account_id', $account->id)
-                ->where(function ($q) {
-                    $q->where('voucher_type', 'expense')
-                        ->orWhere('category', 'expense');
-                })
-                ->whereBetween('date', [$from, $to])
-                ->sum('amount');
-
-            $cb = $ob + $inflow + $b2bIn - $outflow - $b2bOut - $expense;
+            $posted = $movement->get($account->id);
+            $ob = round((float) $account->current_balance - (float) ($posted->net ?? 0) + (float) ($posted->prior_net ?? 0), 2);
+            $inflow = (float) ($posted->inflow ?? 0);
+            $b2bIn = (float) ($posted->b2b_in ?? 0);
+            $outflow = (float) ($posted->outflow ?? 0);
+            $b2bOut = (float) ($posted->b2b_out ?? 0);
+            $expense = (float) ($posted->expense ?? 0);
+            $cb = round($ob + $inflow + $b2bIn - $outflow - $b2bOut - $expense, 2);
 
             $rows[] = [
                 'id' => $account->id,
@@ -511,39 +662,27 @@ class AccountingService
         $from = Carbon::parse($fromDate)->startOfDay();
         $to = Carbon::parse($toDate)->endOfDay();
 
-        // 1. Home Users (subscribers without zone)
-        $retailPayments = Payment::whereBetween('payment_date', [$from, $to])
-            ->whereHas('subscriber', function ($q) use ($popId) {
-                $q->whereNull('zone_id');
-                if ($popId) {
-                    $q->where('pop_id', $popId);
-                }
-            })->get();
+        $customerPayments = Payment::whereBetween('payment_date', [$from, $to])
+            ->where('is_credit', false)->where('amount', '>', 0)
+            ->whereHas('subscriber', fn ($subscriber) => $subscriber
+                ->when($popId !== null, fn ($query) => $query->where('pop_id', $popId)));
 
-        $retailCount = $retailPayments->count();
-        $retailUserCount = $retailPayments->unique('subscriber_id')->count();
-        $retailTotal = (float) $retailPayments->sum('amount');
-
-        // 2. Corporate Users (subscribers marked as corporate if field exists or zone-based)
-        $corporatePayments = Payment::whereBetween('payment_date', [$from, $to])
-            ->whereHas('subscriber', function ($q) use ($popId) {
-                $q->whereNotNull('zone_id');
-                if ($popId) {
-                    $q->where('pop_id', $popId);
-                }
-            })->get();
-
-        $corporateCount = $corporatePayments->count();
-        $corporateTotal = (float) $corporatePayments->sum('amount');
+        $homePayments = (clone $customerPayments)->whereHas('subscriber', fn ($subscriber) => $subscriber
+            ->where('is_corporate', false)->whereNull('zone_id')
+            ->where(fn ($customer) => $customer->whereNull('pop_id')->orWhereHas('pop', fn ($pop) => $pop->where('is_main', true))));
+        $resellerPayments = (clone $customerPayments)->whereHas('subscriber', fn ($subscriber) => $subscriber
+            ->where('is_corporate', false)
+            ->where(fn ($customer) => $customer->whereNotNull('zone_id')->orWhereHas('pop', fn ($pop) => $pop->where('is_main', false))));
+        $corporatePayments = $this->corporatePayments()->whereBetween('date', [$from, $to])
+            ->when($popId !== null, fn ($query) => $query->where('pop_id', $popId));
+        $corporateSubscriptionPayments = (clone $customerPayments)
+            ->whereHas('subscriber', fn ($subscriber) => $subscriber->where('is_corporate', true));
 
         // 3. SDT / Zone Direct Payments
         $zonePaymentsQuery = ZonePayment::whereBetween('payment_date', [$from, $to]);
         if ($popId) {
             $zonePaymentsQuery->whereHas('zone', fn ($q) => $q->where('pop_id', $popId));
         }
-        $zonePayments = $zonePaymentsQuery->get();
-        $zoneCount = $zonePayments->count();
-        $zoneTotal = (float) $zonePayments->sum('amount');
 
         // Summary totals
         $cf = $this->getCashFlow($fromDate, $toDate, $popId);
@@ -551,20 +690,22 @@ class AccountingService
         return [
             'home_user' => [
                 'action_type' => 'Cash Receive',
-                'trnx_count' => $retailCount,
-                'user_count' => $retailUserCount,
+                'trnx_count' => $homePayments->count(),
+                'user_count' => $homePayments->distinct()->count('subscriber_id'),
                 'bill_amount' => 0.0,
-                'received_amount' => $retailTotal,
+                'received_amount' => (float) $homePayments->sum('amount'),
             ],
             'corporate_user' => [
                 'action_type' => 'Cash Receive',
-                'trnx_count' => $corporateCount,
-                'received_amount' => $corporateTotal,
+                'trnx_count' => $corporatePayments->count() + $corporateSubscriptionPayments->count(),
+                'received_amount' => (float) $corporatePayments->sum('amount') + (float) $corporateSubscriptionPayments->sum('amount'),
             ],
             'zone' => [
                 'action_type' => 'Cash Receive',
-                'trnx_count' => $zoneCount,
-                'bill_amount' => $zoneTotal,
+                'trnx_count' => $zonePaymentsQuery->count(),
+                'bill_amount' => (float) $zonePaymentsQuery->sum('amount'),
+                'customer_payment_count' => $resellerPayments->count(),
+                'customer_payment_amount' => (float) $resellerPayments->sum('amount'),
             ],
             'summary' => [
                 'ob' => $cf['totals']['ob'],
@@ -585,52 +726,28 @@ class AccountingService
         $d1 = Carbon::parse($startDate)->endOfDay();
         $d2 = Carbon::parse($endDate)->endOfDay();
 
-        // Assets
-        $assetHeads = AccountHead::where('type', 'asset')->where('is_active', true)->get();
-        $currentAssetD1 = 0;
-        $currentAssetD2 = 0;
+        $balances = LedgerEntry::query()
+            ->join('account_heads', 'account_heads.id', '=', 'ledger_entries.account_head_id')
+            ->whereIn('account_heads.type', ['asset', 'liability', 'equity'])
+            ->where('account_heads.is_active', true)
+            ->whereNull('ledger_entries.cash_bank_account_id')
+            ->when($popId !== null, fn (Builder $query) => $query->where('ledger_entries.pop_id', $popId))
+            ->select('account_heads.type')
+            ->selectRaw('SUM(CASE WHEN ledger_entries.date <= ? THEN ledger_entries.debit - ledger_entries.credit ELSE 0 END) AS first_balance', [$d1])
+            ->selectRaw('SUM(CASE WHEN ledger_entries.date <= ? THEN ledger_entries.debit - ledger_entries.credit ELSE 0 END) AS second_balance', [$d2])
+            ->groupBy('account_heads.type')->toBase()->get()->keyBy('type');
 
-        foreach ($assetHeads as $head) {
-            $b1 = (float) $head->calculateBalance(null, $d1->toDateTimeString());
-            $b2 = (float) $head->calculateBalance(null, $d2->toDateTimeString());
-            $currentAssetD1 += $b1;
-            $currentAssetD2 += $b2;
-        }
-
-        // Add cash and bank accounts balances
-        $cashAccounts = CashBankAccount::where('is_active', true)->get();
-        foreach ($cashAccounts as $acc) {
-            $cb1 = (float) LedgerEntry::where('cash_bank_account_id', $acc->id)
-                ->where('date', '<=', $d1)
-                ->selectRaw('SUM(debit) - SUM(credit) as bal')
-                ->value('bal') ?: (float) $acc->current_balance;
-
-            $cb2 = (float) LedgerEntry::where('cash_bank_account_id', $acc->id)
-                ->where('date', '<=', $d2)
-                ->selectRaw('SUM(debit) - SUM(credit) as bal')
-                ->value('bal') ?: (float) $acc->current_balance;
-
-            $currentAssetD1 += $cb1;
-            $currentAssetD2 += $cb2;
-        }
-
-        // Liabilities
-        $liabilityHeads = AccountHead::where('type', 'liability')->where('is_active', true)->get();
-        $liabilityD1 = 0;
-        $liabilityD2 = 0;
-        foreach ($liabilityHeads as $head) {
-            $liabilityD1 += (float) $head->calculateBalance(null, $d1->toDateTimeString());
-            $liabilityD2 += (float) $head->calculateBalance(null, $d2->toDateTimeString());
-        }
-
-        // Equity
-        $equityHeads = AccountHead::where('type', 'equity')->where('is_active', true)->get();
-        $equityD1 = 0;
-        $equityD2 = 0;
-        foreach ($equityHeads as $head) {
-            $equityD1 += (float) $head->calculateBalance(null, $d1->toDateTimeString());
-            $equityD2 += (float) $head->calculateBalance(null, $d2->toDateTimeString());
-        }
+        $asset = $balances->get('asset');
+        $liability = $balances->get('liability');
+        $equity = $balances->get('equity');
+        $firstDay = $d1->toDateString();
+        $secondDay = $d2->toDateString();
+        $currentAssetD1 = (float) ($asset->first_balance ?? 0) + $this->getCashFlow($firstDay, $firstDay, $popId)['totals']['cb'];
+        $currentAssetD2 = (float) ($asset->second_balance ?? 0) + $this->getCashFlow($secondDay, $secondDay, $popId)['totals']['cb'];
+        $liabilityD1 = -(float) ($liability->first_balance ?? 0);
+        $liabilityD2 = -(float) ($liability->second_balance ?? 0);
+        $equityD1 = -(float) ($equity->first_balance ?? 0);
+        $equityD2 = -(float) ($equity->second_balance ?? 0);
 
         // Profit / Loss up to dates
         $pnl1 = $this->getIncomeStatement('2000-01-01', $d1->toDateString(), $popId)['net_profit'];
@@ -674,15 +791,18 @@ class AccountingService
         $from = Carbon::parse($fromDate)->startOfDay();
         $to = Carbon::parse($toDate)->endOfDay();
 
+        $ledger = LedgerEntry::whereBetween('date', [$from, $to])
+            ->when($popId !== null, fn (Builder $query) => $query->where('pop_id', $popId));
+
         // 1. Revenue
-        $revenue = (float) LedgerEntry::whereHas('accountHead', fn ($q) => $q->where('type', 'income'))
-            ->whereBetween('date', [$from, $to])
+        $revenue = (float) (clone $ledger)->whereHas('accountHead', fn ($q) => $q->where('type', 'income'))
             ->selectRaw('SUM(credit) - SUM(debit) as rev')
             ->value('rev') ?: 0;
 
         // Also add payments received directly if not yet in ledger
         $directPayments = (float) Payment::whereBetween('payment_date', [$from, $to])
-            ->whereDoesntHave('subscriber', fn ($q) => $q->whereNotNull('zone_id'))
+            ->whereHas('subscriber', fn (Builder $query) => $query->whereNull('zone_id')
+                ->when($popId !== null, fn (Builder $subscriber) => $subscriber->where('pop_id', $popId)))
             ->whereNotExists(function ($query) {
                 $query->select(DB::raw(1))
                     ->from('ledger_entries')
@@ -691,6 +811,7 @@ class AccountingService
             ->sum('amount');
 
         $directZonePayments = (float) ZonePayment::whereBetween('payment_date', [$from, $to])
+            ->when($popId !== null, fn (Builder $query) => $query->whereHas('zone', fn (Builder $zone) => $zone->where('pop_id', $popId)))
             ->whereNotExists(function ($query) {
                 $query->select(DB::raw(1))
                     ->from('ledger_entries')
@@ -701,21 +822,20 @@ class AccountingService
         $totalRevenue = $revenue + $directPayments + $directZonePayments;
 
         // 2. COGS
-        $cogs = (float) LedgerEntry::whereHas('accountHead', fn ($q) => $q->where('type', 'cogs'))
-            ->whereBetween('date', [$from, $to])
+        $cogs = (float) (clone $ledger)->whereHas('accountHead', fn ($q) => $q->where('type', 'cogs'))
             ->selectRaw('SUM(debit) - SUM(credit) as cogs_amt')
             ->value('cogs_amt') ?: 0;
 
         $grossProfit = $totalRevenue - $cogs;
 
         // 3. Expenses
-        $operatingExpense = (float) LedgerEntry::whereHas('accountHead', fn ($q) => $q->where('type', 'expense'))
-            ->whereBetween('date', [$from, $to])
+        $operatingExpense = (float) (clone $ledger)->whereHas('accountHead', fn ($q) => $q->where('type', 'expense'))
             ->selectRaw('SUM(debit) - SUM(credit) as exp_amt')
             ->value('exp_amt') ?: 0;
 
         $directVoucherExpenses = (float) Voucher::where('voucher_type', 'expense')
             ->whereBetween('date', [$from, $to])
+            ->when($popId !== null, fn (Builder $query) => $query->where('pop_id', $popId))
             ->whereNotExists(function ($query) {
                 $query->select(DB::raw(1))
                     ->from('ledger_entries')

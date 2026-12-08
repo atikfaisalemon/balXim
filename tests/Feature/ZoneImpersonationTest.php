@@ -59,8 +59,8 @@ class ZoneImpersonationTest extends TestCase
             'sdt_id' => '1000',
             'pop_id' => $this->zonePop->id,
             'login_username' => 'khalek@signalicon',
-            'password' => Hash::make('Admin@Emon@2026#'),
-            'plain_password_hint' => 'Admin@Emon@2026#',
+            'password' => Hash::make('fixture-zone-impersonation-password'),
+            'plain_password_hint' => 'fixture-zone-impersonation-password',
             'contact_name' => 'Khalek Mollah',
             'phone' => '01744949686',
             'status' => 'active',
@@ -125,16 +125,48 @@ class ZoneImpersonationTest extends TestCase
         $this->assertNull(session('impersonated_zone_name'));
     }
 
-    public function test_super_admin_can_impersonate_specific_user_and_return(): void
+    public function test_main_manager_can_preview_only_main_staff_and_return(): void
     {
+        $staff = User::factory()->create(['pop_id' => $this->mainPop->id, 'action_permissions' => []]);
         $this->actingAs($this->admin);
 
-        $this->get(route('user.impersonate', $this->zoneOperator))->assertRedirect('/zone');
-        $this->assertEquals($this->zoneOperator->id, Auth::id());
-        $this->assertEquals($this->admin->id, session('impersonated_from_admin_id'));
+        $this->post(route('user.impersonate', $this->zoneOperator))->assertNotFound();
+        $this->post(route('user.impersonate', $staff))->assertRedirect('/admin');
+        $this->assertAuthenticatedAs($staff);
+        $this->assertSame($this->admin->id, session('impersonated_from_staff_id'));
 
-        $this->get(route('zone.leave'))->assertRedirect('/admin/zones');
-        $this->assertEquals($this->admin->id, Auth::id());
+        $this->post(route('user.leave-preview'))->assertRedirect('/admin/users');
+        $this->assertAuthenticatedAs($this->admin);
+        $this->assertNull(session('impersonated_from_staff_id'));
+    }
+
+    public function test_reseller_owner_can_preview_only_staff_from_their_own_reseller(): void
+    {
+        $this->zone->update([
+            'menu_permissions' => ['dashboard', 'users'],
+            'action_permissions' => ['user_login_as_staff', 'add_subscriber'],
+        ]);
+        $staff = User::factory()->for($this->zone, 'staffZone')->create([
+            'reseller_staff' => true,
+            'pop_id' => $this->zonePop->id,
+            'menu_permissions' => ['dashboard'],
+            'action_permissions' => ['add_subscriber'],
+        ]);
+        $otherZone = Zone::create(['name' => 'Different reseller', 'status' => 'active']);
+        $otherStaff = User::factory()->for($otherZone, 'staffZone')->create([
+            'reseller_staff' => true,
+            'menu_permissions' => ['dashboard'],
+            'action_permissions' => [],
+        ]);
+
+        $this->actingAs($this->zoneOperator->fresh());
+        $this->post(route('user.impersonate', $this->admin))->assertNotFound();
+        $this->post(route('user.impersonate', $otherStaff))->assertNotFound();
+        $this->post(route('user.impersonate', $staff))->assertRedirect('/zone');
+        $this->assertAuthenticatedAs($staff);
+
+        $this->post(route('user.leave-preview'))->assertRedirect('/zone/users');
+        $this->assertAuthenticatedAs($this->zoneOperator);
     }
 
     public function test_zone_resource_and_summary_render_login_action(): void

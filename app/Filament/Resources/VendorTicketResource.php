@@ -6,6 +6,7 @@ use App\Filament\Resources\VendorTicketResource\Pages;
 use App\Models\VendorTicket;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -23,6 +24,24 @@ class VendorTicketResource extends Resource
     protected static ?string $navigationLabel = 'List My Ticket';
 
     protected static ?int $navigationSort = 3;
+
+    public static function getNavigationItems(): array
+    {
+        [$listTickets] = parent::getNavigationItems();
+
+        return [
+            NavigationItem::make('Create Ticket')
+                ->group(static::getNavigationGroup())
+                ->icon('heroicon-o-plus-circle')
+                ->url(static::getUrl(parameters: ['action' => 'create']))
+                ->isActiveWhen(fn (): bool => request()->routeIs(static::getRouteBaseName().'.index')
+                    && request()->query('action') === 'create')
+                ->visible(fn (): bool => static::canCreate())
+                ->sort(2),
+            $listTickets->isActiveWhen(fn (): bool => request()->routeIs(static::getRouteBaseName().'.*')
+                && request()->query('action') !== 'create'),
+        ];
+    }
 
     public static function canViewAny(): bool
     {

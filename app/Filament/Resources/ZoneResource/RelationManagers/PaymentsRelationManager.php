@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\ZoneResource\RelationManagers;
 
+use App\Filament\Resources\ZonePaymentResource;
 use App\Models\Zone;
+use App\Models\ZonePayment;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
@@ -43,6 +45,7 @@ class PaymentsRelationManager extends RelationManager
                     ->default('cash')
                     ->required()
                     ->live(),
+                ZonePaymentResource::receivingAccountField(),
                 Forms\Components\TextInput::make('receipt_number')
                     ->label('Money Receipt # / Trx ID')
                     ->placeholder('e.g. MR-99201'),
@@ -119,6 +122,7 @@ class PaymentsRelationManager extends RelationManager
             ])
             ->headerActions([
                 Tables\Actions\CreateAction::make()
+                    ->authorize(fn (): bool => ZonePaymentResource::canCreate())
                     ->label('Record Payment / Deposit')
                     ->icon('heroicon-o-plus')
                     ->mutateFormDataUsing(function (array $data): array {
@@ -129,7 +133,6 @@ class PaymentsRelationManager extends RelationManager
                     ->after(function (array $data) {
                         /** @var Zone $zone */
                         $zone = $this->getOwnerRecord();
-                        $zone->increment('balance', (float) $data['amount']);
 
                         Notification::make()
                             ->title('Zone Payment Recorded')
@@ -140,11 +143,7 @@ class PaymentsRelationManager extends RelationManager
             ])
             ->actions([
                 Tables\Actions\DeleteAction::make()
-                    ->after(function ($record) {
-                        /** @var Zone $zone */
-                        $zone = $this->getOwnerRecord();
-                        $zone->decrement('balance', (float) $record->amount);
-                    }),
+                    ->authorize(fn (ZonePayment $record): bool => ZonePaymentResource::canDelete($record)),
             ]);
     }
 }

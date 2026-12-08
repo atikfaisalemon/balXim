@@ -7,12 +7,14 @@ use App\Models\Subscriber;
 use App\Models\Ticket;
 use App\Models\TicketTopic;
 use App\Models\User;
+use App\Services\PanelDashboardService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class TicketResource extends Resource
@@ -31,14 +33,23 @@ class TicketResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('tickets') || $user?->hasActionPermission('create_ticket') || $user?->hasActionPermission('close_ticket')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('list_tickets', $user->hasActionPermission('create_ticket') || $user->hasActionPermission('close_ticket'))) ?? false;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $user = Auth::user();
+
+        return $user && ! $user->isMainPop()
+            ? app(PanelDashboardService::class)->tickets($user)
+            : parent::getEloquentQuery();
     }
 
     public static function canCreate(): bool
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasActionPermission('create_ticket')) ?? false;
+        return $user?->hasActionPermission('create_ticket') ?? false;
     }
 
     public static function form(Form $form): Form
@@ -49,13 +60,14 @@ class TicketResource extends Resource
                     ->schema([
                         Forms\Components\Select::make('subscriber_id')
                             ->label('Customer')
-                            ->relationship('subscriber', 'name')
+                            ->relationship('subscriber', 'name', fn (Builder $query) => $query->visibleTo(Auth::user()))
                             ->searchable()
                             ->preload()
-                            ->getSearchResultsUsing(fn (string $search): array => Subscriber::where('name', 'like', "%{$search}%")
-                                ->orWhere('pppoe_username', 'like', "%{$search}%")
-                                ->orWhere('phone', 'like', "%{$search}%")
-                                ->orWhere('customer_id', 'like', "%{$search}%")
+                            ->getSearchResultsUsing(fn (string $search): array => Subscriber::visibleTo(Auth::user())
+                                ->where(fn (Builder $customers): Builder => $customers->whereLike('name', "%{$search}%")
+                                    ->orWhereLike('pppoe_username', "%{$search}%")
+                                    ->orWhereLike('phone', "%{$search}%")
+                                    ->orWhereLike('customer_id', "%{$search}%"))
                                 ->limit(20)
                                 ->get()
                                 ->mapWithKeys(fn ($sub) => [$sub->id => ($sub->is_vip ? '[⭐ VIP] ' : ($sub->is_free ? '[FREE] ' : ''))."{$sub->name} ({$sub->pppoe_username}) - {$sub->phone}"])
@@ -64,10 +76,15 @@ class TicketResource extends Resource
                             ->reactive()
                             ->afterStateUpdated(function ($state, callable $set) {
                                 if ($state) {
-                                    $sub = Subscriber::find($state);
+                                    $sub = Subscriber::visibleTo(Auth::user())->find($state);
                                     if ($sub?->is_vip) {
                                         $set('priority', 'high');
                                     }
+                                }
+                            })
+                            ->rule(fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                                if (! Subscriber::visibleTo(Auth::user())->whereKey($value)->exists()) {
+                                    $fail('Select a customer from your panel.');
                                 }
                             })
                             ->required(),
@@ -81,7 +98,10 @@ class TicketResource extends Resource
                         Forms\Components\Hidden::make('topic_name'),
                         Forms\Components\Select::make('assigned_to')
                             ->label('Assigned To')
-                            ->options(User::where('status', 'active')->pluck('name', 'id'))
+                            ->options(fn () => User::where('status', 'active')
+                                ->when(! Auth::user()->isMainPop(), fn (Builder $staff) => $staff->visibleTo(Auth::user()))
+                                ->pluck('name', 'id'))
+                            ->in(fn (Forms\Components\Select $component): array => array_keys($component->getOptions()))
                             ->searchable(),
                         Forms\Components\Select::make('priority')
                             ->options([
@@ -206,7 +226,9 @@ class TicketResource extends Resource
                     ->options(TicketTopic::pluck('name', 'id')),
                 Tables\Filters\SelectFilter::make('assigned_to')
                     ->label('Staff')
-                    ->options(User::pluck('name', 'id')),
+                    ->options(fn () => User::query()
+                        ->when(! Auth::user()->isMainPop(), fn (Builder $staff) => $staff->visibleTo(Auth::user()))
+                        ->pluck('name', 'id')),
             ])
             ->actions([
                 Tables\Actions\Action::make('comment')
@@ -244,6 +266,7 @@ class TicketResource extends Resource
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (Ticket $record): bool => $record->status !== 'closed')
+                    ->authorize(fn (): bool => Auth::user()?->hasActionPermission('close_ticket') ?? false)
                     ->requiresConfirmation()
                     ->modalHeading('Resolve and Close Ticket')
                     ->form([

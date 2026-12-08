@@ -3,6 +3,8 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\ZonePaymentResource\Pages;
+use App\Models\CashBankAccount;
+use App\Models\Zone;
 use App\Models\ZonePayment;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -10,6 +12,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class ZonePaymentResource extends Resource
@@ -20,7 +23,7 @@ class ZonePaymentResource extends Resource
 
     protected static ?string $navigationGroup = 'SDT / ZONE';
 
-    protected static ?string $navigationLabel = 'Payments';
+    protected static ?string $navigationLabel = 'Customer Payments';
 
     protected static ?int $navigationSort = 2;
 
@@ -28,14 +31,14 @@ class ZonePaymentResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('sdt_zone') || $user?->hasMenuPermission('payments')) ?? false;
+        return ($user?->isMainPop() || $user?->hasMenuPermission('zone_payments') || $user?->hasMenuPermission('sdt_zone')) ?? false;
     }
 
     public static function canCreate(): bool
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasActionPermission('add_payment')) ?? false;
+        return $user?->isMainPop() && $user->hasAnyActionPermission('add_zone_payment', 'receive_zone_payment');
     }
 
     public static function getEloquentQuery(): Builder
@@ -44,10 +47,24 @@ class ZonePaymentResource extends Resource
         $user = Auth::user();
 
         if ($user && ! $user->isMainPop()) {
-            $query->whereHas('zone', fn ($q) => $q->where('pop_id', $user->pop_id));
+            $query->whereHas('zone', fn (Builder $zone) => $zone->visibleTo($user));
         }
 
         return $query;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return ZoneResource::canManageSettings() && empty($record->cheque_number);
+    }
+
+    public static function receivingAccountField(): Forms\Components\Select
+    {
+        return Forms\Components\Select::make('cash_bank_account_id')
+            ->label('Main-panel receiving account')
+            ->placeholder('Use the default receiving account')
+            ->options(fn () => CashBankAccount::active()->availableTo(Auth::user(), 'can_deposit')->orderBy('name')->pluck('name', 'id'))
+            ->searchable();
     }
 
     public static function form(Form $form): Form
@@ -58,7 +75,7 @@ class ZonePaymentResource extends Resource
                     ->schema([
                         Forms\Components\Select::make('zone_id')
                             ->label('Zone / SDT')
-                            ->relationship('zone', 'name')
+                            ->relationship('zone', 'name', fn (Builder $query) => $query->visibleTo(Auth::user()))
                             ->searchable()
                             ->preload()
                             ->required(),
@@ -73,17 +90,11 @@ class ZonePaymentResource extends Resource
                             ->required(),
                         Forms\Components\Select::make('payment_method')
                             ->label('Payment Method')
-                            ->options([
-                                'cash' => 'Cash',
-                                'bank_transfer' => 'Bank Transfer',
-                                'cheque' => 'Cheque',
-                                'bkash' => 'bKash',
-                                'nagad' => 'Nagad',
-                                'rocket' => 'Rocket',
-                            ])
+                            ->options(ZonePayment::METHODS)
                             ->default('cash')
                             ->required()
                             ->live(),
+                        static::receivingAccountField(),
                         Forms\Components\TextInput::make('receipt_number')
                             ->label('Money Receipt # / Trx ID')
                             ->placeholder('e.g. MR-2026-001'),
@@ -149,41 +160,55 @@ class ZonePaymentResource extends Resource
                     ->label('Received By')
                     ->placeholder('N/A')
                     ->searchable(),
+                Tables\Columns\TextColumn::make('bankAccount.name')->label('Receiving Account')->toggleable(),
+                Tables\Columns\TextColumn::make('ledger_status')
+                    ->label('Ledger Status')
+                    ->badge()
+                    ->state(fn (ZonePayment $payment): string => match (true) {
+                        ! $payment->ledger_entries_exists => 'Posting missing',
+                        ! $payment->cash_bank_account_id => 'Account link missing',
+                        default => 'Posted',
+                    })
+                    ->color(fn (string $state): string => $state === 'Posted' ? 'success' : 'warning')
+                    ->toggleable(),
+                Tables\Columns\TextColumn::make('remarks')->searchable()->limit(45)->toggleable(),
                 Tables\Columns\TextColumn::make('entry_by')
                     ->label('Entry By')
                     ->badge()
                     ->color('gray')
                     ->placeholder('Admin'),
             ])
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withExists('ledgerEntries'))
+            ->defaultSort('payment_date', 'desc')
             ->filters([
-                Tables\Filters\SelectFilter::make('zone_id')
-                    ->label('Filter by Zone')
-                    ->relationship('zone', 'name')
-                    ->searchable()
-                    ->preload(),
-                Tables\Filters\SelectFilter::make('payment_method')
-                    ->label('Payment Method')
-                    ->options([
-                        'cash' => 'Cash',
-                        'bank_transfer' => 'Bank Transfer',
-                        'cheque' => 'Cheque',
-                        'bkash' => 'bKash',
-                        'nagad' => 'Nagad',
-                        'rocket' => 'Rocket',
-                    ]),
-            ])
+                Tables\Filters\Filter::make('report')
+                    ->form([
+                        Forms\Components\DatePicker::make('from_date')->label('Paid From'),
+                        Forms\Components\DatePicker::make('to_date')->label('Paid Through')->afterOrEqual('from_date'),
+                        Forms\Components\Select::make('zone_id')
+                            ->label('Zone')
+                            ->options(fn () => Zone::visibleTo(Auth::user())->orderBy('name')->pluck('name', 'id'))
+                            ->searchable(),
+                        Forms\Components\Select::make('payment_method')
+                            ->label('Payment Method')->options(ZonePayment::METHODS),
+                        Forms\Components\Select::make('received_by')
+                            ->label('Received By')->options(fn (): array => static::operatorOptions('received_by'))->searchable(),
+                        Forms\Components\Select::make('entry_by')
+                            ->label('Entry By')->options(fn (): array => static::operatorOptions('entry_by'))->searchable(),
+                    ])
+                    ->columns(2)
+                    ->query(fn (Builder $query, array $data): Builder => $query->forReport($data))
+                    ->indicateUsing(fn (array $data): ?string => collect($data)->filter(fn ($value): bool => filled($value))->isNotEmpty() ? 'Settlement filters' : null),
+            ], layout: Tables\Enums\FiltersLayout::AboveContentCollapsible)
             ->actions([
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make()
-                    ->after(function (ZonePayment $record) {
-                        $record->zone?->decrement('balance', (float) $record->amount);
-                    }),
-            ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
+                Tables\Actions\DeleteAction::make(),
             ]);
+    }
+
+    private static function operatorOptions(string $column): array
+    {
+        return static::getEloquentQuery()->whereNotNull($column)->where($column, '<>', '')
+            ->distinct()->orderBy($column)->pluck($column, $column)->all();
     }
 
     public static function getRelations(): array

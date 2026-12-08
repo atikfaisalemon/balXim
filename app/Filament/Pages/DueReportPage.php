@@ -6,6 +6,7 @@ use App\Models\Pop;
 use App\Models\SmsLog;
 use App\Models\Subscriber;
 use App\Models\Zone;
+use App\Services\PanelDashboardService;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -32,7 +33,7 @@ class DueReportPage extends Page implements HasForms, HasTable
 
     protected static ?string $title = 'Customer Due Report (Receivables)';
 
-    protected static ?int $navigationSort = 9;
+    protected static ?int $navigationSort = 11;
 
     protected static string $view = 'filament.pages.due-report-page';
 
@@ -40,22 +41,13 @@ class DueReportPage extends Page implements HasForms, HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('reports') || $user?->hasActionPermission('view_reports')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('due_report', $user->hasActionPermission('view_reports'))) ?? false;
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(function (): Builder {
-                $query = Subscriber::query()->where('balance', '<', 0);
-
-                $user = Auth::user();
-                if ($user && ! $user->isMainPop()) {
-                    $query->where('pop_id', $user->pop_id);
-                }
-
-                return $query;
-            })
+            ->query(fn (): Builder => app(PanelDashboardService::class)->homeSubscribers(Auth::user())->where('balance', '<', 0))
             ->columns([
                 Tables\Columns\TextColumn::make('customer_id')
                     ->label('Cust ID')

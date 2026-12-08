@@ -25,12 +25,12 @@
             });
         }
     }"
-    class="text-xs font-sans max-w-lg mx-auto bg-white dark:bg-gray-900 rounded shadow-md overflow-hidden"
+    class="text-xs font-sans w-full bg-white dark:bg-gray-900 overflow-hidden"
 >
     <!-- Modal Card Header -->
-    <div class="bg-cyan-600 text-white font-bold text-center py-2 px-3 text-sm tracking-wide flex justify-between items-center">
-        <span>CHANGE OD</span>
-        <span class="text-xs font-normal opacity-80">{{ $zone->name }} (#{{ $zone->sdt_id }})</span>
+    <div class="bg-cyan-600 text-white font-bold py-2.5 px-4 text-sm tracking-wide flex justify-between items-center">
+        <span><i class="fa fa-money-bill-wave mr-1.5"></i> CHANGE OD</span>
+        <span class="text-xs font-normal opacity-85 mr-6">{{ $zone->name }} (#{{ $zone->sdt_id }})</span>
     </div>
 
     <!-- Table form matching maXim addOD -->

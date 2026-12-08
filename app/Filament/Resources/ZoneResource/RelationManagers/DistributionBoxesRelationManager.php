@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ZoneResource\RelationManagers;
 
+use App\Filament\Resources\ZoneResource;
 use App\Models\DistributionBox;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -72,11 +73,14 @@ class DistributionBoxesRelationManager extends RelationManager
                     }),
             ])
             ->headerActions([
-                Tables\Actions\CreateAction::make()->label('Add Box to Zone'),
+                Tables\Actions\CreateAction::make()
+                    ->authorize(fn (): bool => ZoneResource::canManageSettings())->label('Add Box to Zone'),
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                Tables\Actions\EditAction::make()
+                    ->authorize(fn (): bool => ZoneResource::canManageSettings()),
+                Tables\Actions\DeleteAction::make()
+                    ->authorize(fn (): bool => ZoneResource::canManageSettings()),
             ]);
     }
 }

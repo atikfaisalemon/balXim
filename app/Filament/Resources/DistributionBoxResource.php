@@ -29,7 +29,7 @@ class DistributionBoxResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('distribution_boxes') || $user?->hasActionPermission('edit_sw_port')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('distribution_boxes', $user->hasActionPermission('edit_sw_port'))) ?? false;
     }
 
     public static function getEloquentQuery(): Builder

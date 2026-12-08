@@ -10,6 +10,8 @@ class ListOlts extends ListRecords
 {
     protected static string $resource = OltResource::class;
 
+    protected static ?string $title = 'List SW/OLT';
+
     protected function getHeaderActions(): array
     {
         return [

@@ -28,13 +28,13 @@ class PaymentGatewayReportPage extends Page implements HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('reports')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('payment_gateway_report')) ?? false;
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(MobileBankingLog::query()->where('channel', 'PGW')->latest('id'))
+            ->query(MobileBankingLog::visibleTo(Auth::user())->where('channel', 'PGW')->latest('id'))
             ->columns([
                 Tables\Columns\TextColumn::make('created_at')->label('Txn Date')->dateTime('d M Y, h:i A')->sortable(),
                 Tables\Columns\TextColumn::make('subscriber.customer_id')->label('Cust ID')->default('-'),

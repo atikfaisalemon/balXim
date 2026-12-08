@@ -9,6 +9,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class InvoicesRelationManager extends RelationManager
@@ -18,6 +19,12 @@ class InvoicesRelationManager extends RelationManager
     protected static ?string $title = 'Billing Invoices Ledger';
 
     protected static ?string $icon = 'heroicon-o-document-text';
+
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return (auth()->user()?->hasAnyActionPermission('view_customer_invoice', 'view_reports') ?? false)
+            && parent::canViewForRecord($ownerRecord, $pageClass);
+    }
 
     public function table(Table $table): Table
     {
@@ -59,10 +66,11 @@ class InvoicesRelationManager extends RelationManager
             ->actions([
                 // Quick Collect Bill Action
                 Tables\Actions\Action::make('collect')
+                    ->authorize(fn (): bool => (Auth::user()?->isMainPop() || Auth::user()?->hasActionPermission('add_payment')) ?? false)
                     ->label('Collect Bill')
                     ->icon('heroicon-o-banknotes')
                     ->color('success')
-                    ->visible(fn (Invoice $record): bool => $record->status === 'unpaid')
+                    ->visible(fn (Invoice $record): bool => in_array($record->status, ['unpaid', 'partial'], true))
                     ->modalHeading('Collect Invoice Payment')
                     ->form([
                         Forms\Components\Select::make('payment_method')
@@ -79,7 +87,9 @@ class InvoicesRelationManager extends RelationManager
                         Forms\Components\TextInput::make('amount')
                             ->label('Amount (৳)')
                             ->numeric()
-                            ->default(fn (Invoice $record) => $record->amount)
+                            ->default(fn (Invoice $record): float => $record->outstandingAmount())
+                            ->minValue(0.01)
+                            ->maxValue(fn (Invoice $record): float => $record->outstandingAmount())
                             ->required(),
                         Forms\Components\TextInput::make('transaction_id')
                             ->label('Transaction ID / Ref #')
@@ -96,7 +106,7 @@ class InvoicesRelationManager extends RelationManager
 
                         Notification::make()
                             ->title('Payment Received!')
-                            ->body("৳{$payment->amount} collected. Invoice settled and line reactivated.")
+                            ->body("৳{$payment->amount} collected.")
                             ->success()
                             ->send();
                     }),

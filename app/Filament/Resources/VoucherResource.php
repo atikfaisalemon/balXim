@@ -16,6 +16,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class VoucherResource extends Resource
@@ -28,13 +29,29 @@ class VoucherResource extends Resource
 
     protected static ?string $navigationLabel = 'Voucher Entry';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
+
+    public static function getNavigationUrl(): string
+    {
+        return Auth::user()?->isMainPop() === false
+            ? CashBankAccountResource::getUrl('entry', ['operation' => 'voucher'])
+            : parent::getNavigationUrl();
+    }
+
+    public static function getNavigationItems(): array
+    {
+        [$item] = parent::getNavigationItems();
+
+        return [$item->isActiveWhen(fn (): bool => request()->routeIs(static::getRouteBaseName().'.*')
+            || (request()->routeIs(CashBankAccountResource::getRouteBaseName().'.entry')
+                && request()->route('operation') === 'voucher'))];
+    }
 
     public static function canViewAny(): bool
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('voucher_entry')) ?? false;
     }
 
     public static function getEloquentQuery(): Builder
@@ -42,15 +59,49 @@ class VoucherResource extends Resource
         $query = parent::getEloquentQuery()->latest('date');
         $user = Auth::user();
 
-        if ($user && ! $user->isMainPop()) {
-            $query->where('pop_id', $user->pop_id);
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query;
+        $query->where(fn (Builder $vouchers) => $vouchers->whereNull('from_account_id')
+            ->orWhereHas('fromAccount', fn (Builder $account) => $account->availableTo($user)))
+            ->where(fn (Builder $vouchers) => $vouchers->whereNull('to_account_id')
+                ->orWhereHas('toAccount', fn (Builder $account) => $account->availableTo($user)));
+
+        if ($user->isMainPop()) {
+            return $query->where(fn (Builder $vouchers) => $vouchers->whereNull('pop_id')
+                ->orWhereHas('pop', fn (Builder $pop) => $pop->where('is_main', true)));
+        }
+
+        return $query->whereIn('pop_id', $user->operatorZone()?->customerPops()->select('id') ?? []);
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return (Auth::user()?->isMainPop() ?? false) && ! $record->ledgerEntries()->exists();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record);
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return false;
     }
 
     public static function form(Form $form): Form
     {
+        $pops = fn (): Builder => Auth::user()->isMainPop()
+            ? Pop::where('is_main', true)
+            : Pop::whereKey(Auth::user()->pop_id);
+
         return $form
             ->schema([
                 Forms\Components\Section::make('Voucher Header')
@@ -103,7 +154,8 @@ class VoucherResource extends Resource
 
                         Forms\Components\Select::make('pop_id')
                             ->label('POP')
-                            ->options(Pop::pluck('name', 'id'))
+                            ->options(fn () => $pops()->pluck('name', 'id'))
+                            ->in(fn (): array => $pops()->pluck('id')->all())
                             ->searchable()
                             ->preload()
                             ->nullable(),
@@ -114,7 +166,8 @@ class VoucherResource extends Resource
                     ->schema([
                         Forms\Components\Select::make('from_account_id')
                             ->label('From / Credit (Cash/Bank)')
-                            ->options(CashBankAccount::pluck('name', 'id'))
+                            ->options(fn () => CashBankAccount::active()->availableTo(Auth::user(), 'can_withdraw')->pluck('name', 'id'))
+                            ->in(fn (): array => CashBankAccount::active()->availableTo(Auth::user(), 'can_withdraw')->pluck('id')->all())
                             ->searchable()
                             ->preload()
                             ->nullable()
@@ -122,7 +175,8 @@ class VoucherResource extends Resource
 
                         Forms\Components\Select::make('to_account_id')
                             ->label('To / Debit (Cash/Bank)')
-                            ->options(CashBankAccount::pluck('name', 'id'))
+                            ->options(fn () => CashBankAccount::active()->availableTo(Auth::user(), 'can_deposit')->pluck('name', 'id'))
+                            ->in(fn (): array => CashBankAccount::active()->availableTo(Auth::user(), 'can_deposit')->pluck('id')->all())
                             ->searchable()
                             ->preload()
                             ->nullable()
@@ -142,14 +196,14 @@ class VoucherResource extends Resource
                     ->schema([
                         Forms\Components\Select::make('subscriber_id')
                             ->label('Subscriber / Customer (Optional)')
-                            ->options(Subscriber::pluck('name', 'id'))
+                            ->options(fn () => Subscriber::visibleTo(Auth::user())->pluck('name', 'id'))
                             ->searchable()
                             ->preload()
                             ->nullable(),
 
                         Forms\Components\Select::make('zone_id')
                             ->label('Zone / SDT (Optional)')
-                            ->options(Zone::pluck('name', 'id'))
+                            ->options(fn () => Zone::visibleTo(Auth::user())->pluck('name', 'id'))
                             ->searchable()
                             ->preload()
                             ->nullable(),

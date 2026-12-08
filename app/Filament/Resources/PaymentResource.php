@@ -30,32 +30,30 @@ class PaymentResource extends Resource
         $query = parent::getEloquentQuery();
         $user = Auth::user();
 
-        if ($user && ! $user->isMainPop()) {
-            $query->whereHas('subscriber', fn ($q) => $q->where('pop_id', $user->pop_id));
-        }
-
-        return $query;
+        return $user ? $query->whereHas('subscriber', fn ($customers) => $customers->visibleTo($user))
+            : $query->whereRaw('1 = 0');
     }
 
     public static function canViewAny(): bool
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('payments') || $user?->hasActionPermission('add_payment') || $user?->hasActionPermission('renew_subscriber')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('customer_payments', $user->hasActionPermission('add_payment') || $user->hasActionPermission('renew_subscriber'))) ?? false;
     }
 
     public static function canCreate(): bool
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasActionPermission('add_payment') || $user?->hasActionPermission('renew_subscriber')) ?? false;
+        return $user && ($user->hasActionPermission('add_payment')
+            || ($user->isMainPop() && $user->hasMenuPermission('add_customer_payment')));
     }
 
     public static function canView(Model $record): bool
     {
         $user = Auth::user();
         if ($user && ! $user->isMainPop()) {
-            return $record->subscriber?->pop_id === $user->pop_id;
+            return static::getEloquentQuery()->whereKey($record->getKey())->exists();
         }
 
         return true;
@@ -64,21 +62,13 @@ class PaymentResource extends Resource
     public static function canEdit(Model $record): bool
     {
         $user = Auth::user();
-        if ($user && ! $user->isMainPop()) {
-            return $record->subscriber?->pop_id === $user->pop_id;
-        }
 
-        return true;
+        return $user?->isMainPop() && $user->hasActionPermission('edit_customer_payment');
     }
 
     public static function canDelete(Model $record): bool
     {
-        $user = Auth::user();
-        if ($user && ! $user->isMainPop()) {
-            return false;
-        }
-
-        return true;
+        return static::canEdit($record) && Auth::user()->hasActionPermission('return_payment');
     }
 
     public static function form(Form $form): Form
@@ -93,7 +83,7 @@ class PaymentResource extends Resource
                                 name: 'invoice',
                                 titleAttribute: 'invoice_number',
                                 modifyQueryUsing: fn (Builder $query) => Auth::user() && ! Auth::user()->isMainPop()
-                                    ? $query->whereHas('subscriber', fn ($q) => $q->where('pop_id', Auth::user()->pop_id))
+                                    ? $query->whereHas('subscriber', fn ($q) => $q->visibleTo(Auth::user()))
                                     : $query
                             )
                             ->searchable()
@@ -105,7 +95,7 @@ class PaymentResource extends Resource
                                 name: 'subscriber',
                                 titleAttribute: 'name',
                                 modifyQueryUsing: fn (Builder $query) => Auth::user() && ! Auth::user()->isMainPop()
-                                    ? $query->where('pop_id', Auth::user()->pop_id)
+                                    ? $query->visibleTo(Auth::user())
                                     : $query
                             )
                             ->searchable()

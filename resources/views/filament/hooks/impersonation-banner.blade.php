@@ -1,3 +1,13 @@
+@if (session()->has('impersonated_from_staff_id'))
+    <div class="flex items-center justify-between gap-3 rounded-lg border border-amber-400 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+        <span>Logged in as <strong>{{ auth()->user()?->name }}</strong></span>
+        <form method="POST" action="{{ route('user.leave-preview') }}">
+            @csrf
+            <button type="submit" class="font-semibold underline">Return to User List</button>
+        </form>
+    </div>
+@endif
+
 @if (session()->has('impersonated_from_admin_id'))
     <div style="background: linear-gradient(90deg, #b45309 0%, #d97706 100%); color: #ffffff; padding: 10px 20px; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; border-radius: 8px; margin-bottom: 16px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); border: 1px solid #f59e0b;">
         <div style="display: flex; align-items: center; gap: 12px;">

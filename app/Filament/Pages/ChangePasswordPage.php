@@ -37,7 +37,7 @@ class ChangePasswordPage extends Page implements HasForms
             return true;
         }
 
-        return $user->hasMenuPermission('settings');
+        return $user->hasZoneMenuLinkPermission('change_password');
     }
 
     public ?array $data = [];

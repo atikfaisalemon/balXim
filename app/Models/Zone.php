@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class Zone extends Model
 {
@@ -99,6 +103,25 @@ class Zone extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Zone $zone): void {
+            if (filled($zone->login_username)) {
+                $zone->menu_permissions ??= User::DEFAULT_RESELLER_MENUS;
+                $zone->action_permissions ??= $zone->permissions ?? User::DEFAULT_RESELLER_ACTIONS;
+            }
+        });
+
+        static::saving(function (Zone $zone): void {
+            $settings = $zone->reseller_settings ?? [];
+            $previousSettings = $zone->getOriginal('reseller_settings') ?? [];
+
+            if ($zone->isDirty('billing_cycle_change_allowed')) {
+                $settings['bcyallowed'] = $zone->billing_cycle_change_allowed ? '1' : '0';
+                $zone->reseller_settings = $settings;
+            } elseif (array_key_exists('bcyallowed', $settings) && ($previousSettings['bcyallowed'] ?? null) !== $settings['bcyallowed']) {
+                $zone->billing_cycle_change_allowed = $zone->allowsBillingCycleChanges();
+            }
+        });
+
         static::saved(function (Zone $zone) {
             $user = null;
             if (! empty($zone->login_username)) {
@@ -131,6 +154,8 @@ class Zone extends Model
                     }
                 }
                 $user->pop_id = $effectivePopId;
+                $user->reseller_staff = true;
+                $user->staff_zone_id = $zone->id;
                 $user->district = $zone->district;
                 $user->thana = $zone->thana;
                 $user->address = $zone->address;
@@ -143,22 +168,23 @@ class Zone extends Model
                     $user->password = $zone->password;
                     $user->plain_password_hint = $zone->plain_password_hint;
                 } elseif (empty($user->password)) {
-                    $user->password = Hash::make('Admin@Emon@2026#');
-                    $user->plain_password_hint = 'Admin@Emon@2026#';
+                    $user->password = Hash::make(Str::random(64));
+                    $user->plain_password_hint = null;
                 }
 
                 $user->save();
             }
 
-            if ($zone->pop) {
+            if ($zone->pop && ! $zone->pop->isMain() && (! $zone->pop->zone_id || $zone->pop->zone_id === $zone->id)) {
                 $targetPermissions = $zone->action_permissions ?? ($zone->permissions ?? []);
                 $zone->pop->update(['permissions' => $targetPermissions]);
             }
 
             // Auto-provision a dedicated cash collection drawer for this Zone
-            if ($zone->pop_id) {
-                $accountName = ($zone->contact_name ?: $zone->name).' Cash Drawer';
-                $existingAcc = CashBankAccount::where('pop_id', $zone->pop_id)->first();
+            if ($zone->pop_id && $zone->pop && ! $zone->pop->isMain() && (! $zone->pop->zone_id || $zone->pop->zone_id === $zone->id)) {
+                $pop = $zone->pop;
+                $accountName = $pop ? $pop->name : ($zone->contact_name ?: $zone->name);
+                $existingAcc = CashBankAccount::where('pop_id', $zone->pop_id)->where('type', 'cash')->first();
 
                 if (! $existingAcc) {
                     CashBankAccount::create([
@@ -167,12 +193,30 @@ class Zone extends Model
                         'pop_id' => $zone->pop_id,
                         'user_id' => $user?->id,
                         'current_balance' => 0.00,
-                        'cash_limit' => 50000.00,
+                        'cash_limit' => 0.00,
                         'is_active' => true,
                     ]);
                 }
             }
         });
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return $user->isMainPop()
+            ? $query
+            : $query->whereKey($user->operatorZone()?->id ?? 0);
+    }
+
+    public function customerPops(): Builder
+    {
+        return Pop::query()->where('is_main', false)
+            ->where(fn (Builder $query) => $query
+                ->where('zone_id', $this->id)
+                ->orWhere(fn (Builder $primary) => $primary->whereKey($this->pop_id)
+                    ->whereNull('zone_id')
+                    ->whereNotExists(Zone::query()->whereColumn('zones.pop_id', 'pops.id')
+                        ->whereKeyNot($this->id)->toBase())));
     }
 
     public function accountManager(): BelongsTo
@@ -220,6 +264,23 @@ class Zone extends Model
         return $this->hasMany(ZonePackageRate::class);
     }
 
+    /** @return list<int> */
+    public function allowedBillingCycleDays(): array
+    {
+        $storedDays = $this->reseller_settings['allowed_bill_cycles'] ?? null;
+
+        return is_array($storedDays)
+            ? array_values(array_intersect(range(1, 31), $storedDays))
+            : range(1, 31);
+    }
+
+    public function allowsBillingCycleChanges(): bool
+    {
+        $setting = $this->reseller_settings['bcyallowed'] ?? $this->billing_cycle_change_allowed;
+
+        return in_array($setting, [true, 1, '1'], true);
+    }
+
     /**
      * Check whether this zone has a specific permission.
      */
@@ -246,7 +307,45 @@ class Zone extends Model
     public function isOverdraftExceeded(): bool
     {
         // Negative balance represents money owed to the system
-        return ($this->balance + $this->overdraft_limit) < 0;
+        return ($this->balance + $this->effectiveOverdraftLimit()) < 0;
+    }
+
+    public function effectiveOverdraftLimit(): float
+    {
+        return (float) ($this->withdraw_date && $this->withdraw_date->lte(today())
+            ? $this->od_after_withdraw
+            : $this->overdraft_limit);
+    }
+
+    public function availableRechargeBalance(): float
+    {
+        return max(0.0, round((float) $this->balance + $this->effectiveOverdraftLimit(), 2));
+    }
+
+    /**
+     * Debit the configured wholesale rate inside the caller's billing transaction.
+     *
+     * @return array{billed_zone_id: int, zone_wholesale_amount: float}
+     */
+    public function debitRecharge(?int $packageId, float $periods, bool $initialActivation = false): array
+    {
+        $zone = static::query()->lockForUpdate()->findOrFail($this->id);
+        $rate = $zone->packageRates()->where('package_id', $packageId)->first();
+        if (! $rate?->is_enabled || $zone->status === 'inactive') {
+            throw ValidationException::withMessages(['package_id' => 'An active zone package rate is required. Ask the main admin to check the reseller package rates.']);
+        }
+
+        $amount = round((float) $rate->custom_price * $periods + ($initialActivation ? (float) $rate->one_time_charge : 0), 2);
+        $available = $zone->availableRechargeBalance();
+        if ($periods <= 0 || $amount < 0 || $available <= 0 || $available < $amount) {
+            throw ValidationException::withMessages(['amount' => 'Insufficient reseller balance and overdraft. Ask the main admin to deposit cash or increase the OD limit.']);
+        }
+
+        if ($amount > 0) {
+            static::query()->whereKey($zone->id)->decrement('balance', $amount);
+        }
+
+        return ['billed_zone_id' => $zone->id, 'zone_wholesale_amount' => $amount];
     }
 
     /**
@@ -254,7 +353,7 @@ class Zone extends Model
      */
     public function getApproxMonthlyBillAttribute(): float
     {
-        return (float) $this->subscribers()
+        return (float) Subscriber::forZone($this)
             ->join('packages', 'subscribers.package_id', '=', 'packages.id')
             ->sum('packages.price');
     }
@@ -267,24 +366,32 @@ class Zone extends Model
         ?string $reason = null,
         ?string $doneBy = null,
         ?string $withdrawDate = null,
-        ?float $odAfterWithdraw = null
+        ?float $odAfterWithdraw = null,
+        bool $clearWithdrawDate = false,
     ): ZoneOverdraftHistory {
-        $oldLimit = (float) $this->overdraft_limit;
+        $history = DB::transaction(function () use ($newLimit, $reason, $doneBy, $withdrawDate, $odAfterWithdraw, $clearWithdrawDate): ZoneOverdraftHistory {
+            $zone = static::query()->lockForUpdate()->findOrFail($this->id);
+            $schedule = [
+                'od_after_withdraw' => $odAfterWithdraw ?? $zone->od_after_withdraw ?? 0.00,
+                'withdraw_date' => $clearWithdrawDate ? null : ($withdrawDate ?? $zone->withdraw_date),
+            ];
+            $history = $zone->overdraftHistories()->create([
+                'old_od' => $zone->overdraft_limit,
+                'new_od' => $newLimit,
+                ...$schedule,
+                'done_by' => $doneBy ?? 'Admin',
+                'remarks' => $reason,
+            ]);
 
-        $history = $this->overdraftHistories()->create([
-            'old_od' => $oldLimit,
-            'new_od' => $newLimit,
-            'od_after_withdraw' => $odAfterWithdraw ?? 0.00,
-            'withdraw_date' => $withdrawDate,
-            'done_by' => $doneBy ?? 'Admin',
-            'remarks' => $reason,
-        ]);
+            $zone->update([
+                'overdraft_limit' => $newLimit,
+                ...$schedule,
+            ]);
 
-        $this->update([
-            'overdraft_limit' => $newLimit,
-            'od_after_withdraw' => $odAfterWithdraw ?? $this->od_after_withdraw ?? 0.00,
-            'withdraw_date' => $withdrawDate ?? $this->withdraw_date,
-        ]);
+            return $history;
+        });
+
+        $this->refresh();
 
         return $history;
     }
@@ -302,7 +409,7 @@ class Zone extends Model
      */
     public function addPayment(array $data, ?string $entryBy = null): ZonePayment
     {
-        $amount = (float) $data['amount'];
+        $amount = $data['amount'] ?? null;
         $bank = $data['bank_name'] ?? ($data['bank'] ?? ($data['cheque_bank'] ?? null));
         $receivedBy = $data['received_by'] ?? ($entryBy ?? 'Admin');
 
@@ -322,7 +429,7 @@ class Zone extends Model
             'remarks' => $data['remarks'] ?? null,
         ]);
 
-        $this->update(['balance' => $this->balance + $amount]);
+        $this->refresh();
 
         return $payment;
     }
@@ -347,7 +454,7 @@ class Zone extends Model
         }
 
         if ($this->pop_id) {
-            $user = User::where('pop_id', $this->pop_id)->first();
+            $user = User::where('pop_id', $this->pop_id)->where('role', 'Operations')->get()->first(fn (User $candidate): bool => $candidate->operatorZone()?->id === $this->id);
             if ($user) {
                 return $user;
             }
@@ -363,8 +470,10 @@ class Zone extends Model
             'role' => 'Operations',
             'status' => $this->status === 'inactive' ? 'deactivated' : 'active',
             'pop_id' => $this->pop_id,
-            'password' => $this->password ?: Hash::make('Admin@Emon@2026#'),
-            'plain_password_hint' => $this->plain_password_hint ?: 'Admin@Emon@2026#',
+            'reseller_staff' => true,
+            'staff_zone_id' => $this->id,
+            'password' => $this->password ?: Hash::make(Str::random(64)),
+            'plain_password_hint' => $this->plain_password_hint,
             'menu_permissions' => $this->menu_permissions ?? ['dashboard', 'subscribers', 'tickets', 'payments'],
             'action_permissions' => $this->action_permissions ?? ['add_subscriber', 'renew_subscriber', 'check_laser'],
             'account_heads' => $this->account_heads ?? [],

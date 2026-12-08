@@ -92,7 +92,7 @@ class AccountingSeeder extends Seeder
                 'user_id' => $adminUser?->id,
                 'pop_id' => $mainPop?->id,
                 'current_balance' => 263565.00,
-                'cash_limit' => 500000.00,
+                'cash_limit' => 0.00,
                 'account_head_id' => $cashHead?->id,
             ],
             [
@@ -101,7 +101,7 @@ class AccountingSeeder extends Seeder
                 'user_id' => $firozUser?->id,
                 'pop_id' => $mainPop?->id,
                 'current_balance' => 20564.00,
-                'cash_limit' => 50000.00,
+                'cash_limit' => 0.00,
                 'account_head_id' => $cashHead?->id,
             ],
             [
@@ -110,7 +110,7 @@ class AccountingSeeder extends Seeder
                 'user_id' => $adminUser?->id,
                 'pop_id' => $mainPop?->id,
                 'current_balance' => 2252452.00,
-                'cash_limit' => 3000000.00,
+                'cash_limit' => 0.00,
                 'account_head_id' => $cashHead?->id,
             ],
             [
@@ -119,7 +119,7 @@ class AccountingSeeder extends Seeder
                 'user_id' => $durjoyUser?->id,
                 'pop_id' => $mainPop?->id,
                 'current_balance' => 900.00,
-                'cash_limit' => 20000.00,
+                'cash_limit' => 0.00,
                 'account_head_id' => $cashHead?->id,
             ],
         ];
@@ -152,7 +152,7 @@ class AccountingSeeder extends Seeder
                 'user_id' => $operatorUser?->id,
                 'pop_id' => $zone->pop_id,
                 'current_balance' => 0.00,
-                'cash_limit' => 50000.00,
+                'cash_limit' => 0.00,
                 'account_head_id' => $cashHead?->id,
                 'is_active' => true,
             ]);

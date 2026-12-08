@@ -26,6 +26,7 @@ class Voucher extends Model
         'description',
         'pop_id',
         'subscriber_id',
+        'corporate_invoice_id',
         'zone_id',
     ];
 

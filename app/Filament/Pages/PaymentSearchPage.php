@@ -2,7 +2,7 @@
 
 namespace App\Filament\Pages;
 
-use App\Models\Payment;
+use App\Filament\Resources\PaymentResource;
 use App\Models\Pop;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -22,7 +22,7 @@ class PaymentSearchPage extends Page implements HasForms
 
     protected static ?string $navigationLabel = 'Payment Search';
 
-    protected static ?int $navigationSort = 6;
+    protected static ?int $navigationSort = 7;
 
     protected static string $view = 'filament.pages.payment-search-page';
 
@@ -30,7 +30,7 @@ class PaymentSearchPage extends Page implements HasForms
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('reports') || $user?->hasActionPermission('view_reports')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('payment_search', $user->hasActionPermission('view_reports'))) ?? false;
     }
 
     public ?array $data = [];
@@ -55,7 +55,9 @@ class PaymentSearchPage extends Page implements HasForms
                 Forms\Components\DatePicker::make('to_date')->label('To Date'),
                 Forms\Components\Select::make('pop_id')
                     ->label('Filter POP')
-                    ->options(Pop::pluck('name', 'id'))
+                    ->options(fn () => Auth::user()->isMainPop()
+                        ? Pop::pluck('name', 'id')
+                        : Auth::user()->operatorZone()?->customerPops()->pluck('name', 'id') ?? [])
                     ->placeholder('All POPs'),
                 Forms\Components\Select::make('payment_method')
                     ->label('Payment Method')
@@ -81,10 +83,12 @@ class PaymentSearchPage extends Page implements HasForms
 
     public function search(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $this->searched = true;
         $state = $this->form->getState();
 
-        $query = Payment::with(['subscriber.pop', 'invoice']);
+        $query = PaymentResource::getEloquentQuery()->with(['subscriber.pop', 'invoice']);
 
         if (! empty($state['from_date'])) {
             $query->whereDate('payment_date', '>=', $state['from_date']);

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CashAccountLedgerExportController;
 use App\Http\Controllers\CustomerPortalController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\SubscriberExportController;
@@ -21,18 +22,15 @@ Route::post('/portal', [CustomerPortalController::class, 'lookup'])->name('porta
 
 // Legacy maXim ISP Billing URL Compatibility Route
 Route::match(['get', 'post'], '/mainPage.jsp', function (Request $request) {
-    $linkname = $request->query('linkname') ?: $request->input('linkname');
+    $linkname = $request->input('linkname');
+    $panel = $request->user() && ! $request->user()->isMainPop() ? 'zone' : 'admin';
     $popId = $request->query('pops') ?: $request->input('pops');
     $billCycle = $request->query('bill_cycle') ?: $request->input('bill_cycle');
     $filter = $request->query('s_exp') ?: $request->input('s_exp');
 
-    if ($linkname === 'unauthuser') {
-        return redirect('/admin/unauthorized-customers-page');
-    }
-
-    if (in_array($linkname, ['listicustomers0', 'listcust-2'], true)) {
+    if (in_array($linkname, ['listicustomers0', 'listcust-2', 'listicustomers'], true)) {
         $params = [];
-        if ($linkname === 'listcust-2') {
+        if (in_array($linkname, ['listcust-2', 'listicustomers'], true)) {
             $params['viewMode'] = 'list';
         }
         if ($popId && $popId !== '-1') {
@@ -45,10 +43,31 @@ Route::match(['get', 'post'], '/mainPage.jsp', function (Request $request) {
             $params['matrixFilter'] = $filter;
         }
 
-        return redirect()->route('filament.admin.resources.subscribers.index', $params);
+        return redirect()->route("filament.{$panel}.resources.subscribers.index", $params);
     }
 
-    return redirect('/admin');
+    $destination = match ($linkname) {
+        'panels' => 'pages.dashboard',
+        'unauthuser' => 'pages.unauthorized-customers-page',
+        'addreseller' => 'resources.zones.create',
+        'listreseller' => 'resources.zones.index',
+        'reselleruc' => 'pages.zone-customer-summary',
+        'resellerpayrep' => 'resources.zone-payments.index',
+        'addicustomer' => 'resources.subscribers.create',
+        'searchicustomer' => 'resources.subscribers.index',
+        'onlineuser2' => 'pages.online-users-page',
+        'icustomerpayments-2' => 'resources.payments.index',
+        'listCorp' => 'resources.corporate-customers.index',
+        'create_ticket' => 'pages.create-ticket-page',
+        'list_ticket' => 'resources.tickets.index',
+        'list_sq_tkt' => 'resources.sales-queries.index',
+        'list_sms' => 'resources.sms-logs.index',
+        'oltdash' => 'pages.olt-dashboard-page',
+        'tasks' => 'resources.tasks.index',
+        default => null,
+    };
+
+    return $destination ? redirect()->route("filament.{$panel}.{$destination}") : redirect("/{$panel}");
 });
 
 // Friendly aliases for unauthorized customers page
@@ -65,14 +84,19 @@ Route::get('/payments/{payment}/print', [ReceiptController::class, 'printPayment
 
 // SDT / Zone, User & Customer CSV Exports & Zone Impersonation
 Route::middleware(['auth'])->group(function () {
+    Route::get('/cash-bank-accounts/{account}/ledger/export/{format}', CashAccountLedgerExportController::class)
+        ->whereNumber('account')->whereIn('format', ['csv', 'xlsx'])->name('cash-accounts.ledger.export');
     Route::get('/subscribers/export/csv', [SubscriberExportController::class, 'exportSubscribers'])->name('subscribers.export-csv');
+    Route::get('/subscribers/export/dis', [SubscriberExportController::class, 'exportDisReport'])->name('subscribers.export-dis');
     Route::get('/subscribers/{subscriber}/live-traffic', [SubscriberTrafficController::class, 'getLiveTraffic'])->name('subscribers.live-traffic');
     Route::get('/zones/export/csv', [ZoneExportController::class, 'exportZones'])->name('zones.export-csv');
+    Route::get('/zones/export/xlsx', [ZoneExportController::class, 'exportZones'])->defaults('format', 'xlsx')->name('zones.export-xlsx');
     Route::get('/zone-payments/export/csv', [ZoneExportController::class, 'exportPayments'])->name('zone-payments.export-csv');
     Route::get('/users/export/csv', [UserExportController::class, 'exportUsers'])->name('users.export-csv');
 
     // Zone & Operator Impersonation
     Route::get('/admin/zones/{zone}/login', [ZoneImpersonationController::class, 'login'])->name('zone.login');
-    Route::get('/admin/users/{user}/login', [ZoneImpersonationController::class, 'impersonateUser'])->name('user.impersonate');
+    Route::post('/users/{user}/login', [ZoneImpersonationController::class, 'impersonateUser'])->name('user.impersonate');
+    Route::post('/users/leave-preview', [ZoneImpersonationController::class, 'leaveStaff'])->name('user.leave-preview');
     Route::get('/admin/leave-zone', [ZoneImpersonationController::class, 'leave'])->name('zone.leave');
 });

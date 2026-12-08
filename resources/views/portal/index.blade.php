@@ -8,20 +8,67 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
+        main h2, main h3 { font-family: 'Iowan Old Style', Georgia, serif; }
+
+        @media screen and (max-width: 639px) {
+            header .portal-header {
+                min-height: 4rem;
+                height: auto;
+                gap: 0.75rem;
+                padding-block: 0.5rem;
+            }
+
+            .portal-header > div {
+                min-width: 0;
+            }
+
+            .portal-header > div > div:first-child {
+                flex-shrink: 0;
+                width: 2rem;
+                height: 2rem;
+            }
+
+            .portal-header h1 {
+                font-size: 1rem;
+            }
+
+            .portal-header > a {
+                display: flex;
+                align-items: center;
+                flex-shrink: 0;
+                min-height: 2.75rem;
+            }
+
+            main .portal-search {
+                padding: 1.5rem 1rem;
+            }
+
+            .portal-search input {
+                width: 100%;
+                min-width: 0;
+                font-size: 1rem;
+            }
+
+            .portal-account-heading {
+                flex-wrap: wrap;
+                gap: 0.75rem;
+                overflow-wrap: anywhere;
+            }
+        }
     </style>
 </head>
 <body class="bg-slate-50 min-h-screen text-slate-800">
 
     <!-- Top Navigation -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div class="portal-header max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex items-center justify-between">
             <div class="flex items-center space-x-3">
                 <div class="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black text-xl shadow-md shadow-blue-500/20">
                     ⚡
                 </div>
                 <div>
                     <h1 class="text-lg font-bold text-slate-900 leading-tight">SIGNAL BROADBAND</h1>
-                    <p class="text-xs text-slate-500 font-medium">Customer Self-Care & Fiber Diagnostic</p>
+                    <p class="text-sm text-slate-500 font-medium">Customer Self-Care & Fiber Diagnostic</p>
                 </div>
             </div>
             <a href="/admin" class="text-xs font-semibold text-blue-600 hover:text-blue-700 bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-100 transition">
@@ -32,15 +79,15 @@
 
     <main class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <!-- Search Section -->
-        <div class="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl p-8 sm:p-12 text-white shadow-xl shadow-blue-500/10 mb-10">
+        <div class="portal-search bg-gradient-to-br from-blue-600 to-indigo-700 rounded-3xl p-8 sm:p-12 text-white shadow-xl shadow-blue-500/10 mb-10">
             <div class="max-w-2xl mx-auto text-center">
                 <span class="inline-block bg-blue-500/30 text-blue-100 text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider mb-3">
                     Check Bill, Expiry & Signal
                 </span>
-                <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight mb-4">
+                <h2 class="text-3xl sm:text-5xl font-bold leading-tight tracking-tight mb-4">
                     Check Your Broadband Connection Status
                 </h2>
-                <p class="text-blue-100 text-sm sm:text-base mb-8">
+                <p class="text-blue-100 text-base sm:text-lg leading-relaxed mb-8">
                     Enter your PPPoE User ID (e.g. <span class="underline font-semibold">hasan_10m</span>) or registered phone number below:
                 </p>
 
@@ -51,12 +98,12 @@
                         name="query" 
                         value="{{ $search ?? '' }}" 
                         placeholder="Enter Username or Phone Number..." 
-                        class="flex-1 px-4 py-3.5 rounded-xl text-slate-900 bg-white placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-blue-400/50 shadow-inner font-medium text-sm"
+                        class="flex-1 px-4 py-3.5 rounded-xl text-slate-900 bg-white placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-blue-400/50 shadow-inner font-medium text-base"
                         required
                     >
                     <button 
                         type="submit" 
-                        class="px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-sm transition shadow-lg shadow-black/20 flex items-center justify-center space-x-2"
+                        class="px-6 py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-base transition shadow-lg shadow-black/20 flex items-center justify-center space-x-2"
                     >
                         <span>Check Status</span>
                         <span>&rarr;</span>
@@ -72,10 +119,10 @@
                     
                     <!-- Account & Validity Card -->
                     <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm md:col-span-2">
-                        <div class="flex items-start justify-between mb-6">
+                        <div class="portal-account-heading flex items-start justify-between mb-6">
                             <div>
                                 <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Account Profile</span>
-                                <h3 class="text-xl font-bold text-slate-900 mt-1">{{ $subscriber->name }}</h3>
+                                <h3 class="text-2xl font-bold text-slate-900 mt-1">{{ $subscriber->name }}</h3>
                                 <p class="text-sm text-slate-500">User ID: <span class="font-mono font-semibold text-slate-700">{{ $subscriber->pppoe_username }}</span> &bull; {{ $subscriber->phone }}</p>
                             </div>
                             <div>
@@ -98,7 +145,7 @@
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
                             <div class="bg-slate-50 rounded-xl p-4">
-                                <span class="text-xs text-slate-500 font-medium">Subscribed Plan</span>
+                                <span class="text-sm text-slate-500 font-medium">Subscribed Plan</span>
                                 <div class="text-lg font-extrabold text-slate-900 mt-0.5">{{ $subscriber->package->name }}</div>
                                 <div class="text-xs text-blue-600 font-semibold mt-1">
                                     {{ $subscriber->package->download_speed }} Download / {{ $subscriber->package->upload_speed }} Upload
@@ -106,7 +153,7 @@
                             </div>
 
                             <div class="bg-slate-50 rounded-xl p-4">
-                                <span class="text-xs text-slate-500 font-medium">Validity / Expiry Date</span>
+                                <span class="text-sm text-slate-500 font-medium">Validity / Expiry Date</span>
                                 <div class="text-lg font-extrabold text-slate-900 mt-0.5">
                                     {{ $subscriber->expiry_date ? $subscriber->expiry_date->format('d M Y') : 'N/A' }}
                                 </div>
@@ -148,7 +195,7 @@
                                     </div>
                                 </div>
                             @else
-                                <div class="py-8 text-center text-slate-400 text-xs font-medium">
+                                <div class="py-8 text-center text-slate-400 text-sm font-medium">
                                     No ONU mapped to this customer account.
                                 </div>
                             @endif
@@ -159,8 +206,8 @@
                 <!-- Recent Invoices Table -->
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-10">
                     <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-                        <h3 class="text-base font-bold text-slate-900">Billing & Payment Invoices</h3>
-                        <span class="text-xs text-slate-500 font-medium">Showing recent invoices</span>
+                        <h3 class="text-xl font-bold text-slate-900">Billing & Payment Invoices</h3>
+                        <span class="text-sm text-slate-500 font-medium">Showing recent invoices</span>
                     </div>
 
                     @if($invoices->isNotEmpty())
@@ -189,7 +236,7 @@
                                                 @endif
                                             </td>
                                             <td class="px-6 py-4 text-right">
-                                                <a href="/invoices/{{ $inv->id }}/print" target="_blank" class="text-xs font-semibold text-blue-600 hover:text-blue-800 underline">
+                                                <a href="{{ \Illuminate\Support\Facades\URL::temporarySignedRoute('invoices.print', now()->addMinutes(15), ['invoice' => $inv]) }}" target="_blank" class="text-xs font-semibold text-blue-600 hover:text-blue-800 underline">
                                                     View Receipt &rarr;
                                                 </a>
                                             </td>
@@ -209,7 +256,7 @@
                 <!-- Not Found Alert -->
                 <div class="bg-rose-50 border border-rose-200 rounded-2xl p-6 text-center max-w-lg mx-auto">
                     <div class="text-rose-600 font-bold text-base mb-1">No Account Found</div>
-                    <p class="text-xs text-rose-700">We could not find any subscriber matching "<span class="font-semibold">{{ $search }}</span>". Please double-check your username or contact support.</p>
+                    <p class="text-sm text-rose-700">We could not find any subscriber matching "<span class="font-semibold">{{ $search }}</span>". Please double-check your username or contact support.</p>
                 </div>
             @endif
         @endif

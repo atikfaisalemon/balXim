@@ -19,7 +19,7 @@ class SessionLogPage extends Page
 
     protected static ?string $title = 'PPPoE Active Sessions & MikroTik Monitor';
 
-    protected static ?int $navigationSort = 10;
+    protected static ?int $navigationSort = 9;
 
     protected static string $view = 'filament.pages.session-log-page';
 

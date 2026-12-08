@@ -105,6 +105,24 @@ class BillingAndPaymentTest extends TestCase
         ]);
     }
 
+    public function test_partial_payment_preserves_expiry_until_the_invoice_is_paid(): void
+    {
+        $billingService = app(BillingService::class);
+        $invoice = $billingService->generateInvoice($this->subscriber);
+        $expiry = $this->subscriber->expiry_date->toDateString();
+
+        $billingService->collectPayment(invoice: $invoice, amount: 200);
+        $this->assertSame('partial', $invoice->fresh()->status);
+        $this->assertSame(400.0, $invoice->outstandingAmount());
+        $this->assertSame($expiry, $this->subscriber->fresh()->expiry_date->toDateString());
+
+        $billingService->collectPayment(invoice: $invoice, amount: 400);
+
+        $this->assertTrue($invoice->fresh()->isPaid());
+        $this->assertSame(0.0, $invoice->outstandingAmount());
+        $this->assertTrue($this->subscriber->fresh()->expiry_date->isFuture());
+    }
+
     public function test_generate_invoices_command_creates_invoices_for_subscribers(): void
     {
         $this->artisan('isp:generate-invoices')

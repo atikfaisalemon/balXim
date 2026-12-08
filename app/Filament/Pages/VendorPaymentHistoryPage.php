@@ -20,7 +20,7 @@ class VendorPaymentHistoryPage extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'My Payment History';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 1;
 
     protected static string $view = 'filament.pages.vendor-payment-history-page';
 

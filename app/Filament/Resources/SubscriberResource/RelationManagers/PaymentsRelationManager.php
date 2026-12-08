@@ -6,6 +6,7 @@ use App\Models\Payment;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 
 class PaymentsRelationManager extends RelationManager
 {
@@ -14,6 +15,12 @@ class PaymentsRelationManager extends RelationManager
     protected static ?string $title = 'Payment Collections Ledger';
 
     protected static ?string $icon = 'heroicon-o-banknotes';
+
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return (auth()->user()?->hasAnyActionPermission('view_customer_payment_history', 'view_reports') ?? false)
+            && parent::canViewForRecord($ownerRecord, $pageClass);
+    }
 
     public function table(Table $table): Table
     {

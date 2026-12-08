@@ -21,7 +21,7 @@ class ConnectionLinkInfoPage extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Conn Link Info';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 5;
 
     protected static string $view = 'filament.pages.connection-link-info-page';
 
@@ -29,13 +29,13 @@ class ConnectionLinkInfoPage extends Page implements HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('reports') || $user?->hasActionPermission('link_info_edit')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('connection_link_info', $user->hasActionPermission('link_info_edit'))) ?? false;
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(Subscriber::query()->with(['pop', 'box', 'onu', 'package'])->latest('id'))
+            ->query(Subscriber::visibleTo(Auth::user())->with(['pop', 'box', 'onu', 'package'])->latest('id'))
             ->columns([
                 Tables\Columns\TextColumn::make('customer_id')->label('Customer ID')->weight('bold')->color('primary')->searchable(),
                 Tables\Columns\TextColumn::make('name')->label('First Name')->searchable(),
@@ -59,7 +59,9 @@ class ConnectionLinkInfoPage extends Page implements HasTable
             ->filters([
                 Tables\Filters\SelectFilter::make('pop_id')
                     ->label('POP')
-                    ->options(Pop::pluck('name', 'id')),
+                    ->options(fn () => Auth::user()->isMainPop()
+                        ? Pop::pluck('name', 'id')
+                        : Auth::user()->operatorZone()?->customerPops()->pluck('name', 'id') ?? []),
             ]);
     }
 }

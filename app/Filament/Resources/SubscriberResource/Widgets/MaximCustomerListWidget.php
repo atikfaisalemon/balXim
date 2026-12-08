@@ -2,11 +2,14 @@
 
 namespace App\Filament\Resources\SubscriberResource\Widgets;
 
+use App\Filament\Resources\SubscriberResource;
 use App\Models\Pop;
 use App\Models\Subscriber;
 use App\Models\Zone;
 use Filament\Widgets\Widget;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 
 class MaximCustomerListWidget extends Widget
@@ -19,6 +22,7 @@ class MaximCustomerListWidget extends Widget
 
     protected int|string|array $columnSpan = 'full';
 
+    #[Locked]
     public ?int $selectedOwner = null;
 
     /**
@@ -49,14 +53,12 @@ class MaximCustomerListWidget extends Widget
         $this->activeFilter = request()->query('matrixFilter');
         $this->activeFilterPopId = request()->query('matrixPopId') ? (int) request()->query('matrixPopId') : null;
         $this->activeBillCycle = request()->query('matrixBillCycle') ? (int) request()->query('matrixBillCycle') : null;
-        if ($this->activeFilterPopId) {
-            $this->selectedOwner = $this->activeFilterPopId;
-        }
         $this->resolveFilterLabel();
     }
 
     public function togglePopExpand(int $popId): void
     {
+        abort_unless($this->summaryPops($this->summaryZone())->whereKey($popId)->exists(), 404);
         $this->expandedPops[$popId] = ! ($this->expandedPops[$popId] ?? false);
     }
 
@@ -65,21 +67,29 @@ class MaximCustomerListWidget extends Widget
         $this->expandedPops = [];
     }
 
-    public function selectOwner(?string $popId = null): void
+    public function selectOwner(?int $zoneId = null): void
     {
-        $this->selectedOwner = $popId !== null && $popId !== '' ? (int) $popId : null;
-        $this->activeFilterPopId = $this->selectedOwner;
-        $this->resolveFilterLabel();
-        $this->dispatch('owner-selected', popId: $this->selectedOwner);
+        abort_unless(Auth::user()?->canAccessAllCustomerOwners(), 403);
+
+        $this->selectedOwner = $zoneId === null ? null : Zone::findOrFail($zoneId)->id;
+        $this->reset('expandedPops', 'activeFilter', 'activeFilterPopId', 'activeBillCycle', 'activeFilterLabel');
     }
 
     public function applyFilter(string $filter, ?int $popId = null, ?int $billCycle = null): void
     {
+        $zone = $this->summaryZone();
+        $availablePops = $this->summaryPops($zone);
+        if ($popId !== null) {
+            abort_unless($availablePops->whereKey($popId)->exists(), 404);
+        } elseif ($zone === null) {
+            $popId = $availablePops->value('pops.id');
+        }
+
         $this->activeFilter = $filter;
-        $this->activeFilterPopId = $popId ?? $this->selectedOwner;
+        $this->activeFilterPopId = $popId;
         $this->activeBillCycle = $billCycle;
         $this->resolveFilterLabel();
-        $this->dispatch('matrix-filter-updated', filter: $this->activeFilter, popId: $this->activeFilterPopId, billCycle: $this->activeBillCycle);
+        $this->dispatch('matrix-filter-updated', filter: $this->activeFilter, popId: $this->activeFilterPopId, billCycle: $this->activeBillCycle, zoneId: $zone?->id);
     }
 
     public function clearFilter(): void
@@ -93,14 +103,11 @@ class MaximCustomerListWidget extends Widget
     }
 
     #[On('matrix-filter-updated')]
-    public function syncMatrixFilter(?string $filter = null, ?int $popId = null, ?int $billCycle = null): void
+    public function syncMatrixFilter(?string $filter = null, ?int $popId = null, ?int $billCycle = null, ?int $zoneId = null): void
     {
         $this->activeFilter = $filter;
         $this->activeFilterPopId = $popId;
         $this->activeBillCycle = $billCycle;
-        if ($popId !== null) {
-            $this->selectedOwner = $popId;
-        }
         $this->resolveFilterLabel();
     }
 
@@ -112,12 +119,13 @@ class MaximCustomerListWidget extends Widget
             return;
         }
 
-        $pop = $this->activeFilterPopId ? Pop::with('zone')->find($this->activeFilterPopId) : null;
-        $popName = $pop ? ($pop->zone ? "{$pop->zone->name} ({$pop->name})" : $pop->name) : 'All POPs';
+        $zone = $this->summaryZone();
+        $pop = $this->activeFilterPopId ? $this->summaryPops($zone)->find($this->activeFilterPopId) : null;
+        $popName = $pop?->name ?? $zone?->name ?? 'All POPs';
         $cycleText = $this->activeBillCycle ? " (Cycle Day: {$this->activeBillCycle})" : '';
         $filterNames = [
             'all' => 'All Customers',
-            'ok' => 'Active & Paid (_ OK _)',
+            'ok' => 'Not Expired (_ OK _)',
             'online' => 'Online Users',
             'unpaid' => 'Unpaid / Due',
             'expired' => 'Expired',
@@ -140,100 +148,26 @@ class MaximCustomerListWidget extends Widget
     public function getViewData(): array
     {
         $user = Auth::user();
-        $isZoneOperator = $user && ! $user->isMainPop();
-
-        // 1. Available owners for Select Owner dropdown: list sub-owners (excluding Main POP, which is default)
-        $ownersQuery = Pop::with('zone');
-        if ($isZoneOperator) {
-            $zonePopId = $user->pop_id ?? null;
-            if ($zonePopId) {
-                $ownersQuery->where('id', $zonePopId);
-            }
-        } else {
-            $ownersQuery->where('is_main', false);
-        }
-        $owners = $ownersQuery->orderBy('name')->get()->map(function (Pop $pop) {
-            $zone = $pop->zone;
-            if ($zone) {
-                $resellerId = $zone->reseller_id ?: $zone->sdt_id;
-                $pop->owner_label = $resellerId ? "{$zone->name} ({$resellerId})" : $zone->name;
-            } else {
-                $pop->owner_label = $pop->name;
-            }
-
-            return $pop;
-        });
-
-        // 2. Query POPs to display in the matrix: default is ONLY Main_POP (matches maXim listicustomers0)
-        $popsToDisplayQuery = Pop::query();
-        if ($this->selectedOwner) {
-            $matchedPop = Pop::find($this->selectedOwner);
-            if ($matchedPop) {
-                $popsToDisplayQuery->where('id', $matchedPop->id);
-            } else {
-                $matchedZone = Zone::find($this->selectedOwner);
-                if ($matchedZone) {
-                    $popsToDisplayQuery->where(function ($q) use ($matchedZone) {
-                        $q->where('zone_id', $matchedZone->id);
-                        if ($matchedZone->pop_id) {
-                            $q->orWhere('id', $matchedZone->pop_id);
-                        }
-                    });
-                } else {
-                    $popsToDisplayQuery->where('id', $this->selectedOwner);
-                }
-            }
-        } elseif ($isZoneOperator) {
-            $zonePopId = $user->pop_id ?? null;
-            if ($zonePopId) {
-                $popsToDisplayQuery->where('id', $zonePopId);
-            }
-        } else {
-            $mainPop = Pop::where('is_main', true)->first();
-            if ($mainPop) {
-                $popsToDisplayQuery->where('id', $mainPop->id);
-            } else {
-                $popsToDisplayQuery->where('is_main', true);
-            }
-        }
-
-        // 3. Resolve branding company / owner name (maXim #009900 header)
-        if ($isZoneOperator) {
-            $userZone = Zone::where('pop_id', $user->pop_id)
-                ->orWhere('login_username', $user->username)
-                ->first();
-            $displayName = $userZone?->name ?? $user->pop?->name ?? 'Signal Icon';
-        } elseif ($this->selectedOwner) {
-            $selectedPop = Pop::with('zone')->find($this->selectedOwner);
-            if ($selectedPop) {
-                $displayName = $selectedPop->zone?->name ?? $selectedPop->name;
-            } else {
-                $selectedZone = Zone::find($this->selectedOwner);
-                $displayName = $selectedZone?->name ?? 'Signal Icon';
-            }
-        } else {
-            $displayName = 'Signal Icon';
-        }
-
-        $pops = $popsToDisplayQuery->get();
-        if ($pops->isEmpty()) {
-            $pops = Pop::take(1)->get();
-        }
+        $zone = $this->summaryZone();
+        $pops = $this->summaryPops($zone)->orderBy('name')->get();
+        $displayName = $zone?->name ?? ($user && ! $user->isMainPop() ? $user->pop?->name : null) ?? 'Signal Icon';
 
         $rows = [];
 
         // Live calculation from DB for each POP (if a POP has 0 subscribers, all index counts will be 0)
         foreach ($pops as $pop) {
-            if ($pop->is_main) {
-                $baseQuery = Subscriber::where(function ($q) use ($pop) {
-                    $q->where('pop_id', $pop->id)->orWhereNull('pop_id');
-                });
+            $baseQuery = SubscriberResource::getEloquentQuery()
+                ->when($zone, fn (Builder $customers): Builder => $customers->forZone($zone));
+
+            if ($pop->is_main && ! $zone) {
+                $baseQuery->whereNull('zone_id')->where(fn (Builder $customers) => $customers
+                    ->where('pop_id', $pop->id)->orWhereNull('pop_id'));
             } else {
-                $baseQuery = Subscriber::where('pop_id', $pop->id);
+                $baseQuery->where('pop_id', $pop->id);
             }
 
             $total = (clone $baseQuery)->count();
-            $ok = (clone $baseQuery)->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false)->count();
+            $ok = (clone $baseQuery)->okForCustomerList()->count();
             $online = (clone $baseQuery)->where('is_online', true)->count();
             $unpaid = (clone $baseQuery)->where('balance', '<', 0)->count();
             $expired = (clone $baseQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->count();
@@ -260,7 +194,7 @@ class MaximCustomerListWidget extends Widget
             foreach ($cycleDays as $day) {
                 $cQuery = (clone $baseQuery)->where('billing_cycle_day', $day);
                 $cTotal = (clone $cQuery)->count();
-                $cOk = (clone $cQuery)->where('status', 'active')->where('balance', '>=', 0)->where('is_locked', false)->count();
+                $cOk = (clone $cQuery)->okForCustomerList()->count();
                 $cOnline = (clone $cQuery)->where('is_online', true)->count();
                 $cUnpaid = (clone $cQuery)->where('balance', '<', 0)->count();
                 $cExpired = (clone $cQuery)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now()))->count();
@@ -328,12 +262,36 @@ class MaximCustomerListWidget extends Widget
         ];
 
         return [
-            'owners' => $owners,
+            'owners' => SubscriberResource::customerOwnerOptions(),
+            'summaryZoneId' => $zone?->id,
             'rows' => $rows,
             'grandTotal' => $grandTotal,
             'totalEntries' => count($rows),
             'activeFilterLabel' => $this->activeFilterLabel,
             'displayName' => $displayName,
         ];
+    }
+
+    private function summaryZone(): ?Zone
+    {
+        $user = Auth::user();
+        if (! $user?->isMainPop()) {
+            return $user?->operatorZone();
+        }
+
+        return $this->selectedOwner === null || ! $user->canAccessAllCustomerOwners() ? null : Zone::findOrFail($this->selectedOwner);
+    }
+
+    private function summaryPops(?Zone $zone): Builder
+    {
+        if ($zone) {
+            return $zone->customerPops();
+        }
+
+        $user = Auth::user();
+
+        return $user?->isMainPop()
+            ? Pop::where('is_main', true)
+            : Pop::query()->whereKey($user?->pop_id ?? 0);
     }
 }

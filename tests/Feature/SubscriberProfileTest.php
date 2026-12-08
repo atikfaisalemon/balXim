@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Resources\SubscriberResource\Pages\ViewSubscriber;
 use App\Filament\Resources\SubscriberResource\RelationManagers\InvoicesRelationManager;
 use App\Filament\Resources\SubscriberResource\RelationManagers\PaymentsRelationManager;
+use App\Filament\Resources\UserResource\Pages\ListUsers;
 use App\Models\Area;
 use App\Models\Invoice;
 use App\Models\Package;
@@ -14,6 +15,7 @@ use App\Models\Subscriber;
 use App\Models\TicketTopic;
 use App\Models\User;
 use App\Services\MikrotikService;
+use Database\Seeders\FirozPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -102,6 +104,80 @@ class SubscriberProfileTest extends TestCase
             'payment_date' => now()->subDay(),
             'received_by' => 'Admin',
         ]);
+    }
+
+    public function test_firoz_menu_permissions_block_admin_pages_and_restore_when_granted(): void
+    {
+        $firoz = User::factory()->create(['username' => 'firoz@signalicon', 'status' => 'active']);
+        $this->seed(FirozPermissionsSeeder::class);
+
+        $this->actingAs($firoz->fresh());
+        $this->get(route('filament.admin.resources.users.index'))->assertOk();
+        $this->get(route('filament.admin.resources.users.create'))->assertForbidden();
+        $this->get(route('filament.admin.resources.routers.index'))->assertForbidden();
+        $this->get(route('filament.admin.pages.login-messages-page'))->assertOk();
+        $this->get(route('filament.admin.pages.authenticator-app-page'))->assertOk();
+        $this->get(route('filament.admin.pages.cash-flow-page'))->assertForbidden();
+        $this->get(route('filament.admin.resources.packages.index'))->assertForbidden();
+        $this->get(route('filament.admin.resources.subscribers.index', ['searchCustomers' => 1]))->assertOk();
+        $this->get(route('filament.admin.resources.bank-mappings.index'))->assertOk();
+
+        Livewire::actingAs($this->admin->fresh())->test(ListUsers::class)
+            ->assertTableActionVisible('menuPermissions', $firoz)
+            ->mountTableAction('menuPermissions', $firoz)
+            ->set('mountedTableActionsData.0.menu_permissions', ['list_staff'])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+        $this->assertSame(['list_staff'], $firoz->fresh()->menu_permissions);
+        $this->actingAs($firoz->fresh());
+        $this->get(route('filament.admin.resources.bank-mappings.index'))->assertForbidden();
+        $this->get(route('filament.admin.pages.authenticator-app-page'))->assertForbidden();
+
+        Livewire::actingAs($this->admin->fresh())->test(ListUsers::class)
+            ->mountTableAction('menuPermissions', $firoz)
+            ->set('mountedTableActionsData.0.menu_permissions', ['list_staff', 'bank_mapping'])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+        $this->actingAs($firoz->fresh());
+        $this->get(route('filament.admin.resources.bank-mappings.index'))->assertOk();
+    }
+
+    public function test_revoking_firoz_cash_receive_permission_leaves_recharge_available(): void
+    {
+        $firoz = User::factory()->create(['username' => 'firoz@signalicon', 'status' => 'active']);
+        $this->seed(FirozPermissionsSeeder::class);
+        $record = ['record' => $this->subscriber->getRouteKey()];
+
+        Livewire::actingAs($firoz->fresh())->test(ViewSubscriber::class, $record)
+            ->assertActionVisible('recharge')
+            ->assertActionVisible('receivePayment')
+            ->assertActionVisible('smsReport')
+            ->assertActionHidden('smsCustomer')
+            ->assertActionHidden('changePackage')
+            ->assertActionHidden('editIpAddress');
+
+        Livewire::actingAs($this->admin->fresh())->test(ListUsers::class)
+            ->assertTableActionVisible('actionPermissions', $firoz)
+            ->mountTableAction('actionPermissions', $firoz)
+            ->set('mountedTableActionsData.0.action_permissions', ['renew_subscriber'])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+        $this->assertSame(['renew_subscriber'], $firoz->fresh()->action_permissions);
+
+        Livewire::actingAs($firoz->fresh())->test(ViewSubscriber::class, $record)
+            ->assertActionVisible('recharge')
+            ->assertActionHidden('receivePayment')
+            ->call('executeReceivePayment', $this->subscriber->id, 100)
+            ->assertForbidden();
+        $this->assertDatabaseMissing('payments', ['subscriber_id' => $this->subscriber->id, 'amount' => 100]);
+
+        Livewire::actingAs($this->admin->fresh())->test(ListUsers::class)
+            ->mountTableAction('actionPermissions', $firoz)
+            ->set('mountedTableActionsData.0.action_permissions', ['renew_subscriber', 'add_payment'])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        Livewire::actingAs($firoz->fresh())->test(ViewSubscriber::class, $record)->assertActionVisible('receivePayment');
     }
 
     public function test_subscriber_profile_page_renders_with_full_details(): void

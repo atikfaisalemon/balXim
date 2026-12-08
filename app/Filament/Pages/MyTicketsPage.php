@@ -30,7 +30,7 @@ class MyTicketsPage extends Page implements HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('tickets') || $user?->hasActionPermission('create_ticket') || $user?->hasActionPermission('close_ticket')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('list_my_tickets', $user->hasActionPermission('create_ticket') || $user->hasActionPermission('close_ticket'))) ?? false;
     }
 
     public function table(Table $table): Table

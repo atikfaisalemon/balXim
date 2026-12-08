@@ -6,7 +6,8 @@ use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Widgets\IspOverviewWidget;
 use App\Filament\Widgets\MaximLiveStatusWidget;
-use App\Http\Middleware\RedirectZoneOperator;
+use App\Http\Middleware\AuthorizeStaffMenu;
+use App\Http\Middleware\RedirectToAssignedPanel;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -121,8 +122,9 @@ class AdminPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->authMiddleware([
+                RedirectToAssignedPanel::class,
                 Authenticate::class,
-                RedirectZoneOperator::class,
-            ]);
+                AuthorizeStaffMenu::class,
+            ], isPersistent: true);
     }
 }

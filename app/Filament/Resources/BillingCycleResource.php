@@ -22,7 +22,7 @@ class BillingCycleResource extends Resource
 
     protected static ?string $navigationLabel = 'Billing Cycle';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 10;
 
     public static function canViewAny(): bool
     {

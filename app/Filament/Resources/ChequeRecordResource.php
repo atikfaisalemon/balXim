@@ -15,7 +15,9 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class ChequeRecordResource extends Resource
 {
@@ -33,7 +35,7 @@ class ChequeRecordResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('cheque_report')) ?? false;
     }
 
     public static function getEloquentQuery(): Builder
@@ -41,11 +43,51 @@ class ChequeRecordResource extends Resource
         $query = parent::getEloquentQuery()->latest('cheque_date');
         $user = Auth::user();
 
-        if ($user && ! $user->isMainPop()) {
-            $query->where('pop_id', $user->pop_id);
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
         }
 
-        return $query;
+        if ($user->isMainPop()) {
+            return $query->where(fn (Builder $cheques) => $cheques
+                ->whereHas('cashBankAccount', fn (Builder $account) => $account->availableTo($user))
+                ->orWhere(fn (Builder $unlinked) => $unlinked->whereNull('cash_bank_account_id')
+                    ->when(! $user->canManageMainBankMappings(), fn (Builder $records) => $records->where('created_by', $user->id))
+                    ->where(fn (Builder $main) => $main->whereNull('pop_id')
+                        ->orWhereHas('pop', fn (Builder $pop) => $pop->where('is_main', true)))));
+        }
+
+        return $query->whereIn('pop_id', $user->operatorZone()?->customerPops()->select('id') ?? [])
+            ->where(fn (Builder $cheques) => $cheques->where(fn (Builder $unlinked) => $unlinked->whereNull('cash_bank_account_id')
+                ->when(! $user->managedZone, fn (Builder $records) => $records->where('created_by', $user->id)))
+                ->orWhereHas('cashBankAccount', fn (Builder $account) => $account->availableTo($user)));
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = Auth::user();
+
+        return $user?->isMainPop() && ($user->canManageMainBankMappings() || static::depositAccounts()->exists());
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canPostCheque($record) && ! $record->zone_payment_id;
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record);
+    }
+
+    private static function canPostCheque(ChequeRecord $record, string $permission = 'can_deposit'): bool
+    {
+        return static::canCreate() && ($record->cash_bank_account_id === null
+            || CashBankAccount::active()->availableTo(Auth::user(), $permission)->whereKey($record->cash_bank_account_id)->exists());
+    }
+
+    private static function depositAccounts(): Builder
+    {
+        return CashBankAccount::active()->availableTo(Auth::user(), 'can_deposit')->whereIn('type', ['bank', 'cash']);
     }
 
     public static function form(Form $form): Form
@@ -98,7 +140,8 @@ class ChequeRecordResource extends Resource
 
                         Forms\Components\Select::make('cash_bank_account_id')
                             ->label('Deposit Bank Account')
-                            ->options(CashBankAccount::whereIn('type', ['bank', 'cash'])->pluck('name', 'id'))
+                            ->options(fn () => static::depositAccounts()->pluck('name', 'id'))
+                            ->in(fn (): array => static::depositAccounts()->pluck('id')->all())
                             ->searchable()
                             ->preload()
                             ->nullable(),
@@ -117,7 +160,8 @@ class ChequeRecordResource extends Resource
 
                         Forms\Components\Select::make('pop_id')
                             ->label('POP')
-                            ->options(Pop::pluck('name', 'id'))
+                            ->options(fn () => Pop::where('is_main', true)->pluck('name', 'id'))
+                            ->in(fn (): array => Pop::where('is_main', true)->pluck('id')->all())
                             ->searchable()
                             ->preload()
                             ->nullable(),
@@ -207,14 +251,16 @@ class ChequeRecordResource extends Resource
             ->actions([
                 // 1. Mark Deposited Action
                 Tables\Actions\Action::make('mark_deposited')
+                    ->authorize(fn (ChequeRecord $record): bool => static::canPostCheque($record))
                     ->label('Deposit')
                     ->icon('heroicon-o-arrow-up-tray')
                     ->color('info')
-                    ->visible(fn (ChequeRecord $record) => $record->status === 'received')
+                    ->visible(fn (ChequeRecord $record) => $record->status === 'received' && ! $record->zone_payment_id)
                     ->form([
                         Forms\Components\Select::make('cash_bank_account_id')
                             ->label('Deposit to Bank Account')
-                            ->options(CashBankAccount::pluck('name', 'id'))
+                            ->options(fn () => static::depositAccounts()->pluck('name', 'id'))
+                            ->in(fn (): array => static::depositAccounts()->pluck('id')->all())
                             ->required(),
 
                         Forms\Components\DatePicker::make('deposit_date')
@@ -233,36 +279,57 @@ class ChequeRecordResource extends Resource
 
                 // 2. Clear Cheque Action
                 Tables\Actions\Action::make('mark_cleared')
+                    ->authorize(fn (ChequeRecord $record): bool => static::canPostCheque($record))
                     ->label('Clear')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
                     ->visible(fn (ChequeRecord $record) => in_array($record->status, ['received', 'deposited']))
                     ->requiresConfirmation()
                     ->action(function (ChequeRecord $record) {
-                        $bankAccount = $record->cashBankAccount ?? CashBankAccount::first();
+                        DB::transaction(function () use ($record): void {
+                            $cheque = ChequeRecord::query()->lockForUpdate()->findOrFail($record->id);
+                            abort_unless(in_array($cheque->status, ['received', 'deposited'], true), 409);
 
-                        if ($bankAccount) {
-                            app(AccountingService::class)->recordCashIn(
-                                to: $bankAccount,
-                                amount: (float) $record->amount,
-                                notes: "Cheque Cleared: #{$record->cheque_no} ({$record->bank_name}) from {$record->customer_name}",
-                                by: Auth::user()
-                            );
-                        }
+                            if ($cheque->zone_payment_id) {
+                                $voucher = app(AccountingService::class)->syncZonePaymentCollection($cheque->zonePayment);
+                                abort_unless($voucher, 422, 'Set up a main-panel receiving account before clearing this cheque.');
+                                $cheque->cash_bank_account_id = $voucher->to_account_id;
+                            } else {
+                                $bankAccount = static::depositAccounts()
+                                    ->when($cheque->cash_bank_account_id, fn (Builder $accounts) => $accounts->whereKey($cheque->cash_bank_account_id))
+                                    ->orderBy('id')->lockForUpdate()->first();
+                                abort_unless($bankAccount, 422, 'Choose a receiving account with entry permission.');
 
-                        $record->update(['status' => 'cleared']);
+                                app(AccountingService::class)->recordCashIn(
+                                    to: $bankAccount,
+                                    amount: (float) $cheque->amount,
+                                    notes: "Cheque Cleared: #{$cheque->cheque_no} ({$cheque->bank_name}) from {$cheque->customer_name}",
+                                    by: Auth::user()
+                                );
+                            }
+
+                            $cheque->status = 'cleared';
+                            $cheque->save();
+                        });
                         Notification::make()->title('Cheque Cleared and Deposited')->success()->send();
                     }),
 
                 // 3. Bounce Cheque Action
                 Tables\Actions\Action::make('mark_bounced')
+                    ->authorize(fn (ChequeRecord $record): bool => static::canPostCheque($record, 'can_withdraw'))
                     ->label('Bounce')
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
                     ->visible(fn (ChequeRecord $record) => in_array($record->status, ['received', 'deposited']))
                     ->requiresConfirmation()
                     ->action(function (ChequeRecord $record) {
-                        $record->update(['status' => 'bounced']);
+                        DB::transaction(function () use ($record): void {
+                            $cheque = ChequeRecord::query()->lockForUpdate()->findOrFail($record->id);
+                            abort_unless(in_array($cheque->status, ['received', 'deposited'], true), 409);
+
+                            $cheque->zonePayment?->delete();
+                            $cheque->update(['status' => 'bounced']);
+                        });
                         Notification::make()->title('Cheque Marked as Bounced')->danger()->send();
                     }),
 

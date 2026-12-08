@@ -10,6 +10,16 @@ class ListVouchers extends ListRecords
 {
     protected static string $resource = VoucherResource::class;
 
+    protected function authorizeAccess(): void
+    {
+        abort_unless(VoucherResource::canViewAny(), 403);
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeAccess();
+    }
+
     protected function getHeaderActions(): array
     {
         return [

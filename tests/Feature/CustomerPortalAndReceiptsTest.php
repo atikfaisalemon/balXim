@@ -7,6 +7,7 @@ use App\Models\Package;
 use App\Models\Router;
 use App\Models\Subscriber;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -92,7 +93,13 @@ class CustomerPortalAndReceiptsTest extends TestCase
 
     public function test_printable_receipt_loads(): void
     {
-        $response = $this->get("/invoices/{$this->invoice->id}/print");
+        $this->get(route('invoices.print', $this->invoice))->assertNotFound();
+
+        $portal = $this->post('/portal', ['query' => $this->subscriber->pppoe_username]);
+        $document = HTMLDocument::createFromString($portal->getContent());
+        $url = $document->querySelector('a[href*="/invoices/"]')->getAttribute('href');
+
+        $response = $this->get($url);
         $response->assertSuccessful();
         $response->assertSee('INV-TEST-001');
         $response->assertSee('SIGNAL BROADBAND');

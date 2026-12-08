@@ -2,12 +2,14 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\SubscriberResource;
 use App\Models\DistributionBox;
 use App\Models\Package;
 use App\Models\Pop;
 use App\Models\Router;
 use App\Models\Subscriber;
 use App\Models\Zone;
+use App\Services\BillingService;
 use App\Services\MikrotikService;
 use Filament\Forms;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -16,6 +18,7 @@ use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class QuickAddCustomerPage extends Page implements HasForms
 {
@@ -37,7 +40,7 @@ class QuickAddCustomerPage extends Page implements HasForms
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasActionPermission('add_subscriber')) ?? false;
+        return $user?->hasActionPermission('add_subscriber') && $user->hasZoneMenuLinkPermission('quick_add_customer', default: true);
     }
 
     public ?array $data = [];
@@ -47,6 +50,7 @@ class QuickAddCustomerPage extends Page implements HasForms
         $defaultPop = Pop::where('is_main', true)->first() ?? Pop::first();
 
         $this->form->fill([
+            'customer_id' => Subscriber::suggestCustomerId(Auth::user()?->operatorZone()),
             'pop_id' => Auth::user()?->pop_id ?? $defaultPop?->id,
             'connection_type' => 'home_pppoe',
             'pppoe_password' => '123456',
@@ -63,6 +67,13 @@ class QuickAddCustomerPage extends Page implements HasForms
                 Forms\Components\Section::make('Quick Customer Registration')
                     ->description('Rapid subscriber setup for technicians and counter staff.')
                     ->schema([
+                        Forms\Components\TextInput::make('customer_id')
+                            ->label('Customer ID')
+                            ->inputMode('numeric')
+                            ->regex(Subscriber::CUSTOMER_ID_PATTERN)
+                            ->maxLength(50)
+                            ->unique(table: Subscriber::class, column: 'customer_id'),
+
                         Forms\Components\TextInput::make('name')
                             ->label('Full Name')
                             ->required()
@@ -89,7 +100,7 @@ class QuickAddCustomerPage extends Page implements HasForms
 
                         Forms\Components\Select::make('package_id')
                             ->label('Internet Package')
-                            ->options(Package::all()->pluck('name', 'id'))
+                            ->options(fn () => Package::availableForZone(Auth::user()?->operatorZone())->pluck('name', 'id'))
                             ->required()
                             ->searchable()
                             ->preload()
@@ -105,14 +116,16 @@ class QuickAddCustomerPage extends Page implements HasForms
 
                         Forms\Components\Select::make('pop_id')
                             ->label('POP')
-                            ->options(Pop::pluck('name', 'id'))
+                            ->options(fn () => Auth::user()?->isMainPop()
+                                ? Pop::pluck('name', 'id')
+                                : Pop::whereKey(Auth::user()?->pop_id)->pluck('name', 'id'))
                             ->required()
                             ->searchable()
                             ->preload(),
 
                         Forms\Components\Select::make('zone_id')
                             ->label('Zone / SDT')
-                            ->options(Zone::pluck('name', 'id'))
+                            ->options(fn () => Zone::visibleTo(Auth::user())->pluck('name', 'id'))
                             ->searchable()
                             ->preload(),
 
@@ -146,17 +159,28 @@ class QuickAddCustomerPage extends Page implements HasForms
 
     public function create(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $state = $this->form->getState();
+        $user = Auth::user();
+        if (! $user->isMainPop()) {
+            $state['pop_id'] = $user->pop_id;
+            $state['zone_id'] = $user->operatorZone()?->id;
+            if (! $user->hasActionPermission('add_payment')) {
+                $state['paid_amount'] = 0;
+            }
+        }
 
         $pop = ! empty($state['pop_id']) ? Pop::find($state['pop_id']) : null;
-        $prefix = $pop?->customer_prefix ?? 'CUST';
-        $customerId = strtoupper($prefix).'-'.strtoupper(substr(md5(uniqid((string) mt_rand(), true)), 0, 5));
+        $customerId = filled($state['customer_id'] ?? null) ? $state['customer_id'] : Subscriber::suggestCustomerId($user->operatorZone());
 
         $package = Package::find($state['package_id']);
-        $validityDays = $package?->validity_days ?? 30;
-        $expiryDate = now()->addDays($validityDays);
+        $cycleDay = array_key_first(SubscriberResource::billingCycleDayOptions())
+            ?? throw ValidationException::withMessages(['data.billing_cycle_day' => 'No billing days are available for this reseller.']);
+        $daysInMonth = (int) now()->format('t');
+        $expiryDate = now()->copy()->day(min($cycleDay, $daysInMonth))->startOfDay();
 
-        $subscriber = Subscriber::create([
+        $registration = [
             'customer_id' => $customerId,
             'name' => $state['name'],
             'phone' => $state['phone'],
@@ -173,20 +197,15 @@ class QuickAddCustomerPage extends Page implements HasForms
             'balance' => 0.00,
             'status' => 'active',
             'billing_cycle' => 'monthly_rolling',
-            'billing_cycle_day' => 1,
-        ]);
+            'billing_cycle_day' => $cycleDay,
+        ];
 
-        // Process initial payment if paid
-        $paidAmount = (float) ($state['paid_amount'] ?? 0);
-        if ($paidAmount > 0) {
-            $subscriber->recharge(
-                days: $validityDays,
-                paidAmount: $paidAmount,
-                paymentMethod: 'cash',
-                discount: 0,
-                remarks: 'Initial Quick Registration Payment',
-                receivedBy: Auth::user()?->name ?? 'Admin'
-            );
+        try {
+            $subscriber = app(BillingService::class)->registerSubscriber($registration, $user->operatorZone(), (float) ($state['paid_amount'] ?? 0));
+        } catch (ValidationException $exception) {
+            $field = array_key_exists('amount', $exception->errors()) ? 'data.paid_amount' : 'data.package_id';
+
+            throw ValidationException::withMessages([$field => $exception->getMessage()]);
         }
 
         // Sync to MikroTik if router is configured
@@ -199,7 +218,7 @@ class QuickAddCustomerPage extends Page implements HasForms
                     password: $subscriber->pppoe_password,
                     profile: $subscriber->getMikrotikProfile(),
                     comment: "Cust: {$subscriber->customer_id} | {$subscriber->name}",
-                    disabled: false
+                    disabled: $subscriber->status === 'disabled',
                 );
             } catch (\Exception $e) {
                 // Log and continue
@@ -213,6 +232,7 @@ class QuickAddCustomerPage extends Page implements HasForms
             ->send();
 
         $this->form->fill([
+            'customer_id' => Subscriber::suggestCustomerId($user->operatorZone()),
             'pop_id' => $pop?->id,
             'connection_type' => 'home_pppoe',
             'pppoe_password' => '123456',

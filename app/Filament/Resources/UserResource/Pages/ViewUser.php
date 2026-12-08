@@ -21,6 +21,7 @@ class ViewUser extends ViewRecord
     {
         return [
             Actions\Action::make('toggleStatus')
+                ->authorize(fn (User $record): bool => UserResource::canToggleStaffStatus($record))
                 ->label(fn (User $record): string => $record->status === 'active' ? 'Deactivate User' : 'Activate User')
                 ->icon('heroicon-o-power')
                 ->color(fn (User $record): string => $record->status === 'active' ? 'danger' : 'success')
@@ -59,8 +60,7 @@ class ViewUser extends ViewRecord
                             ->badge()
                             ->color(fn (string $state): string => $state === 'active' ? 'success' : 'danger'),
                         TextEntry::make('pop.name')->label('Assigned POP')->badge()->color('warning')->placeholder('HQ Main POP'),
-                        TextEntry::make('plain_password_hint')->label('Password Peek Hint')->placeholder('Hashed'),
-                        IconEntry::make('two_factor_enabled')->label('2-FA Enabled')->boolean(),
+                        IconEntry::make('two_factor_enabled')->label('2-FA Enabled')->state(fn (User $record): bool => $record->usesTwoFactorAuthentication())->boolean(),
                     ])->columns(4),
 
                 Section::make('Contact & Communication')

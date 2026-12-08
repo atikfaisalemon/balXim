@@ -34,9 +34,7 @@ class HotspotPaymentPage extends Page implements HasForms, HasTable
 
     public static function canAccess(): bool
     {
-        $user = Auth::user();
-
-        return ($user?->isMainPop() || $user?->hasMenuPermission('corporate')) ?? false;
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public ?array $data = [];

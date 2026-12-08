@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ZoneResource\RelationManagers;
 
+use App\Filament\Resources\ZoneResource;
 use App\Models\Zone;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -76,6 +77,7 @@ class OverdraftHistoriesRelationManager extends RelationManager
             ])
             ->headerActions([
                 Tables\Actions\CreateAction::make()
+                    ->authorize(fn (): bool => ZoneResource::canManageSettings())
                     ->label('Change OD (ADD OD)')
                     ->icon('heroicon-o-credit-card')
                     ->mutateFormDataUsing(function (array $data): array {

@@ -71,6 +71,43 @@ class MaximCustomerListWidgetTest extends TestCase
         ]);
     }
 
+    public function test_ok_list_and_counts_exclude_elapsed_expiry_even_when_status_is_active(): void
+    {
+        $this->freezeTime();
+        $this->actingAs($this->admin);
+        $base = [
+            'name' => 'Expiry Test', 'phone' => '01711111111', 'pppoe_password' => 'pass',
+            'pop_id' => $this->mainPop->id, 'router_id' => $this->router->id,
+            'package_id' => $this->package->id, 'status' => 'active',
+            'balance' => 0, 'is_locked' => false, 'billing_cycle_day' => 10,
+        ];
+        foreach ([
+            'elapsed_active' => ['expiry_date' => now()->subSecond()],
+            'expires_now' => ['expiry_date' => now()],
+            'valid_due' => ['expiry_date' => now()->addDay(), 'balance' => -500],
+            'valid_paid' => ['expiry_date' => now()->addDay()],
+            'locked_valid' => ['expiry_date' => now()->addDay(), 'is_locked' => true],
+            'disabled_valid' => ['expiry_date' => now()->addDay(), 'status' => 'disabled'],
+        ] as $username => $overrides) {
+            Subscriber::create([...$base, 'pppoe_username' => $username, ...$overrides]);
+        }
+
+        foreach (['ok', 'NE'] as $filter) {
+            Livewire::test(ListSubscribers::class)
+                ->call('updateMatrixFilter', $filter, $this->mainPop->id)
+                ->assertSee('valid_due')->assertSee('valid_paid')
+                ->assertDontSee('elapsed_active')->assertDontSee('expires_now')
+                ->assertDontSee('locked_valid')
+                ->assertDontSee('disabled_valid');
+        }
+
+        $data = Livewire::test(MaximCustomerListWidget::class)->instance()->getViewData();
+        $row = collect($data['rows'])->firstWhere('id', $this->mainPop->id);
+        $this->assertSame(2, $row['ok']);
+        $this->assertSame(2, $row['cycles'][0]['ok']);
+        $this->assertSame(2, $data['grandTotal']['ok']);
+    }
+
     public function test_subscribers_page_loads_with_maxim_matrix_widget(): void
     {
         $this->actingAs($this->admin);
@@ -347,6 +384,11 @@ class MaximCustomerListWidgetTest extends TestCase
             'is_main' => false,
             'zone_id' => $zone->id,
         ]);
+        $secondPop = Pop::create([
+            'name' => 'Aymapur East POP',
+            'code' => 'AYM-EAST',
+            'zone_id' => $zone->id,
+        ]);
 
         $zone->update(['pop_id' => $aymapurPop->id]);
 
@@ -370,15 +412,35 @@ class MaximCustomerListWidgetTest extends TestCase
         // 1. Admin selecting AYMAPUR_POP owner shows AYMAPUR_POP green branding and Aymapur__pop row
         $this->actingAs($this->admin);
         Livewire::test(MaximCustomerListWidget::class)
-            ->call('selectOwner', $aymapurPop->id)
+            ->assertSee('Main_POP')
+            ->assertDontSee('Aymapur East POP')
+            ->call('selectOwner', $zone->id)
             ->assertSee('AYMAPUR_POP')
-            ->assertSee('Aymapur__pop');
+            ->assertSee('Aymapur__pop')
+            ->assertSee('Aymapur East POP')
+            ->assertDontSee('Main_POP')
+            ->call('applyFilter', 'all', $secondPop->id)
+            ->assertDispatched('matrix-filter-updated', filter: 'all', popId: $secondPop->id, zoneId: $zone->id)
+            ->call('selectOwner', null)
+            ->assertSee('Main_POP')
+            ->assertDontSee('Aymapur East POP');
+
+        Livewire::test(ListSubscribers::class)
+            ->call('showCustomerList', $this->mainPop->id)
+            ->call('selectOwner', $zone->id)
+            ->assertSet('matrixPopId', null)
+            ->assertSet('zoneId', $zone->id)
+            ->assertSee('aymapur_cust_1');
 
         // 2. Zone Operator logged in automatically sees their AYMAPUR_POP branding and Aymapur__pop row
         $this->actingAs($operatorUser);
         Livewire::test(MaximCustomerListWidget::class)
             ->assertSee('AYMAPUR_POP')
             ->assertSee('Aymapur__pop')
-            ->assertDontSee('Main_POP');
+            ->assertSee('Aymapur East POP')
+            ->assertDontSee('Main_POP')
+            ->assertDontSee('Select Owner')
+            ->call('selectOwner', $zone->id)
+            ->assertForbidden();
     }
 }

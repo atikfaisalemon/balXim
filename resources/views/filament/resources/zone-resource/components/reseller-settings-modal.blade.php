@@ -30,7 +30,7 @@
         <button
             type="button"
             @click="saveAll()"
-            class="px-3.5 py-1.5 text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 rounded shadow transition flex items-center gap-1.5"
+            class="px-3.5 py-1.5 text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 rounded shadow transition flex items-center gap-1.5 mr-8"
         >
             <i class="fa fa-save"></i> Save All Settings
         </button>

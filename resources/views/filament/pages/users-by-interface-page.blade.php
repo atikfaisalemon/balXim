@@ -1,4 +1,38 @@
 <x-filament-panels::page>
+    @if ($isReseller)
+        <x-filament::section>
+            <x-slot name="description">Subscriber counts by assigned router, box and connection type.</x-slot>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="p-3">Assigned Router</th>
+                            <th scope="col" class="p-3">Box / VLAN</th>
+                            <th scope="col" class="p-3">Connection Type</th>
+                            <th scope="col" class="p-3">Subscribers</th>
+                            <th scope="col" class="p-3">Online</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                        @forelse ($connections as $connection)
+                            <tr>
+                                <td class="p-3">{{ $connection->router?->name ?? 'Unassigned' }}</td>
+                                <td class="p-3">{{ $connection->box?->name ?? 'Unassigned' }}</td>
+                                <td class="p-3">{{ $connection->connection_type ? str($connection->connection_type)->headline() : 'Unspecified' }}</td>
+                                <td class="p-3">{{ number_format($connection->subscribers_count) }}</td>
+                                <td class="p-3">{{ number_format($connection->online_count) }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="p-3">No subscriber connections found.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </x-filament::section>
+    @else
     <div class="space-y-6">
         <div class="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
             <div>
@@ -43,4 +77,5 @@
             </div>
         </div>
     </div>
+    @endif
 </x-filament-panels::page>

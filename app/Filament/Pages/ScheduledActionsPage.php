@@ -11,6 +11,7 @@ use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class ScheduledActionsPage extends Page implements HasTable
@@ -23,7 +24,7 @@ class ScheduledActionsPage extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Schedule Actions';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 6;
 
     protected static string $view = 'filament.pages.scheduled-actions-page';
 
@@ -31,13 +32,15 @@ class ScheduledActionsPage extends Page implements HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('users')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('scheduled_actions')) ?? false;
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(ScheduledAction::query()->latest('id'))
+            ->query(ScheduledAction::query()
+                ->whereHas('subscriber', fn (Builder $customers): Builder => $customers->visibleTo(Auth::user()))
+                ->latest('id'))
             ->headerActions([
                 Tables\Actions\Action::make('schedule_action')
                     ->label('Schedule New Action')
@@ -45,7 +48,8 @@ class ScheduledActionsPage extends Page implements HasTable
                     ->form([
                         Forms\Components\Select::make('subscriber_id')
                             ->label('Target Customer')
-                            ->options(Subscriber::pluck('pppoe_username', 'id'))
+                            ->options(fn () => Subscriber::visibleTo(Auth::user())->orderBy('pppoe_username')->pluck('pppoe_username', 'id'))
+                            ->in(fn (Forms\Components\Select $component): array => array_keys($component->getOptions()))
                             ->searchable()
                             ->required(),
                         Forms\Components\Select::make('action')
@@ -56,6 +60,7 @@ class ScheduledActionsPage extends Page implements HasTable
                                 'Reconnect' => 'Auto-Reconnect',
                                 'Apply Discount' => 'Apply Special Discount',
                             ])
+                            ->in(fn (Forms\Components\Select $component): array => array_keys($component->getOptions()))
                             ->required(),
                         Forms\Components\DatePicker::make('scheduled_date')
                             ->label('Execution Date')

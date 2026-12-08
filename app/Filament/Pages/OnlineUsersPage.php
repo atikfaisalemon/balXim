@@ -2,10 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\SubscriberResource;
 use App\Models\Pop;
 use App\Models\Router;
 use App\Models\Subscriber;
 use App\Services\MikrotikService;
+use Filament\Navigation\NavigationItem;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -29,11 +31,23 @@ class OnlineUsersPage extends Page
             return false;
         }
 
-        if ($user->isMainPop()) {
-            return true;
+        return $user->hasZoneMenuLinkPermission('online_users_all');
+    }
+
+    public static function getNavigationItems(): array
+    {
+        $items = parent::getNavigationItems();
+
+        if (SubscriberResource::canViewAny()) {
+            $items[] = NavigationItem::make('Online Users')
+                ->group(static::getNavigationGroup())
+                ->icon('heroicon-o-signal')
+                ->sort(6)
+                ->visible(fn (): bool => Auth::user()?->hasZoneMenuLinkPermission('online_customers', SubscriberResource::canViewAny()) ?? false)
+                ->url(SubscriberResource::getUrl(parameters: ['matrixFilter' => 'ON']));
         }
 
-        return $user->hasMenuPermission('dashboard') || $user->hasMenuPermission('reports');
+        return $items;
     }
 
     public ?int $selectedOwner = null;
@@ -60,7 +74,12 @@ class OnlineUsersPage extends Page
             return;
         }
 
-        $subscriber = Subscriber::where('pppoe_username', $username)->first();
+        $user = Auth::user();
+        $subscriber = Subscriber::visibleTo($user)->where('pppoe_username', $username)->first();
+        if (! $user->isMainPop()) {
+            abort_unless($subscriber && (! $routerId || $routerId === $subscriber->router_id), 404);
+        }
+
         $router = $routerId ? Router::find($routerId) : ($subscriber?->router ?? Router::first());
 
         if ($router) {
@@ -108,33 +127,25 @@ class OnlineUsersPage extends Page
         $user = Auth::user();
         $isZoneOperator = $user && ! $user->isMainPop();
 
-        // Sync with MikroTik (cached for 30s so normal re-renders don't hammer the router)
-        try {
-            $mikrotik = app(MikrotikService::class);
-            $router = $this->selectedRouter ? Router::find($this->selectedRouter) : null;
-            $mikrotik->syncSubscribersOnlineStatus($router);
-        } catch (\Throwable $e) {
-            // Standby failover
-        }
-
         // 1. Owners
         $ownersQuery = Pop::query();
-        if ($isZoneOperator && $user->pop_id) {
-            $ownersQuery->where('id', $user->pop_id);
+        if ($isZoneOperator) {
+            $ownersQuery->whereIn('id', $user->operatorZone()?->customerPops()->select('id') ?? []);
         }
         $owners = $ownersQuery->orderBy('name')->get();
 
         // 2. Routers
-        $routers = Router::where('is_active', true)->get();
+        $routers = Router::where('is_active', true)
+            ->when($isZoneOperator, fn ($query) => $query->whereIn('id', Subscriber::visibleTo($user)->select('router_id')))
+            ->get();
 
-        // 3. Online sessions query: ONLY subscribers that are actually online on MikroTik!
-        $subscribersQuery = Subscriber::with(['router', 'package', 'pop', 'zone'])
+        // Use the status stored by the scheduled or manual MikroTik sync.
+        $subscribersQuery = Subscriber::with(['router', 'package', 'pop', 'onu'])
+            ->when($isZoneOperator, fn ($query) => $query->visibleTo($user))
             ->where('is_online', true);
 
         if ($this->selectedOwner) {
             $subscribersQuery->where('pop_id', $this->selectedOwner);
-        } elseif ($isZoneOperator && $user->pop_id) {
-            $subscribersQuery->where('pop_id', $user->pop_id);
         }
 
         if ($this->selectedRouter) {
@@ -152,11 +163,11 @@ class OnlineUsersPage extends Page
         if (! empty($this->search)) {
             $term = '%'.$this->search.'%';
             $subscribersQuery->where(function ($q) use ($term) {
-                $q->where('pppoe_username', 'like', $term)
-                    ->orWhere('name', 'like', $term)
-                    ->orWhere('static_ip', 'like', $term)
-                    ->orWhere('mac_address', 'like', $term)
-                    ->orWhere('address', 'like', $term);
+                $q->whereLike('pppoe_username', $term)
+                    ->orWhereLike('name', $term)
+                    ->orWhereLike('static_ip', $term)
+                    ->orWhereLike('mac_address', $term)
+                    ->orWhereLike('address', $term);
             });
         }
 

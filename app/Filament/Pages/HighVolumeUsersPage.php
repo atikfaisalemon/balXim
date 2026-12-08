@@ -14,7 +14,7 @@ class HighVolumeUsersPage extends Page
 
     protected static ?string $navigationLabel = 'High Volume Users';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 8;
 
     protected static string $view = 'filament.pages.high-volume-users-page';
 
@@ -22,12 +22,12 @@ class HighVolumeUsersPage extends Page
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('reports')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('high_volume_users')) ?? false;
     }
 
     public function getViewData(): array
     {
-        $subscribers = Subscriber::with(['package', 'pop', 'zone'])
+        $subscribers = Subscriber::visibleTo(Auth::user())->with(['package', 'pop', 'zone'])
             ->where('status', 'active')
             ->limit(20)
             ->get();

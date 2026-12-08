@@ -23,9 +23,7 @@ class CashFlowDetailPage extends Page
 
     public static function canAccess(): bool
     {
-        $user = Auth::user();
-
-        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+        return Auth::user()?->canManageMainBankMappings() ?? false;
     }
 
     public ?string $fromDate = null;
@@ -39,14 +37,12 @@ class CashFlowDetailPage extends Page
         $this->fromDate = now()->startOfMonth()->toDateString();
         $this->toDate = now()->endOfDay()->toDateString();
 
-        $user = Auth::user();
-        if ($user && ! $user->isMainPop()) {
-            $this->popId = $user->pop_id;
-        }
     }
 
     public function getDetailDataProperty(): array
     {
+        abort_unless(static::canAccess(), 403);
+
         $from = $this->fromDate ?: now()->startOfMonth()->toDateString();
         $to = $this->toDate ?: now()->toDateString();
 

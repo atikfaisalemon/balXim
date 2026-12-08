@@ -3,14 +3,24 @@
 namespace App\Models;
 
 use App\Services\MikrotikService;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class Subscriber extends Model
 {
+    public const CUSTOMER_ID_PATTERN = '/\A[0-9]+\z/';
+
     public const CONNECTION_TYPES = [
+        'mess_pppoe' => 'Mess (PPPoE)',
         'home_pppoe' => 'Home (PPPoE)',
         'office_pppoe' => 'Office (PPPoE)',
-        'mess_pppoe' => 'Mess (PPPoE)',
+        'home_static' => 'Home (Static IP)',
+        'office_static' => 'Office (Static IP)',
+        'cable_tv' => 'CableTV',
         'static_ip' => 'Static IP',
     ];
 
@@ -18,7 +28,11 @@ class Subscriber extends Model
         'customer_id',
         'name',
         'phone',
+        'mobile2',
         'nid_number',
+        'identity_document_type',
+        'device_link_details',
+        'gender',
         'father_name',
         'mother_name',
         'occupation',
@@ -31,6 +45,10 @@ class Subscriber extends Model
         'district',
         'thana',
         'area_id',
+        'town',
+        'postcode',
+        'internal_reference',
+        'otp_count',
         'pop_id',
         'zone_id',
         'box_id',
@@ -44,6 +62,8 @@ class Subscriber extends Model
         'balance',
         'monthly_discount',
         'connection_type',
+        'other_service',
+        'facebook_id',
         'billing_cycle',
         'billing_cycle_day',
         'grace_period_days',
@@ -78,6 +98,7 @@ class Subscriber extends Model
         'last_logout' => 'datetime',
         'last_seen_online' => 'datetime',
         'date_of_birth' => 'date',
+        'device_link_details' => 'array',
         'balance' => 'decimal:2',
         'monthly_discount' => 'decimal:2',
         'billing_cycle_day' => 'integer',
@@ -85,23 +106,44 @@ class Subscriber extends Model
         'is_locked' => 'boolean',
         'is_free' => 'boolean',
         'is_vip' => 'boolean',
+        'otp_count' => 'integer',
     ];
+
+    public static function suggestCustomerId(?Zone $zone = null): string
+    {
+        $model = new static;
+        $start = filter_var($zone?->getSetting('customer_id_start_from'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => 999_999_999_999_999_999],
+        ]) ?: 1000;
+
+        [$digits, $cast] = match ($model->getConnection()->getDriverName()) {
+            'sqlite' => ["customer_id <> '' AND customer_id NOT GLOB '*[^0-9]*' AND length(customer_id) <= 18", 'INTEGER'],
+            'pgsql' => ["customer_id ~ '^[0-9]{1,18}$'", 'BIGINT'],
+            'sqlsrv' => ["customer_id <> '' AND customer_id NOT LIKE '%[^0-9]%' AND LEN(customer_id) <= 18", 'BIGINT'],
+            default => ["customer_id REGEXP '^[0-9]{1,18}$'", 'UNSIGNED'],
+        };
+
+        $highest = $model->newQuery()->whereRaw($digits)->max(DB::raw("CAST(customer_id AS {$cast})"));
+        $candidate = max($start, (int) $highest + 1);
+        while ($model->newQuery()->where('customer_id', (string) $candidate)->exists()) {
+            $candidate++;
+        }
+
+        return (string) $candidate;
+    }
 
     protected static function booted(): void
     {
         static::saving(function (Subscriber $subscriber) {
-            // Auto-sync POP and Zone / SDT relationship (maXim billing model)
-            if (! empty($subscriber->zone_id) && empty($subscriber->pop_id)) {
-                $popId = Zone::where('id', $subscriber->zone_id)->value('pop_id')
-                    ?? Pop::where('zone_id', $subscriber->zone_id)->value('id');
-                if ($popId) {
-                    $subscriber->pop_id = $popId;
+            if ($subscriber->isDirty('pop_id') && ! $subscriber->isDirty('zone_id')) {
+                $subscriber->zone_id = self::zoneForPop($subscriber->pop_id)?->id;
+            } elseif ($subscriber->zone_id && ($subscriber->isDirty('zone_id') || ! $subscriber->pop_id)) {
+                $zone = Zone::find($subscriber->zone_id);
+                if ($zone && ! $zone->customerPops()->whereKey($subscriber->pop_id)->exists()) {
+                    $subscriber->pop_id = $zone->customerPops()->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$zone->pop_id])->value('id');
                 }
-            } elseif (! empty($subscriber->pop_id) && empty($subscriber->zone_id)) {
-                $zoneId = Pop::where('id', $subscriber->pop_id)->value('zone_id');
-                if ($zoneId) {
-                    $subscriber->zone_id = $zoneId;
-                }
+            } elseif (! $subscriber->zone_id && $subscriber->pop_id && ! $subscriber->exists) {
+                $subscriber->zone_id = self::zoneForPop($subscriber->pop_id)?->id;
             }
 
             // Ensure every subscriber always belongs to a POP (defaults to Main POP)
@@ -111,6 +153,60 @@ class Subscriber extends Model
                     $subscriber->pop_id = $mainPopId;
                 }
             }
+
+            // Auto-align expiry date day with billing_cycle_day if billing_cycle_day is set
+            if ($subscriber->isDirty('billing_cycle_day') && ! $subscriber->isDirty('expiry_date') && $subscriber->expiry_date && $subscriber->billing_cycle_day) {
+                $daysInMonth = (int) $subscriber->expiry_date->format('t');
+                $subscriber->expiry_date = $subscriber->expiry_date->copy()->day(min((int) $subscriber->billing_cycle_day, $daysInMonth));
+            }
+        });
+    }
+
+    /**
+     * Align subscriber expiry date day with the given or current billing cycle day.
+     */
+    public function alignExpiryWithBillingCycle(?int $cycleDay = null): CarbonInterface
+    {
+        $day = $cycleDay ?? $this->billing_cycle_day ?? 1;
+        $base = $this->expiry_date ? $this->expiry_date->copy() : now();
+        $daysInMonth = (int) $base->format('t');
+        $newExpiry = $base->copy()->day(min($day, $daysInMonth));
+        $this->expiry_date = $newExpiry;
+
+        return $newExpiry;
+    }
+
+    public function changeBillingCycle(string $cycle, int $cycleDay): CarbonInterface
+    {
+        return DB::transaction(function () use ($cycle, $cycleDay): CarbonInterface {
+            $subscriber = static::query()->lockForUpdate()->findOrFail($this->id);
+            $coveredUntil = $subscriber->expiry_date?->startOfDay() ?? today();
+            $coveredUntil = $coveredUntil->max(today());
+            $subscriber->billing_cycle = $cycle;
+            $subscriber->billing_cycle_day = $cycleDay;
+            $newExpiry = $subscriber->alignExpiryWithBillingCycle($cycleDay);
+            $extraDays = (int) $coveredUntil->diffInDays($newExpiry->copy()->startOfDay());
+            $zone = $extraDays > 0 ? $subscriber->prepaidBillingZone() : null;
+
+            if ($zone) {
+                $periodDays = max(1, $subscriber->package?->validity_days ?: 30);
+                $wholesale = $zone->debitRecharge($subscriber->package_id, $extraDays / $periodDays);
+                $subscriber->invoices()->create([
+                    'invoice_number' => 'BC-'.Str::ulid(),
+                    'package_id' => $subscriber->package_id,
+                    'amount' => 0,
+                    'due_date' => today(),
+                    'status' => 'paid',
+                    'paid_at' => now(),
+                    ...$wholesale,
+                    'notes' => "Billing cycle changed to day {$cycleDay}, adding {$extraDays} day(s) through {$newExpiry->toDateString()}.",
+                ]);
+            }
+
+            $subscriber->save();
+            $this->refresh();
+
+            return $newExpiry;
         });
     }
 
@@ -296,6 +392,71 @@ class Subscriber extends Model
         ]);
     }
 
+    public static function zoneForPop(?int $popId): ?Zone
+    {
+        $pop = Pop::find($popId);
+        if (! $pop || $pop->isMain()) {
+            return null;
+        }
+
+        if ($pop->zone) {
+            return $pop->zone;
+        }
+
+        $zones = Zone::where('pop_id', $popId)->limit(2)->get();
+
+        return $zones->count() === 1 ? $zones->first() : null;
+    }
+
+    public function billingZone(): ?Zone
+    {
+        return $this->zone_id ? $this->zone : self::zoneForPop($this->pop_id);
+    }
+
+    public function prepaidBillingZone(): ?Zone
+    {
+        return auth()->user()?->isMainPop() ? null : $this->billingZone();
+    }
+
+    public function scopeForZone(Builder $query, Zone $zone): Builder
+    {
+        $zoneColumn = $query->qualifyColumn('zone_id');
+        $popColumn = $query->qualifyColumn('pop_id');
+
+        return $query->where(fn (Builder $customers) => $customers
+            ->where($zoneColumn, $zone->id)
+            ->orWhere(fn (Builder $legacy) => $legacy->whereNull($zoneColumn)
+                ->whereIn($popColumn, $zone->customerPops()->select('id'))));
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->canAccessAllCustomerOwners()) {
+            return $query;
+        }
+
+        if ($user->isMainPop()) {
+            return $query->whereNull($query->qualifyColumn('zone_id'))
+                ->where(fn (Builder $customers) => $customers->whereNull($query->qualifyColumn('pop_id'))
+                    ->orWhereHas('pop', fn (Builder $pop) => $pop->where('is_main', true)));
+        }
+
+        $zone = $user->operatorZone();
+
+        return $zone
+            ? $query->forZone($zone)
+            : $query->whereNull($query->qualifyColumn('zone_id'))
+                ->whereNotNull($query->qualifyColumn('pop_id'))
+                ->where($query->qualifyColumn('pop_id'), $user->pop_id);
+    }
+
+    public function scopeOkForCustomerList(Builder $query): Builder
+    {
+        return $query->where('status', 'active')
+            ->where('is_locked', false)
+            ->where('expiry_date', '>', now());
+    }
+
     public function scopeVip($query)
     {
         return $query->where('is_vip', true);
@@ -395,70 +556,79 @@ class Subscriber extends Model
         ?string $receiptNo = null,
         ?int $collectorId = null,
         bool $isCredit = false,
-        ?int $months = null
+        ?int $months = null,
+        bool $initialActivation = false,
     ): Payment {
-        $package = $this->package;
-        $months = $months ?: (int) max(1, round($days / ($package?->validity_days ?: 30)));
-        $monthlyRate = (float) ($package?->price ?? 500);
-        $totalCharge = max(0.0, ($months * $monthlyRate) - $discount);
+        return DB::transaction(function () use ($days, $paidAmount, $paymentMethod, $discount, $remarks, $receivedBy, $receiptNo, $collectorId, $isCredit, $months, $initialActivation): Payment {
+            $subscriber = static::query()->lockForUpdate()->findOrFail($this->id);
+            $package = $subscriber->package;
+            $months = $months ?: (int) max(1, round($days / ($package?->validity_days ?: 30)));
+            $monthlyRate = (float) ($package?->price ?? 500);
+            $totalCharge = max(0.0, ($months * $monthlyRate) - $discount);
 
-        if ($isCredit || strtolower($paymentMethod) === 'credit') {
-            $paidAmount = 0.0;
-            $isCredit = true;
-            $paymentMethod = 'credit';
-        }
+            if ($isCredit || strtolower($paymentMethod) === 'credit') {
+                $paidAmount = 0.0;
+                $isCredit = true;
+                $paymentMethod = 'credit';
+            }
 
-        // 1. Generate Invoice for this renewal cycle
-        $invNumber = 'INV-'.date('Ym').'-'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT).'-'.mt_rand(100, 999);
-        $invoice = Invoice::create([
-            'invoice_number' => $invNumber,
-            'subscriber_id' => $this->id,
-            'package_id' => $package?->id,
-            'amount' => $totalCharge,
-            'due_date' => now()->addDays(3),
-            'status' => ($paidAmount >= $totalCharge && $totalCharge > 0) ? 'paid' : ($paidAmount > 0 ? 'partial' : 'unpaid'),
-            'paid_at' => ($paidAmount >= $totalCharge && $totalCharge > 0) ? now() : null,
-            'notes' => "Recharge for {$months} month(s) ({$days} days)".($isCredit ? ' [CREDIT/DUE]' : '').($remarks ? " | {$remarks}" : ''),
-        ]);
+            $wholesale = $subscriber->prepaidBillingZone()?->debitRecharge($package?->id, $months, $initialActivation);
 
-        // 2. Create Payment record
-        $trxId = 'REC-'.strtoupper(bin2hex(random_bytes(4)));
-        $payment = Payment::create([
-            'invoice_id' => $invoice->id,
-            'subscriber_id' => $this->id,
-            'amount' => $paidAmount,
-            'discount' => $discount,
-            'payment_method' => strtolower($paymentMethod),
-            'is_credit' => $isCredit,
-            'transaction_id' => $trxId,
-            'receipt_no' => $receiptNo,
-            'received_by' => $receivedBy ?? auth()->user()?->name ?? 'Admin',
-            'collector_id' => $collectorId,
-            'payment_date' => now(),
-            'notes' => $remarks ?? ($isCredit ? "Credit renewal for {$months} month(s)" : "Recharge payment for {$months} month(s)"),
-        ]);
+            // 1. Generate Invoice for this renewal cycle
+            $invNumber = 'INV-'.date('Ym').'-'.str_pad((string) $subscriber->id, 4, '0', STR_PAD_LEFT).'-'.mt_rand(100, 999);
+            $invoice = Invoice::create([
+                'invoice_number' => $invNumber,
+                'subscriber_id' => $subscriber->id,
+                'package_id' => $package?->id,
+                'amount' => $totalCharge,
+                'due_date' => now()->addDays(3),
+                'status' => ($paidAmount >= $totalCharge && $totalCharge > 0) ? 'paid' : ($paidAmount > 0 ? 'partial' : 'unpaid'),
+                'paid_at' => ($paidAmount >= $totalCharge && $totalCharge > 0) ? now() : null,
+                ...($wholesale ?? []),
+                'notes' => "Recharge for {$months} month(s) ({$days} days)".($isCredit ? ' [CREDIT/DUE]' : '').($remarks ? " | {$remarks}" : ''),
+            ]);
 
-        // 3. Calculate new expiry preserving billing cycle day
-        $baseDate = ($this->expiry_date && $this->expiry_date->isFuture()) ? $this->expiry_date->copy() : now();
-        $targetDay = $this->billing_cycle_day ?: (int) $baseDate->format('j');
+            // 2. Create Payment record
+            $trxId = 'REC-'.strtoupper(bin2hex(random_bytes(4)));
+            $payment = Payment::create([
+                'invoice_id' => $invoice->id,
+                'subscriber_id' => $subscriber->id,
+                'amount' => $paidAmount,
+                'discount' => $discount,
+                'payment_method' => strtolower($paymentMethod),
+                'is_credit' => $isCredit,
+                'transaction_id' => $trxId,
+                'receipt_no' => $receiptNo,
+                'received_by' => $receivedBy ?? auth()->user()?->name ?? 'Admin',
+                'collector_id' => $collectorId,
+                'payment_date' => now(),
+                'notes' => $remarks ?? ($isCredit ? "Credit renewal for {$months} month(s)" : "Recharge payment for {$months} month(s)"),
+            ]);
 
-        // Advance months matching maXim calcTotal logic
-        $newExpiry = $baseDate->copy()->addMonthsNoOverflow($months);
-        $daysInMonth = (int) $newExpiry->format('t');
-        $newExpiry->day(min($targetDay, $daysInMonth));
+            // 3. Calculate new expiry preserving billing cycle day
+            $baseDate = ($subscriber->expiry_date && $subscriber->expiry_date->isFuture()) ? $subscriber->expiry_date->copy() : now();
+            $targetDay = $subscriber->billing_cycle_day ?: (int) $baseDate->format('j');
 
-        // 4. Update balance: + paidAmount - totalCharge
-        $newBalance = (float) $this->balance + $paidAmount - $totalCharge;
+            // Advance months matching maXim calcTotal logic
+            $newExpiry = $baseDate->copy()->addMonthsNoOverflow($months);
+            $daysInMonth = (int) $newExpiry->format('t');
+            $newExpiry->day(min($targetDay, $daysInMonth));
 
-        $this->update([
-            'expiry_date' => $newExpiry,
-            'status' => 'active',
-            'is_locked' => false,
-            'grace_until' => null,
-            'balance' => $newBalance,
-        ]);
+            // 4. Update balance: + paidAmount - totalCharge
+            $newBalance = (float) $subscriber->balance + $paidAmount - $totalCharge;
 
-        return $payment;
+            $subscriber->update([
+                'expiry_date' => $newExpiry,
+                'status' => 'active',
+                'is_locked' => false,
+                'grace_until' => null,
+                'balance' => $newBalance,
+            ]);
+
+            $this->refresh();
+
+            return $payment;
+        });
     }
 
     /**
@@ -474,59 +644,61 @@ class Subscriber extends Model
         float $discount = 0.0,
         ?int $collectorId = null
     ): Payment {
-        $effectiveCredit = $amount + $discount;
+        return DB::transaction(function () use ($amount, $paymentMethod, $receiptNo, $receivedBy, $remarks, $invoiceId, $discount, $collectorId): Payment {
+            $effectiveCredit = $amount + $discount;
 
-        if (! $invoiceId) {
-            $openInvoice = $this->invoices()->where('status', 'unpaid')->latest()->first();
-            if ($openInvoice) {
-                $invoiceId = $openInvoice->id;
-            } else {
-                $invNumber = 'INV-'.date('Ym').'-'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT).'-'.mt_rand(100, 999);
-                $openInvoice = Invoice::create([
-                    'invoice_number' => $invNumber,
-                    'subscriber_id' => $this->id,
-                    'package_id' => $this->package_id,
-                    'amount' => $effectiveCredit,
-                    'due_date' => now(),
-                    'status' => 'paid',
-                    'paid_at' => now(),
-                    'notes' => 'Direct payment collection invoice',
-                ]);
-                $invoiceId = $openInvoice->id;
-            }
-        }
-
-        $trxId = $receiptNo ?: ('RCV-'.strtoupper(bin2hex(random_bytes(4))));
-        $payment = Payment::create([
-            'invoice_id' => $invoiceId,
-            'subscriber_id' => $this->id,
-            'amount' => $amount,
-            'discount' => $discount,
-            'payment_method' => strtolower($paymentMethod),
-            'transaction_id' => $trxId,
-            'receipt_no' => $receiptNo,
-            'received_by' => $receivedBy ?? 'Staff',
-            'collector_id' => $collectorId,
-            'payment_date' => now(),
-            'notes' => $remarks ?? 'Subscription payment received',
-        ]);
-
-        // Credit to customer balance
-        $this->increment('balance', $effectiveCredit);
-
-        // Settle open unpaid invoice if one exists
-        if ($invoiceId) {
-            $inv = Invoice::find($invoiceId);
-            if ($inv && $inv->status === 'unpaid') {
-                $totalPaid = Payment::where('invoice_id', $invoiceId)->sum('amount');
-                $totalDiscount = Payment::where('invoice_id', $invoiceId)->sum('discount');
-                if (($totalPaid + $totalDiscount) >= $inv->amount) {
-                    $inv->update(['status' => 'paid', 'paid_at' => now()]);
+            if (! $invoiceId) {
+                $openInvoice = $this->invoices()->where('status', 'unpaid')->latest()->first();
+                if ($openInvoice) {
+                    $invoiceId = $openInvoice->id;
+                } else {
+                    $invNumber = 'INV-'.date('Ym').'-'.str_pad((string) $this->id, 4, '0', STR_PAD_LEFT).'-'.mt_rand(100, 999);
+                    $openInvoice = Invoice::create([
+                        'invoice_number' => $invNumber,
+                        'subscriber_id' => $this->id,
+                        'package_id' => $this->package_id,
+                        'amount' => $effectiveCredit,
+                        'due_date' => now(),
+                        'status' => 'paid',
+                        'paid_at' => now(),
+                        'notes' => 'Direct payment collection invoice',
+                    ]);
+                    $invoiceId = $openInvoice->id;
                 }
             }
-        }
 
-        return $payment;
+            $trxId = $receiptNo ?: ('RCV-'.strtoupper(bin2hex(random_bytes(4))));
+            $payment = Payment::create([
+                'invoice_id' => $invoiceId,
+                'subscriber_id' => $this->id,
+                'amount' => $amount,
+                'discount' => $discount,
+                'payment_method' => strtolower($paymentMethod),
+                'transaction_id' => $trxId,
+                'receipt_no' => $receiptNo,
+                'received_by' => $receivedBy ?? 'Staff',
+                'collector_id' => $collectorId,
+                'payment_date' => now(),
+                'notes' => $remarks ?? 'Subscription payment received',
+            ]);
+
+            // Credit to customer balance
+            $this->increment('balance', $effectiveCredit);
+
+            // Settle open unpaid invoice if one exists
+            if ($invoiceId) {
+                $inv = Invoice::find($invoiceId);
+                if ($inv && $inv->status === 'unpaid') {
+                    $totalPaid = Payment::where('invoice_id', $invoiceId)->sum('amount');
+                    $totalDiscount = Payment::where('invoice_id', $invoiceId)->sum('discount');
+                    if (($totalPaid + $totalDiscount) >= $inv->amount) {
+                        $inv->update(['status' => 'paid', 'paid_at' => now()]);
+                    }
+                }
+            }
+
+            return $payment;
+        });
     }
 
     /**
@@ -534,6 +706,11 @@ class Subscriber extends Model
      */
     public function changePackage(Package $newPackage, ?MikrotikService $mikrotik = null): void
     {
+        $zone = $this->prepaidBillingZone();
+        if ($zone && ! Package::availableForZone($zone)->whereKey($newPackage->id)->exists()) {
+            throw ValidationException::withMessages(['package_id' => 'This package is unavailable for the reseller.']);
+        }
+
         $this->update([
             'package_id' => $newPackage->id,
         ]);

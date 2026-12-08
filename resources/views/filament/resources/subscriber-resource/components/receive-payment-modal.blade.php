@@ -1,10 +1,5 @@
 @php
     $currentBalance = (float) $subscriber->balance;
-    $collectors = \App\Models\User::where('status', 'active')
-        ->orWhereNull('status')
-        ->orderBy('name')
-        ->get();
-    $currentUserId = auth()->id();
 @endphp
 
 <div
@@ -14,6 +9,7 @@
         rcvAmount: '',
         discount: '',
         collectorId: '{{ $currentUserId }}',
+        usesZoneCollectionAccount: @js($usesZoneCollectionAccount),
         receiptNo: '',
         remarks: '',
         showReceipt: true,
@@ -34,12 +30,12 @@
             if (this.paymentType === 'discount' || this.paymentType === 'Adjustment') {
                 this.showReceipt = false;
             } else {
-                this.showReceipt = Boolean(this.collectorId);
+                this.showReceipt = this.usesZoneCollectionAccount || Boolean(this.collectorId);
             }
         },
 
         onCollectorChange() {
-            this.showReceipt = Boolean(this.collectorId);
+            this.showReceipt = this.usesZoneCollectionAccount || Boolean(this.collectorId);
         },
 
         submitPayment() {
@@ -56,7 +52,7 @@
                 return;
             }
 
-            if (this.paymentType === 'cash' && !this.collectorId) {
+            if (this.paymentType === 'cash' && !this.usesZoneCollectionAccount && !this.collectorId) {
                 alert('Enter Received BY !!');
                 return;
             }
@@ -196,21 +192,22 @@
                 <tr>
                     <td style="padding: 6px 12px; border: 1px solid #e0e0e0; font-weight: bold; color: #111; text-align: right;">Received By</td>
                     <td style="padding: 4px 8px; border: 1px solid #e0e0e0;">
-                        <select
-                            x-model="collectorId"
-                            @change="onCollectorChange()"
-                            style="width: 100%; box-sizing: border-box; border: 1px solid #aaa; padding: 4px 8px; font-size: 13px; color: #000; border-radius: 2px; background: #fff;"
-                        >
-                            <option value="">-- Select Staff Collector --</option>
-                            @foreach($collectors as $col)
-                                @php
-                                    $colAcc = \App\Models\CashBankAccount::where('user_id', $col->id)->first();
-                                @endphp
-                                <option value="{{ $col->id }}" data-f0="{{ $colAcc?->current_balance ?? -1 }}" data-f1="{{ $colAcc?->cash_limit ?? -1 }}">
-                                    {{ $col->name }} ({{ $col->username ?: 'Staff' }})
-                                </option>
-                            @endforeach
-                        </select>
+                        @if ($usesZoneCollectionAccount)
+                            <span>{{ $zoneCollectionAccount?->name ?? 'No POP cash account available' }}</span>
+                        @else
+                            <select
+                                x-model="collectorId"
+                                @change="onCollectorChange()"
+                                style="width: 100%; box-sizing: border-box; border: 1px solid #aaa; padding: 4px 8px; font-size: 13px; color: #000; border-radius: 2px; background: #fff;"
+                            >
+                                <option value="">-- Select Staff Collector --</option>
+                                @foreach($collectors as $col)
+                                    <option value="{{ $col->id }}">
+                                        {{ $col->name }} ({{ $col->username ?: 'Staff' }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        @endif
                     </td>
                 </tr>
             </template>

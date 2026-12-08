@@ -23,9 +23,7 @@ class IncomeStatementPage extends Page
 
     public static function canAccess(): bool
     {
-        $user = Auth::user();
-
-        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public ?string $fromDate = null;
@@ -39,10 +37,6 @@ class IncomeStatementPage extends Page
         $this->fromDate = now()->startOfMonth()->toDateString();
         $this->toDate = now()->endOfDay()->toDateString();
 
-        $user = Auth::user();
-        if ($user && ! $user->isMainPop()) {
-            $this->popId = $user->pop_id;
-        }
     }
 
     public function getIncomeStatementDataProperty(): array

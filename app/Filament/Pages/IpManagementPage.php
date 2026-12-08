@@ -14,7 +14,7 @@ class IpManagementPage extends Page
 
     protected static ?string $navigationLabel = 'IP Management';
 
-    protected static ?int $navigationSort = 7;
+    protected static ?int $navigationSort = 4;
 
     protected static string $view = 'filament.pages.ip-management-page';
 

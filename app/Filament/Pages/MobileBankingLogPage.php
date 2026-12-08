@@ -28,13 +28,13 @@ class MobileBankingLogPage extends Page implements HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('reports')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('bkash_api_log')) ?? false;
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(MobileBankingLog::query()->latest('id'))
+            ->query(MobileBankingLog::visibleTo(Auth::user())->latest('id'))
             ->columns([
                 Tables\Columns\TextColumn::make('id')->label('SL')->sortable(),
                 Tables\Columns\TextColumn::make('created_at')->label('Date')->dateTime('d M Y, h:i A')->sortable(),

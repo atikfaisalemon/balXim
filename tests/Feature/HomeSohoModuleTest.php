@@ -144,6 +144,7 @@ class HomeSohoModuleTest extends TestCase
         $this->actingAs($this->adminUser);
 
         Livewire::test(QuickAddCustomerPage::class)
+            ->assertSet('data.customer_id', '1000')
             ->set('data.name', 'Quick Customer Rahim')
             ->set('data.phone', '01719999999')
             ->set('data.pppoe_username', 'rahim_quick')
@@ -154,11 +155,12 @@ class HomeSohoModuleTest extends TestCase
             ->set('data.paid_amount', 800)
             ->set('data.connection_type', 'home_pppoe')
             ->call('create')
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSet('data.customer_id', '1001');
 
         $subscriber = Subscriber::where('pppoe_username', 'rahim_quick')->first();
         $this->assertNotNull($subscriber);
-        $this->assertStringStartsWith('MAIN-', $subscriber->customer_id);
+        $this->assertSame('1000', $subscriber->customer_id);
         $this->assertEquals('Quick Customer Rahim', $subscriber->name);
 
         // Verify initial payment was recorded

@@ -10,6 +10,16 @@ class ListCorporateInvoices extends ListRecords
 {
     protected static string $resource = CorporateInvoiceResource::class;
 
+    protected function authorizeAccess(): void
+    {
+        abort_unless(CorporateInvoiceResource::canViewAny(), 403);
+    }
+
+    public function hydrate(): void
+    {
+        $this->authorizeAccess();
+    }
+
     protected function getHeaderActions(): array
     {
         return [

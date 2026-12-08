@@ -6,7 +6,6 @@ use App\Models\Area;
 use App\Models\CorporateInvoice;
 use App\Models\CorporatePackage;
 use App\Models\MobileBankingLog;
-use App\Models\Olt;
 use App\Models\OpticalPowerRule;
 use App\Models\Package;
 use App\Models\Pop;
@@ -325,10 +324,7 @@ class MaximReplicationSeeder extends Seeder
         Area::firstOrCreate(['name' => 'BAZAR']);
 
         // 13. OLTs from live maXim
-        Olt::firstOrCreate(['name' => 'BDCOM-8Port-OLT'], ['ip_address' => '103.124.226.101', 'brand' => 'BDCOM', 'snmp_community' => 'public', 'is_active' => true]);
-        Olt::firstOrCreate(['name' => 'HSGQ'], ['ip_address' => '103.124.226.101', 'brand' => 'HSGQ', 'snmp_community' => 'public', 'is_active' => true]);
-        Olt::firstOrCreate(['name' => 'Hioso-8-Port'], ['ip_address' => '103.124.226.101', 'brand' => 'Hioso', 'snmp_community' => 'public', 'is_active' => true]);
-        Olt::firstOrCreate(['name' => 'VSOL-4 PORT'], ['ip_address' => '103.124.226.101', 'brand' => 'VSOL', 'snmp_community' => 'public', 'is_active' => true]);
+        $this->call(MaximOltInventorySeeder::class);
 
         // 14. Real subscribers from live maXim portal
         $liveSubscribers = [
@@ -537,18 +533,43 @@ class MaximReplicationSeeder extends Seeder
                 'district' => 'Joypurhat',
                 'thana' => 'Akkelpur',
             ],
+            [
+                'customer_id' => '9107',
+                'pppoe_username' => 'demo-pppoe@example.test',
+                'name' => 'Demo Subscriber',
+                'package_id' => $pkg20->id,
+                'balance' => 0.00,
+                'expiry_date' => '2026-10-10 00:00:00',
+                'grace_until' => '2026-10-15 12:00:00',
+                'phone' => '01700000000',
+                'created_at' => '2025-12-29 10:00:00',
+                'status' => 'active',
+                'is_locked' => false,
+                'house_no' => '10',
+                'road_no' => 'Demo Road',
+                'address' => '10 Demo Road',
+                'mac_address' => '02:00:00:00:00:10',
+                'static_ip' => '192.0.2.56',
+                'area_id' => $areaHoripur->id,
+                'connection_type' => 'home_pppoe',
+                'billing_cycle_day' => 10,
+                'pppoe_password' => 'demo-pppoe-password',
+                'district' => 'Joypurhat',
+                'thana' => 'Akkelpur',
+            ],
         ];
 
         $router = Router::first();
         foreach ($liveSubscribers as $subData) {
+            $pass = $subData['pppoe_password'] ?? '123456';
             Subscriber::updateOrCreate(
                 ['customer_id' => $subData['customer_id']],
-                array_merge($subData, [
+                array_merge([
                     'pop_id' => $mainPop?->id,
                     'router_id' => $router?->id,
-                    'pppoe_password' => '123456',
+                    'pppoe_password' => $pass,
                     'monthly_discount' => 0.00,
-                ])
+                ], $subData)
             );
         }
     }

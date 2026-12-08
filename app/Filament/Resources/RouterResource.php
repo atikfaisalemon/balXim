@@ -42,17 +42,22 @@ class RouterResource extends Resource
 
     public static function canCreate(): bool
     {
-        return Auth::user()?->isMainPop() ?? false;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('manage_router_records');
     }
 
     public static function canEdit(Model $record): bool
     {
-        return Auth::user()?->isMainPop() ?? false;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('manage_router_records');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return Auth::user()?->isMainPop() ?? false;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('delete_router');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('delete_router');
     }
 
     public static function form(Form $form): Form

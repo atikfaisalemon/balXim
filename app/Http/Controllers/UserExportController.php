@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User;
+use App\Filament\Resources\UserResource;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserExportController extends Controller
@@ -14,14 +13,8 @@ class UserExportController extends Controller
      */
     public function exportUsers(Request $request): StreamedResponse
     {
-        $currentUser = Auth::user();
-        $query = User::with('pop');
-
-        if ($currentUser && ! $currentUser->isMainPop()) {
-            $query->where('pop_id', $currentUser->pop_id);
-        }
-
-        $users = $query->orderBy('name')->get();
+        abort_unless(UserResource::canViewAny() && $request->user()->hasActionPermission('export_data'), 403);
+        $users = UserResource::getEloquentQuery()->with('pop')->orderBy('name')->get();
         $filename = 'staff_user_list_'.now()->format('Ymd_His').'.csv';
 
         return response()->streamDownload(function () use ($users) {
@@ -55,7 +48,7 @@ class UserExportController extends Controller
                     $user->status,
                     $user->mobile ?? '',
                     $user->email,
-                    $user->two_factor_enabled ? 'YES' : 'NO',
+                    $user->usesTwoFactorAuthentication() ? 'YES' : 'NO',
                     $user->department ?? '',
                     $user->designation ?? '',
                     $user->salary,

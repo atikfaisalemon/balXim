@@ -9,6 +9,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class CorporatePackageResource extends Resource
@@ -21,13 +22,31 @@ class CorporatePackageResource extends Resource
 
     protected static ?string $navigationLabel = 'Corporate Packages';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     public static function canViewAny(): bool
     {
-        $user = Auth::user();
+        return Auth::user()?->isMainPop() ?? false;
+    }
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('corporate')) ?? false;
+    public static function canCreate(): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('manage_corporate_packages');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canCreate();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canCreate();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canCreate();
     }
 
     public static function form(Form $form): Form

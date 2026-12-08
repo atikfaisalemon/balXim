@@ -5,10 +5,46 @@ namespace App\Services;
 use App\Models\Olt;
 use App\Models\Onu;
 use Exception;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
+use Symfony\Component\Process\Exception\RuntimeException;
 
 class OltService
 {
+    /** @return array{success: bool, message: string} */
+    public function ping(Olt $olt): array
+    {
+        $ip = $olt->ip_address;
+
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            return ['success' => false, 'message' => 'Enter a valid management IP address before running ICMP Ping.'];
+        }
+
+        $ipv6 = str_contains($ip, ':');
+        $command = PHP_OS_FAMILY === 'Darwin'
+            ? [$ipv6 ? '/sbin/ping6' : '/sbin/ping']
+            : ($ipv6 ? ['ping', '-6'] : ['ping']);
+        $noReply = ['success' => false, 'message' => "No ICMP reply from {$ip}."];
+        $unavailable = ['success' => false, 'message' => 'ICMP Ping is unavailable on this server.'];
+
+        try {
+            $result = Process::timeout(4)->env(['LC_ALL' => 'C'])->run([...$command, '-n', '-c', '1', $ip]);
+        } catch (ProcessTimedOutException) {
+            return $noReply;
+        } catch (RuntimeException) {
+            return $unavailable;
+        }
+
+        if ($result->failed()) {
+            return preg_match('/\b0 (?:packets? )?received\b/', $result->output()) === 1 ? $noReply : $unavailable;
+        }
+
+        $roundTrip = preg_match('/\btime[=<]([\d.]+)\s*ms/', $result->output(), $matches) === 1 ? " ({$matches[1]} ms)" : '';
+
+        return ['success' => true, 'message' => "ICMP reply from {$ip}{$roundTrip}."];
+    }
+
     /**
      * Test reachability of an OLT via network socket.
      */
@@ -29,10 +65,9 @@ class OltService
             ];
         }
 
-        // Check if SNMP port responds via UDP
         return [
             'success' => false,
-            'message' => "Could not reach {$olt->name} on {$ip}:{$port} ({$errstr}). In development mode, mock diagnostics are available.",
+            'message' => "Could not open a TCP connection to {$olt->name} on {$ip}:{$port} ({$errstr}).",
         ];
     }
 
@@ -47,6 +82,30 @@ class OltService
             return [
                 'success' => false,
                 'message' => 'No OLT assigned to this ONU.',
+            ];
+        }
+
+        if ($olt->snmp_monitoring_enabled || $olt->snmp_read_community !== null || $onu->olt_last_seen_at) {
+            $result = app(OltOnuPoller::class)->poll($olt);
+            if (! $result['success']) {
+                return $result;
+            }
+
+            $onu->refresh();
+            if (! $onu->olt_reported || ($onu->last_rx_power === null && $onu->last_tx_power === null)) {
+                return ['success' => false, 'message' => 'The OLT did not report optical readings for this ONU.'];
+            }
+
+            $rxPower = $onu->last_rx_power === null ? null : (float) $onu->last_rx_power;
+
+            return [
+                'success' => true,
+                'rx_power' => $rxPower,
+                'tx_power' => $onu->last_tx_power === null ? null : (float) $onu->last_tx_power,
+                'status' => $onu->status,
+                'health' => $this->classifyLaserHealth($rxPower),
+                'checked_at' => $onu->last_checked_at->format('d M Y, h:i:s A'),
+                'message' => "Read optical values for {$onu->pon_port}:{$onu->onu_id} directly from the OLT.",
             ];
         }
 

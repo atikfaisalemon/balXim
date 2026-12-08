@@ -20,12 +20,12 @@
             });
         }
     }"
-    class="text-xs font-sans max-w-md mx-auto bg-white dark:bg-gray-900 rounded shadow-md overflow-hidden"
+    class="text-xs font-sans w-full bg-white dark:bg-gray-900 overflow-hidden"
 >
     <!-- Header -->
-    <div class="bg-cyan-600 text-white font-bold py-2 px-3 text-sm flex justify-between items-center">
+    <div class="bg-cyan-600 text-white font-bold py-2.5 px-4 text-sm flex justify-between items-center">
         <span><i class="fa fa-copy mr-1.5"></i> Copy Settings From</span>
-        <span class="text-xs font-normal opacity-85">Target: {{ $zone->name }}</span>
+        <span class="text-xs font-normal opacity-85 mr-6">Target: {{ $zone->name }}</span>
     </div>
 
     <!-- Body matching maXim copyFromModal -->

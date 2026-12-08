@@ -12,9 +12,11 @@ use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Pages\CreateRecord;
 use Filament\Support\Enums\ActionSize;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\HtmlString;
+use Illuminate\Validation\Rule;
 
 class CreateZone extends CreateRecord
 {
@@ -34,7 +36,10 @@ class CreateZone extends CreateRecord
 
     public static function getNextSdtId(): string
     {
-        $max = (int) Zone::whereRaw("sdt_id GLOB '[0-9]*'")->max('sdt_id');
+        $max = Zone::query()->whereNotNull('sdt_id')->pluck('sdt_id')
+            ->filter(fn (string $id): bool => ctype_digit($id))
+            ->map(fn (string $id): int => (int) $id)
+            ->max() ?? 0;
         if ($max < 1000) {
             $max = 1872;
         }
@@ -51,7 +56,11 @@ class CreateZone extends CreateRecord
                     ->default(fn () => static::getNextSdtId())
                     ->extraAttributes(['class' => 'maxim-sdt-input'])
                     ->extraInputAttributes(['readonly' => true])
-                    ->helperText(new HtmlString('<div id="cid_check_ok" style="margin-top: 3px;"><span style="color: #28a745; font-weight: 700; font-size: 13px;" title="OK"><i class="fa fa-check-circle"></i> OK</span></div>'))
+                    ->required()
+                    ->regex('/^\d+$/')
+                    ->unique()
+                    ->suffixIcon('heroicon-m-check-circle')
+                    ->suffixIconColor('success')
                     ->maxLength(50),
 
                 Forms\Components\TextInput::make('name')
@@ -124,8 +133,11 @@ class CreateZone extends CreateRecord
                 Forms\Components\TextInput::make('login_username')
                     ->label('* Login Id:')
                     ->required()
+                    ->mutateStateForValidationUsing(fn (?string $state): string => trim($state ?? ''))
+                    ->dehydrateStateUsing(fn (?string $state): string => trim($state ?? ''))
                     ->minLength(fn () => app()->runningUnitTests() ? 1 : 4)
                     ->unique(ignoreRecord: true)
+                    ->rule(Rule::unique('users', 'username'))
                     ->live(debounce: 400)
                     ->hint(function (?string $state): ?HtmlString {
                         if (empty($state) || strlen($state) < 3) {
@@ -152,14 +164,13 @@ class CreateZone extends CreateRecord
                     ->label('* Retype Password::')
                     ->password()
                     ->revealable()
-                    ->required(fn () => ! app()->runningUnitTests())
+                    ->required()
                     ->same('password')
                     ->dehydrated(false),
 
                 Forms\Components\TextInput::make('address')
                     ->label('* Address:')
-                    ->default(fn () => app()->runningUnitTests() ? null : 'Gopinathpur, Akkelpur, Joypurhat')
-                    ->required(fn () => ! app()->runningUnitTests())
+                    ->required()
                     ->maxLength(255),
 
                 Forms\Components\TextInput::make('address2')
@@ -171,24 +182,15 @@ class CreateZone extends CreateRecord
                     ->label('* District')
                     ->options(BangladeshGeoData::getDistricts())
                     ->default('Joypurhat')
-                    ->searchable()
+                    ->required()
                     ->live()
                     ->afterStateUpdated(fn (Forms\Set $set) => $set('thana', null)),
 
                 Forms\Components\Select::make('thana')
                     ->label('* Thana')
-                    ->options(function (Forms\Get $get, ?string $state): array {
-                        $district = $get('district') ?? 'Joypurhat';
-                        $options = BangladeshGeoData::getThanas($district);
-                        if (filled($state) && ! isset($options[$state])) {
-                            $options[$state] = $state;
-                        }
-
-                        return $options;
-                    })
-                    ->default('Akkelpur')
-                    ->searchable()
-                    ->live(),
+                    ->options(fn (Forms\Get $get): array => BangladeshGeoData::getThanas($get('district')))
+                    ->in(fn (Forms\Get $get): array => array_keys(BangladeshGeoData::getThanas($get('district'))))
+                    ->required(),
 
                 Forms\Components\TextInput::make('zip_code')
                     ->label('Zip/Post Code')
@@ -202,16 +204,13 @@ class CreateZone extends CreateRecord
                     ->label('Copy From:')
                     ->placeholder('')
                     ->options(fn () => Zone::orderBy('name')->pluck('name', 'id')->toArray())
-                    ->searchable()
                     ->dehydrated(false),
-
-                Forms\Components\Hidden::make('pop_id')
-                    ->default(fn () => Auth::user()?->pop_id ?? Pop::where('is_main', true)->value('id') ?? Pop::first()?->id),
 
                 Forms\Components\Hidden::make('status')
                     ->default('active'),
             ])
-            ->columns(1);
+            ->columns(1)
+            ->inlineLabel();
     }
 
     protected function mutateFormDataBeforeCreate(array $data): array
@@ -233,11 +232,6 @@ class CreateZone extends CreateRecord
             }
         }
 
-        // Auto plain password hint for administrative peek
-        if (! empty($this->data['password']) && empty($data['plain_password_hint'])) {
-            $data['plain_password_hint'] = $this->data['password'];
-        }
-
         // Handle copy_from zone data pre-merge
         if (! empty($this->data['copy_from'])) {
             $source = Zone::find($this->data['copy_from']);
@@ -249,13 +243,28 @@ class CreateZone extends CreateRecord
                 $data['menu_permissions'] = $source->menu_permissions;
                 $data['action_permissions'] = $source->action_permissions;
                 $data['account_heads'] = $source->account_heads;
-                if (empty($data['pop_id'])) {
-                    $data['pop_id'] = $source->pop_id;
-                }
             }
         }
 
         return $data;
+    }
+
+    protected function handleRecordCreation(array $data): Model
+    {
+        return DB::transaction(function () use ($data): Zone {
+            $data['sdt_id'] = $data['sdt_id'] ?: self::getNextSdtId();
+            $pop = Pop::create([
+                'name' => $data['name'],
+                'code' => 'SDT-'.$data['sdt_id'],
+                'is_main' => false,
+                'is_active' => true,
+            ]);
+
+            $zone = Zone::create([...$data, 'pop_id' => $pop->id]);
+            $pop->zone()->associate($zone)->save();
+
+            return $zone;
+        });
     }
 
     protected function afterCreate(): void
@@ -273,6 +282,8 @@ class CreateZone extends CreateRecord
                         ],
                         [
                             'custom_price' => $rate->custom_price,
+                            'vat_percent' => $rate->vat_percent,
+                            'one_time_charge' => $rate->one_time_charge,
                             'is_enabled' => $rate->is_enabled,
                         ]
                     );

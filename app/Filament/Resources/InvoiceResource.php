@@ -14,6 +14,7 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 
 class InvoiceResource extends Resource
@@ -26,7 +27,7 @@ class InvoiceResource extends Resource
 
     protected static ?string $navigationLabel = 'Invoices';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 20;
 
     public static function canViewAny(): bool
     {
@@ -41,7 +42,7 @@ class InvoiceResource extends Resource
         $user = Auth::user();
 
         if ($user && ! $user->isMainPop()) {
-            $query->whereHas('subscriber', fn ($q) => $q->where('pop_id', $user->pop_id));
+            $query->whereHas('subscriber', fn ($q) => $q->visibleTo($user));
         }
 
         return $query;
@@ -51,30 +52,30 @@ class InvoiceResource extends Resource
     {
         $user = Auth::user();
         if ($user && ! $user->isMainPop()) {
-            return $record->subscriber?->pop_id === $user->pop_id;
+            return static::getEloquentQuery()->whereKey($record->getKey())->exists();
         }
 
         return true;
+    }
+
+    public static function canCreate(): bool
+    {
+        return Auth::user()?->isMainPop() ?? false;
     }
 
     public static function canEdit(Model $record): bool
     {
-        $user = Auth::user();
-        if ($user && ! $user->isMainPop()) {
-            return $record->subscriber?->pop_id === $user->pop_id;
-        }
-
-        return true;
+        return static::canCreate();
     }
 
     public static function canDelete(Model $record): bool
     {
-        $user = Auth::user();
-        if ($user && ! $user->isMainPop()) {
-            return false;
-        }
+        return static::canCreate() && $record->billed_zone_id === null;
+    }
 
-        return true;
+    public static function canDeleteAny(): bool
+    {
+        return static::canCreate();
     }
 
     public static function form(Form $form): Form
@@ -94,7 +95,7 @@ class InvoiceResource extends Resource
                                 name: 'subscriber',
                                 titleAttribute: 'name',
                                 modifyQueryUsing: fn (Builder $query) => Auth::user() && ! Auth::user()->isMainPop()
-                                    ? $query->where('pop_id', Auth::user()->pop_id)
+                                    ? $query->visibleTo(Auth::user())
                                     : $query
                             )
                             ->searchable()
@@ -162,6 +163,11 @@ class InvoiceResource extends Resource
                     ->money('BDT')
                     ->sortable()
                     ->weight('bold'),
+                Tables\Columns\TextColumn::make('zone_wholesale_amount')
+                    ->label('Zone Wallet Charge')
+                    ->money('BDT')
+                    ->placeholder('—')
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('due_date')
                     ->label('Due Date')
                     ->date('d M Y')
@@ -192,10 +198,11 @@ class InvoiceResource extends Resource
             ->actions([
                 // Quick Collect Payment Action
                 Tables\Actions\Action::make('collectPayment')
+                    ->authorize(fn (): bool => Auth::user()->isMainPop() || Auth::user()->hasActionPermission('add_payment'))
                     ->label('Collect Bill')
                     ->icon('heroicon-o-currency-dollar')
                     ->color('success')
-                    ->visible(fn (Invoice $record): bool => $record->status === 'unpaid')
+                    ->visible(fn (Invoice $record): bool => in_array($record->status, ['unpaid', 'partial'], true))
                     ->modalHeading('Collect Customer Payment')
                     ->modalDescription('Settling this invoice will automatically extend the customer subscription and re-enable their internet access on MikroTik.')
                     ->form([
@@ -214,7 +221,9 @@ class InvoiceResource extends Resource
                             ->label('Amount Received')
                             ->numeric()
                             ->prefix('৳')
-                            ->default(fn (Invoice $record) => $record->amount)
+                            ->default(fn (Invoice $record): float => $record->outstandingAmount())
+                            ->minValue(0.01)
+                            ->maxValue(fn (Invoice $record): float => $record->outstandingAmount())
                             ->required(),
                         Forms\Components\TextInput::make('transaction_id')
                             ->label('Transaction ID / Reference')
@@ -235,7 +244,7 @@ class InvoiceResource extends Resource
 
                         Notification::make()
                             ->title('Payment Collected Successfully!')
-                            ->body("৳{$payment->amount} received for {$record->subscriber->name}. Subscription extended!")
+                            ->body("৳{$payment->amount} received for {$record->subscriber->name}.")
                             ->success()
                             ->send();
                     }),
@@ -254,7 +263,12 @@ class InvoiceResource extends Resource
             ->recordAction(Tables\Actions\ViewAction::class)
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    Tables\Actions\DeleteBulkAction::make()
+                        ->before(fn (Collection $records) => abort_if(
+                            $records->contains(fn (Invoice $invoice): bool => $invoice->billed_zone_id !== null),
+                            422,
+                            'The selection includes a posted reseller invoice.',
+                        )),
                 ]),
             ]);
     }

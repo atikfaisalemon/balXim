@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Resources\VoucherResource;
 use App\Models\Voucher;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -27,7 +28,7 @@ class DaybookPage extends Page implements HasForms, HasTable
 
     protected static ?string $title = 'Daily Audit Journal & Daybook';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 5;
 
     protected static string $view = 'filament.pages.daybook-page';
 
@@ -35,7 +36,7 @@ class DaybookPage extends Page implements HasForms, HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('daybook')) ?? false;
     }
 
     public ?string $startDate = null;
@@ -56,7 +57,7 @@ class DaybookPage extends Page implements HasForms, HasTable
     {
         return $table
             ->query(function (): Builder {
-                $query = Voucher::query()->with(['fromAccount', 'toAccount', 'accountHead', 'createdBy']);
+                $query = VoucherResource::getEloquentQuery()->with(['fromAccount', 'toAccount', 'accountHead', 'createdBy']);
 
                 $start = $this->startDate ?: now()->toDateString();
                 $end = $this->endDate ?: now()->toDateString();
@@ -70,11 +71,6 @@ class DaybookPage extends Page implements HasForms, HasTable
 
                 if ($this->status !== 'all') {
                     $query->where('status', $this->status);
-                }
-
-                $user = Auth::user();
-                if ($user && ! $user->isMainPop()) {
-                    $query->where('pop_id', $user->pop_id);
                 }
 
                 return $query->latest('date');
@@ -148,6 +144,7 @@ class DaybookPage extends Page implements HasForms, HasTable
             ])
             ->actions([
                 Tables\Actions\Action::make('check')
+                    ->authorize(fn (): bool => Auth::user()?->isMainPop() ?? false)
                     ->label('Check')
                     ->icon('heroicon-o-check')
                     ->color('info')
@@ -158,6 +155,7 @@ class DaybookPage extends Page implements HasForms, HasTable
                     }),
 
                 Tables\Actions\Action::make('approve')
+                    ->authorize(fn (): bool => Auth::user()?->isMainPop() ?? false)
                     ->label('Approve')
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
@@ -170,12 +168,14 @@ class DaybookPage extends Page implements HasForms, HasTable
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\BulkAction::make('batch_check')
+                        ->authorize(fn (): bool => Auth::user()?->isMainPop() ?? false)
                         ->label('Check Selected')
                         ->icon('heroicon-o-check')
                         ->color('info')
                         ->action(fn ($records) => $records->each(fn (Voucher $v) => $v->check(Auth::user()))),
 
                     Tables\Actions\BulkAction::make('batch_approve')
+                        ->authorize(fn (): bool => Auth::user()?->isMainPop() ?? false)
                         ->label('Approve Selected')
                         ->icon('heroicon-o-check-badge')
                         ->color('success')
@@ -189,7 +189,7 @@ class DaybookPage extends Page implements HasForms, HasTable
         $start = $this->startDate ?: now()->toDateString();
         $end = $this->endDate ?: now()->toDateString();
 
-        $query = Voucher::whereDate('date', '>=', $start)->whereDate('date', '<=', $end);
+        $query = VoucherResource::getEloquentQuery()->whereDate('date', '>=', $start)->whereDate('date', '<=', $end);
 
         $inflow = (float) (clone $query)->where('category', 'inflow')->sum('amount');
         $outflow = (float) (clone $query)->where('category', 'outflow')->sum('amount');

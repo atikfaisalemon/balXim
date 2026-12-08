@@ -11,6 +11,7 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class UserActivityLogResource extends Resource
@@ -23,13 +24,34 @@ class UserActivityLogResource extends Resource
 
     protected static ?string $navigationLabel = 'User Activity Log';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     public static function canViewAny(): bool
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('users') || $user?->hasMenuPermission('reports')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('activity_log')) ?? false;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $user = Auth::user();
+        $query = parent::getEloquentQuery();
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $query->where(fn (Builder $entries) => $entries
+            ->whereHas('user', fn (Builder $staff) => $staff->visibleTo($user))
+            ->when($user->isMainPop(), fn (Builder $main) => $main->orWhereNull('user_id')));
+
+        if (! $user->isMainPop()) {
+            $query->where(fn (Builder $entries) => $entries->whereNull('subscriber_id')
+                ->orWhereHas('subscriber', fn (Builder $subscriber) => $subscriber->visibleTo($user)));
+        }
+
+        return $query;
     }
 
     public static function form(Form $form): Form
@@ -104,10 +126,12 @@ class UserActivityLogResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('user_id')
                     ->label('Staff / Actor')
-                    ->options(User::pluck('name', 'id')),
+                    ->options(fn () => User::visibleTo(Auth::user())->pluck('name', 'id')),
                 Tables\Filters\SelectFilter::make('pop_id')
                     ->label('POP')
-                    ->options(Pop::pluck('name', 'id')),
+                    ->options(fn () => Auth::user()->isMainPop()
+                        ? Pop::where('is_main', true)->pluck('name', 'id')
+                        : Auth::user()->operatorZone()?->customerPops()->pluck('name', 'id') ?? []),
             ]);
     }
 

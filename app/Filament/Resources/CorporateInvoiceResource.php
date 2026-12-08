@@ -3,14 +3,18 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\CorporateInvoiceResource\Pages;
+use App\Models\CashBankAccount;
 use App\Models\CorporateInvoice;
 use App\Models\Subscriber;
+use App\Services\AccountingService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class CorporateInvoiceResource extends Resource
@@ -23,13 +27,41 @@ class CorporateInvoiceResource extends Resource
 
     protected static ?string $navigationLabel = 'All Invoice';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     public static function canViewAny(): bool
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('corporate') || $user?->hasActionPermission('corp_edit_payment')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('corporate_invoices', $user->hasActionPermission('corp_edit_payment'))) ?? false;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $user = Auth::user();
+
+        return parent::getEloquentQuery()
+            ->whereHas('subscriber', fn (Builder $query) => $query->visibleTo($user));
+    }
+
+    public static function canCreate(): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('manage_corporate_invoices');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canCreate() && ! $record->receipts()->exists();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record);
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('manage_corporate_invoices');
     }
 
     public static function form(Form $form): Form
@@ -144,23 +176,24 @@ class CorporateInvoiceResource extends Resource
                     ->label('Record Payment')
                     ->icon('heroicon-o-currency-bangladeshi')
                     ->color('success')
+                    ->authorize(fn (): bool => Auth::user()->hasActionPermission('corp_edit_payment'))
                     ->visible(fn (CorporateInvoice $record): bool => $record->due_amount > 0)
                     ->form([
                         Forms\Components\TextInput::make('payment_amount')
                             ->label('Received Amount (BDT)')
                             ->numeric()
+                            ->minValue(0.01)
+                            ->maxValue(fn (CorporateInvoice $record): float => (float) $record->due_amount)
                             ->required()
                             ->default(fn (CorporateInvoice $record) => $record->due_amount),
+                        Forms\Components\Select::make('cash_bank_account_id')
+                            ->label('Receiving Account')
+                            ->options(fn () => CashBankAccount::active()->availableTo(Auth::user(), 'can_deposit')->orderBy('name')->pluck('name', 'id'))
+                            ->searchable()
+                            ->required(),
                     ])
-                    ->action(function (CorporateInvoice $record, array $data): void {
-                        $paid = (float) $data['payment_amount'];
-                        $newPaid = (float) $record->paid_amount + $paid;
-                        $newDue = max(0.0, (float) $record->total_amount - $newPaid);
-                        $record->update([
-                            'paid_amount' => $newPaid,
-                            'due_amount' => $newDue,
-                            'status' => $newDue <= 0 ? 'paid' : 'partial',
-                        ]);
+                    ->action(function (CorporateInvoice $record, array $data, AccountingService $accounting): void {
+                        $accounting->recordCorporatePayment($record, (int) $data['cash_bank_account_id'], (float) $data['payment_amount'], Auth::user());
 
                         Notification::make()
                             ->title('Payment Recorded')

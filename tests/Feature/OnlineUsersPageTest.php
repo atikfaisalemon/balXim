@@ -8,6 +8,7 @@ use App\Models\Pop;
 use App\Models\Router;
 use App\Models\Subscriber;
 use App\Models\User;
+use App\Models\Zone;
 use App\Services\MikrotikService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -76,11 +77,15 @@ class OnlineUsersPageTest extends TestCase
         ]);
     }
 
-    public function test_online_users_page_renders_successfully(): void
+    public function test_online_users_page_renders_stored_status_without_contacting_mikrotik(): void
     {
         $this->actingAs($this->admin);
 
+        $this->mock(MikrotikService::class)
+            ->shouldNotReceive('syncSubscribersOnlineStatus');
+
         $response = $this->get('/admin/online-users-page');
+
         $response->assertSuccessful();
         $response->assertSee('ONLINE USERS');
         $response->assertSee('online_user_1');
@@ -102,5 +107,27 @@ class OnlineUsersPageTest extends TestCase
         Livewire::test(OnlineUsersPage::class)
             ->call('kickUser', 'online_user_1', $this->router->id)
             ->assertNotified('Active Session Dropped');
+    }
+
+    public function test_zone_owner_filter_remains_within_the_authenticated_zone(): void
+    {
+        $pop = Pop::create(['name' => 'Zone POP', 'code' => 'ONLINE-ZONE', 'is_main' => false]);
+        $zone = Zone::create([
+            'name' => 'Online Zone',
+            'pop_id' => $pop->id,
+            'login_username' => 'online-zone',
+            'menu_permissions' => ['dashboard'],
+        ]);
+        $customer = Subscriber::where('pppoe_username', 'online_user_1')->firstOrFail()
+            ->replicate(['customer_id', 'pppoe_username']);
+        $customer->fill(['pppoe_username' => 'online_zone_1', 'pop_id' => $pop->id, 'zone_id' => $zone->id])->save();
+
+        $this->actingAs($zone->getOperatorUser());
+
+        Livewire::test(OnlineUsersPage::class)
+            ->assertSee('online_zone_1')
+            ->assertDontSee('online_user_1')
+            ->set('selectedOwner', $this->pop->id)
+            ->assertDontSee('online_user_1');
     }
 }

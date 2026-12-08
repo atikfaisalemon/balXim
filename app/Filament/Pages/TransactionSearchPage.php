@@ -74,14 +74,14 @@ class TransactionSearchPage extends Page implements HasForms
         }
 
         $payments = Payment::with(['subscriber', 'invoice'])
-            ->where('transaction_id', 'like', "%{$q}%")
-            ->orWhere('received_by', 'like', "%{$q}%")
+            ->whereLike('transaction_id', "%{$q}%")
+            ->orWhereLike('received_by', "%{$q}%")
             ->get();
 
         $mbLogs = MobileBankingLog::with(['subscriber', 'pop'])
-            ->where('trx_id', 'like', "%{$q}%")
-            ->orWhere('sender_number', 'like', "%{$q}%")
-            ->orWhere('customer_username', 'like', "%{$q}%")
+            ->whereLike('trx_id', "%{$q}%")
+            ->orWhereLike('sender_number', "%{$q}%")
+            ->orWhereLike('customer_username', "%{$q}%")
             ->get();
 
         $this->searchResults = [

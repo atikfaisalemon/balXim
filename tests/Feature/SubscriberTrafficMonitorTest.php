@@ -96,7 +96,7 @@ class SubscriberTrafficMonitorTest extends TestCase
         $user = User::factory()->create([
             'pop_id' => $this->pop->id,
             'role' => 'admin',
-            'action_permissions' => ['sync_mikrotik'],
+            'action_permissions' => ['view_customer_traffic'],
         ]);
 
         $mock = Mockery::mock(MikrotikService::class)->makePartial();

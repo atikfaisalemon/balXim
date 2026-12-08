@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\AccountingService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class Payment extends Model
 {
@@ -35,10 +36,21 @@ class Payment extends Model
         static::created(function (Payment $payment) {
             try {
                 app(AccountingService::class)->syncPaymentCollection($payment);
+            } catch (ValidationException $exception) {
+                throw $exception;
             } catch (\Throwable $e) {
+                if (auth()->user()?->assignedPanelId() === 'zone') {
+                    throw $e;
+                }
+
                 Log::warning('Accounting sync failed for payment: '.$e->getMessage());
             }
         });
+    }
+
+    public function save(array $options = []): bool
+    {
+        return $this->getConnection()->transaction(fn (): bool => parent::save($options));
     }
 
     public function invoice()

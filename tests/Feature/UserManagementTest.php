@@ -3,12 +3,16 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\Auth\Login;
+use App\Filament\Pages\AuthenticatorAppPage;
 use App\Filament\Resources\UserResource;
 use App\Models\Pop;
 use App\Models\User;
+use App\Support\AuthenticatorCode;
 use Filament\Panel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -44,8 +48,8 @@ class UserManagementTest extends TestCase
             'email' => 'admin@signalicon.com',
             'role' => 'Operations',
             'status' => 'active',
-            'password' => Hash::make('secret123'),
-            'plain_password_hint' => 'secret123',
+            'password' => Hash::make('fixture-authenticator-password'),
+            'plain_password_hint' => 'fixture-authenticator-password',
             'pop_id' => $this->mainPop->id,
         ]);
     }
@@ -138,6 +142,120 @@ class UserManagementTest extends TestCase
         $this->assertEquals('NewSecretPass2026', $staff->plain_password_hint);
     }
 
+    public function test_password_is_encrypted_until_an_authorized_view_action_is_opened(): void
+    {
+        $staff = User::factory()->create([
+            'password' => 'fixture-staff-visible-password',
+            'plain_password_hint' => 'fixture-staff-visible-password',
+            'pop_id' => $this->mainPop->id,
+        ]);
+
+        $this->actingAs($this->adminUser);
+        Livewire::test(UserResource\Pages\ListUsers::class)
+            ->assertDontSee('fixture-staff-visible-password')
+            ->mountTableAction('viewPassword', $staff)
+            ->assertSee('fixture-staff-visible-password')
+            ->unmountTableAction()
+            ->assertDontSee('fixture-staff-visible-password');
+
+        $this->assertDatabaseMissing('users', ['id' => $staff->id, 'plain_password_hint' => 'fixture-staff-visible-password']);
+        $this->assertDatabaseHas('user_activity_logs', ['user_id' => $this->adminUser->id, 'action' => 'View Password']);
+        $this->assertArrayNotHasKey('plain_password_hint', $staff->toArray());
+    }
+
+    public function test_password_action_requires_view_passwords_permission(): void
+    {
+        $staff = User::factory()->create([
+            'password' => 'fixture-staff-hidden-password',
+            'plain_password_hint' => 'fixture-staff-hidden-password',
+            'pop_id' => $this->mainPop->id,
+        ]);
+        $this->adminUser->update(['action_permissions' => ['export_data']]);
+
+        $this->actingAs($this->adminUser);
+        Livewire::test(UserResource\Pages\ListUsers::class)
+            ->mountTableAction('viewPassword', $staff)
+            ->assertDontSee('fixture-staff-hidden-password');
+
+        $this->assertDatabaseMissing('user_activity_logs', ['user_id' => $this->adminUser->id, 'action' => 'View Password']);
+    }
+
+    public function test_role_permissions_are_applied_to_existing_staff(): void
+    {
+        $staff = User::factory()->create(['role' => 'NOC', 'pop_id' => $this->mainPop->id]);
+        $otherStaff = User::factory()->create(['role' => 'SUPPORT', 'pop_id' => $this->mainPop->id]);
+
+        $this->actingAs($this->adminUser);
+        Livewire::test(UserResource\Pages\ListUsers::class)
+            ->filterTable('role', 'NOC')
+            ->mountAction('roleMenus')
+            ->set('mountedActionsData.0.menu_permissions', ['payments'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $this->assertSame(['payments'], $staff->fresh()->menu_permissions);
+        $this->assertNull($otherStaff->fresh()->menu_permissions);
+    }
+
+    public function test_staff_role_forms_load_maxim_defaults_and_preserve_explicit_empty_overrides(): void
+    {
+        $this->actingAs($this->adminUser);
+
+        $page = Livewire::test(UserResource\Pages\ListUsers::class)
+            ->filterTable('role', 'SUPPORT')
+            ->mountAction('roleActions');
+
+        $this->assertContains('close_ticket', $page->get('mountedActionsData.0.action_permissions'));
+        $this->assertNotContains('add_subscriber', $page->get('mountedActionsData.0.action_permissions'));
+
+        $page->set('mountedActionsData.0.action_permissions', [])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->mountAction('roleActions')
+            ->assertSet('mountedActionsData.0.action_permissions', []);
+    }
+
+    public function test_bank_role_assignment_allows_sales_queries_and_replaces_previous_access(): void
+    {
+        $staff = User::factory()->for($this->mainPop)->create([
+            'role' => 'Operations',
+            'menu_permissions' => ['list_staff', 'list_customers'],
+            'action_permissions' => ['edit_subscriber'],
+        ]);
+
+        $this->actingAs($this->adminUser);
+
+        Livewire::test(UserResource\Pages\ListUsers::class)
+            ->callTableAction('changeRole', $staff, data: ['role' => 'BANK'])
+            ->assertHasNoTableActionErrors();
+
+        $staff->refresh();
+        $this->assertSame(['sales_query'], $staff->menu_permissions);
+        $this->assertFalse($staff->hasActionPermission('edit_subscriber'));
+        $this->actingAs($staff)->get('/admin/sales-queries')->assertOk();
+        $this->actingAs($staff)->get('/admin/subscribers')->assertForbidden();
+    }
+
+    public function test_team_members_can_be_assigned_and_removed(): void
+    {
+        $member = User::factory()->create(['pop_id' => $this->mainPop->id]);
+
+        $this->actingAs($this->adminUser);
+        $page = Livewire::withQueryParams(['teams' => true])->test(UserResource\Pages\ListUsers::class)
+            ->callAction('addTeam', data: ['name' => 'Field Team'])
+            ->assertHasNoActionErrors();
+        $teamId = DB::table('user_teams')->where('name', 'Field Team')->value('id');
+
+        $page->callAction('assignTeam', data: ['team' => $teamId, 'member' => $member->id])
+            ->assertHasNoActionErrors()
+            ->assertSee($member->name)
+            ->callAction('removeTeamMember', arguments: ['team' => $teamId, 'member' => $member->id])
+            ->assertHasNoActionErrors()
+            ->assertDontSee($member->name);
+
+        $this->assertDatabaseMissing('user_team_members', ['user_id' => $member->id]);
+    }
+
     public function test_allowed_ips_restriction_action(): void
     {
         $staff = User::create([
@@ -171,7 +289,7 @@ class UserManagementTest extends TestCase
             'email' => 'perm@test.com',
             'role' => 'ACCOUNTS',
             'password' => Hash::make('secret'),
-            'pop_id' => $this->branchPop->id,
+            'pop_id' => $this->mainPop->id,
         ]);
 
         $this->actingAs($this->adminUser);
@@ -179,7 +297,7 @@ class UserManagementTest extends TestCase
         // Menu permissions
         Livewire::test(UserResource\Pages\ListUsers::class)
             ->callTableAction('menuPermissions', $staff, data: [
-                'menu_permissions' => ['dashboard', 'payments', 'ledgers'],
+                'menu_permissions' => ['dashboard', 'payments', 'ledger_report'],
             ])
             ->assertHasNoTableActionErrors();
 
@@ -191,11 +309,8 @@ class UserManagementTest extends TestCase
             ->assertHasNoTableActionErrors();
 
         $staff->refresh();
-        $this->assertTrue($staff->hasMenuPermission('payments'));
-        $this->assertFalse($staff->hasMenuPermission('settings'));
-
-        $this->assertTrue($staff->hasActionPermission('add_payment'));
-        $this->assertFalse($staff->hasActionPermission('delete_subscriber'));
+        $this->assertSame(['dashboard', 'payments', 'ledger_report'], $staff->menu_permissions);
+        $this->assertSame(['add_payment', 'export_data'], $staff->action_permissions);
     }
 
     public function test_copy_settings_from_another_user(): void
@@ -250,7 +365,7 @@ class UserManagementTest extends TestCase
             'pop_id' => $this->mainPop->id,
         ]);
 
-        $panel = new Panel;
+        $panel = Panel::make()->id('admin');
 
         $this->assertTrue($staff->canAccessPanel($panel));
 
@@ -267,6 +382,7 @@ class UserManagementTest extends TestCase
 
         // Activate again
         Livewire::test(UserResource\Pages\ListUsers::class)
+            ->filterTable('status', 'deactivated')
             ->callTableAction('toggleStatus', $staff)
             ->assertHasNoTableActionErrors();
 
@@ -316,15 +432,87 @@ class UserManagementTest extends TestCase
         $response->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
     }
 
+    public function test_two_factor_login_requires_the_code_sent_to_the_staff_email(): void
+    {
+        $this->adminUser->update(['two_factor_enabled' => true]);
+        $login = Livewire::test(Login::class)->fillForm([
+            'login' => $this->adminUser->username,
+            'password' => 'fixture-authenticator-password',
+        ]);
+
+        $login->call('authenticate')->assertHasNoFormErrors();
+        $this->assertGuest();
+
+        $message = Mail::mailer()->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        $this->assertSame($this->adminUser->email, $message->getTo()[0]->getAddress());
+        preg_match('/[0-9]{6}/', $message->getTextBody(), $matches);
+
+        $login->fillForm(['verification_code' => '000000'])
+            ->call('authenticate')
+            ->assertHasFormErrors(['verification_code']);
+        $this->assertGuest();
+
+        $login->fillForm(['verification_code' => $matches[0]])
+            ->call('authenticate')
+            ->assertHasNoFormErrors()
+            ->assertRedirect(route('filament.admin.pages.dashboard'));
+
+        $this->assertAuthenticatedAs($this->adminUser);
+    }
+
+    public function test_staff_can_enrol_an_authenticator_and_reused_codes_are_rejected(): void
+    {
+        $secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+        $this->partialMock(AuthenticatorCode::class)->shouldReceive('newSecret')->once()->andReturn($secret);
+        $this->travelTo('1970-01-01 00:00:59 UTC');
+
+        Livewire::actingAs($this->adminUser)->test(AuthenticatorAppPage::class)
+            ->mountAction('enableAuthenticator')
+            ->assertSee($secret)
+            ->setActionData(['password' => 'fixture-authenticator-password', 'code' => '287082'])
+            ->callMountedAction()
+            ->assertHasNoActionErrors()
+            ->assertNotified('Authenticator app enabled');
+
+        $this->assertDatabaseMissing('users', ['id' => $this->adminUser->id, 'authenticator_secret' => $secret]);
+        $this->assertSame($secret, $this->adminUser->fresh()->authenticator_secret);
+        auth()->logout();
+
+        $login = Livewire::test(Login::class)->fillForm(['login' => $this->adminUser->username, 'password' => 'fixture-authenticator-password']);
+        $login->call('authenticate')->assertHasNoFormErrors();
+        $this->assertGuest();
+        $login->fillForm(['verification_code' => '287082'])->call('authenticate')->assertHasFormErrors(['verification_code']);
+        $this->assertGuest();
+
+        $this->travelTo('2005-03-18 01:58:29 UTC');
+        $login->fillForm(['verification_code' => '081804'])->call('authenticate')->assertHasNoFormErrors();
+        $this->assertGuest();
+        $login->fillForm(['verification_code' => '081804'])->call('authenticate')->assertHasNoFormErrors();
+        $this->assertAuthenticatedAs($this->adminUser);
+    }
+
+    public function test_user_cannot_sign_in_outside_their_ip_whitelist(): void
+    {
+        $this->adminUser->update(['allowed_ips' => ['192.0.2.100']]);
+
+        Livewire::test(Login::class)
+            ->fillForm(['login' => $this->adminUser->username, 'password' => 'fixture-authenticator-password'])
+            ->call('authenticate')
+            ->assertHasFormErrors(['login']);
+
+        $this->assertGuest();
+    }
+
     public function test_can_login_with_username_or_email(): void
     {
         Livewire::test(Login::class)
             ->fillForm([
                 'login' => 'signal@icon',
-                'password' => 'secret123',
+                'password' => 'fixture-authenticator-password',
             ])
             ->call('authenticate')
-            ->assertHasNoFormErrors();
+            ->assertHasNoFormErrors()
+            ->assertRedirect(route('filament.admin.pages.dashboard'));
 
         $this->assertAuthenticatedAs($this->adminUser);
 
@@ -333,10 +521,11 @@ class UserManagementTest extends TestCase
         Livewire::test(Login::class)
             ->fillForm([
                 'login' => 'admin@signalicon.com',
-                'password' => 'secret123',
+                'password' => 'fixture-authenticator-password',
             ])
             ->call('authenticate')
-            ->assertHasNoFormErrors();
+            ->assertHasNoFormErrors()
+            ->assertRedirect(route('filament.admin.pages.dashboard'));
 
         $this->assertAuthenticatedAs($this->adminUser);
     }

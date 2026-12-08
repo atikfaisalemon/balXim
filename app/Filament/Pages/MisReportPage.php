@@ -7,7 +7,9 @@ use App\Models\Package;
 use App\Models\Payment;
 use App\Models\Pop;
 use App\Models\Subscriber;
+use App\Services\PanelDashboardService;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 
 class MisReportPage extends Page
 {
@@ -17,7 +19,7 @@ class MisReportPage extends Page
 
     protected static ?string $navigationLabel = 'MIS Report';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     protected static string $view = 'filament.pages.mis-report-page';
 
@@ -32,21 +34,34 @@ class MisReportPage extends Page
             return true;
         }
 
-        return $user->hasMenuPermission('dashboard') || $user->hasMenuPermission('reports') || $user->hasActionPermission('view_reports');
+        return $user->hasZoneMenuLinkPermission('mis_report', $user->hasActionPermission('view_reports'));
     }
 
     public function getViewData(): array
     {
-        $totalCustomers = Subscriber::count();
-        $activeCustomers = Subscriber::where('status', 'active')->count();
-        $expiredCustomers = Subscriber::where('status', 'expired')->count();
+        $user = auth()->user();
+        $isReseller = $user->assignedPanelId() === 'zone';
+        $subscribers = $isReseller ? app(PanelDashboardService::class)->subscribers($user) : Subscriber::query();
+        $subscriberIds = (clone $subscribers)->select('id');
+        $scopeSubscribers = fn (Builder $query): Builder => $query->when($isReseller, fn (Builder $query) => $query->whereIn('subscribers.id', $subscriberIds));
+        $month = [now()->startOfMonth(), now()->endOfMonth()];
 
-        $monthlyBilled = (float) Invoice::whereMonth('created_at', now()->month)->sum('amount');
-        $monthlyCollected = (float) Payment::whereMonth('payment_date', now()->month)->sum('amount');
+        $totalCustomers = (clone $subscribers)->count();
+        $activeCustomers = (clone $subscribers)->where('status', 'active')->count();
+        $expiredCustomers = (clone $subscribers)->where('status', 'expired')->count();
+
+        $monthlyBilled = (float) Invoice::query()
+            ->when($isReseller, fn (Builder $query) => $query->whereIn('subscriber_id', $subscriberIds))
+            ->whereBetween('created_at', $month)->sum('amount');
+        $monthlyCollected = (float) Payment::query()
+            ->when($isReseller, fn (Builder $query) => $query->whereIn('subscriber_id', $subscriberIds))
+            ->whereBetween('payment_date', $month)->sum('amount');
         $arpu = $activeCustomers > 0 ? round($monthlyCollected / $activeCustomers, 2) : 0;
 
-        $packageBreakdown = Package::withCount('subscribers')->get();
-        $popBreakdown = Pop::withCount('subscribers')->get();
+        $packageBreakdown = Package::withCount(['subscribers' => $scopeSubscribers])
+            ->when($isReseller, fn (Builder $query) => $query->whereHas('subscribers', $scopeSubscribers))->get();
+        $popBreakdown = Pop::withCount(['subscribers' => $scopeSubscribers])
+            ->when($isReseller, fn (Builder $query) => $query->whereHas('subscribers', $scopeSubscribers))->get();
 
         return [
             'totalCustomers' => $totalCustomers,

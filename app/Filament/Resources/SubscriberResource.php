@@ -9,11 +9,13 @@ use App\Models\Package;
 use App\Models\Pop;
 use App\Models\SmsLog;
 use App\Models\Subscriber;
+use App\Models\User;
 use App\Models\Zone;
 use App\Services\MikrotikService;
 use App\Services\OltService;
 use App\Services\SmsService;
 use App\Support\BangladeshGeoData;
+use Carbon\Carbon;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Infolists;
@@ -27,6 +29,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SubscriberResource extends Resource
 {
@@ -54,8 +58,23 @@ class SubscriberResource extends Resource
                 ->icon('heroicon-o-users')
                 ->url(static::getUrl('index'))
                 ->visible(fn (): bool => static::canViewAny())
-                ->isActiveWhen(fn () => request()->routeIs('filament.admin.resources.subscribers.*', 'filament.zone.resources.subscribers.*'))
+                ->isActiveWhen(fn () => request()->routeIs('filament.admin.resources.subscribers.*', 'filament.zone.resources.subscribers.*')
+                    && ! request()->boolean('newCustomers'))
                 ->sort(3),
+            NavigationItem::make('New Customer List')
+                ->group('HOME / SOHO')
+                ->icon('heroicon-o-user-plus')
+                ->url(static::getUrl('index', ['newCustomers' => 1]))
+                ->visible(fn (): bool => static::canViewAny())
+                ->isActiveWhen(fn (): bool => request()->routeIs('filament.admin.resources.subscribers.index', 'filament.zone.resources.subscribers.index')
+                    && request()->boolean('newCustomers'))
+                ->sort(15),
+            NavigationItem::make('Search Customer')
+                ->group('HOME / SOHO')
+                ->icon('heroicon-o-magnifying-glass')
+                ->url(static::getUrl('index', ['searchCustomers' => 1]))
+                ->visible(fn (): bool => Auth::user()?->hasZoneMenuLinkPermission('search_customer') ?? false)
+                ->sort(10),
         ];
     }
 
@@ -66,15 +85,16 @@ class SubscriberResource extends Resource
             return false;
         }
 
-        if ($user->isMainPop()) {
+        if ($user->isMainPop() || $user->managedZone) {
             return true;
         }
 
-        return $user->hasMenuPermission('subscribers')
-            || $user->hasActionPermission('add_subscriber')
+        return $user->hasZoneMenuLinkPermission('list_customers',
+            $user->hasActionPermission('add_subscriber')
             || $user->hasActionPermission('edit_subscriber')
             || $user->hasActionPermission('renew_subscriber')
-            || $user->hasActionPermission('check_laser');
+            || $user->hasActionPermission('check_laser'),
+        );
     }
 
     public static function canCreate(): bool
@@ -84,11 +104,7 @@ class SubscriberResource extends Resource
             return false;
         }
 
-        if ($user->isMainPop()) {
-            return true;
-        }
-
-        return $user->hasActionPermission('add_subscriber');
+        return $user->hasActionPermission('add_subscriber') && $user->hasZoneMenuLinkPermission('add_customer', default: true);
     }
 
     public static function canView(Model $record): bool
@@ -98,11 +114,7 @@ class SubscriberResource extends Resource
             return false;
         }
 
-        if (! $user->isMainPop()) {
-            return $record->pop_id === $user->pop_id;
-        }
-
-        return true;
+        return static::getEloquentQuery()->whereKey($record->getKey())->exists();
     }
 
     public static function canEdit(Model $record): bool
@@ -112,15 +124,7 @@ class SubscriberResource extends Resource
             return false;
         }
 
-        if (! $user->isMainPop()) {
-            if ($record->pop_id !== $user->pop_id) {
-                return false;
-            }
-
-            return $user->hasActionPermission('edit_subscriber');
-        }
-
-        return true;
+        return $user->hasActionPermission('edit_subscriber') && static::canView($record);
     }
 
     public static function canDelete(Model $record): bool
@@ -130,15 +134,44 @@ class SubscriberResource extends Resource
             return false;
         }
 
-        if (! $user->isMainPop()) {
-            if ($record->pop_id !== $user->pop_id) {
-                return false;
-            }
+        return $user->hasActionPermission('delete_subscriber') && static::canView($record);
+    }
 
-            return $user->hasActionPermission('delete_subscriber');
+    public static function canChangeBillingCycle(): bool
+    {
+        $user = Auth::user();
+
+        return $user && $user->hasActionPermission('change_billing_cycle')
+            && ($user->isMainPop() || $user->operatorZone()?->allowsBillingCycleChanges());
+    }
+
+    public static function paymentCollector(?int $collectorId): ?User
+    {
+        $operator = Auth::user();
+        if ($collectorId === null) {
+            return $operator;
         }
 
-        return true;
+        abort_unless($operator?->isMainPop(), 404);
+
+        return User::mainPanel()->where(fn (Builder $users) => $users->where('status', 'active')->orWhereNull('status'))
+            ->when(! $operator->canManageMainBankMappings(), fn (Builder $users) => $users->whereKey($operator->id))
+            ->findOrFail($collectorId);
+    }
+
+    /** @return array<int, string> */
+    public static function billingCycleDayOptions(): array
+    {
+        $user = Auth::user();
+        $days = $user && ! $user->isMainPop() ? ($user->operatorZone()?->allowedBillingCycleDays() ?? range(1, 31)) : range(1, 31);
+
+        return array_combine($days, array_map(fn (int $day): string => "Day {$day}", $days));
+    }
+
+    /** @return array<int, string> */
+    public static function customerOwnerOptions(): array
+    {
+        return Auth::user()?->canAccessAllCustomerOwners() ? Zone::orderByRaw('LOWER(name)')->orderBy('id')->pluck('name', 'id')->all() : [];
     }
 
     public static function getEloquentQuery(): Builder
@@ -146,11 +179,7 @@ class SubscriberResource extends Resource
         $query = parent::getEloquentQuery();
         $user = Auth::user();
 
-        if ($user && ! $user->isMainPop()) {
-            $query->where('pop_id', $user->pop_id);
-        }
-
-        return $query;
+        return $user ? $query->visibleTo($user) : $query->whereRaw('1 = 0');
     }
 
     public static function form(Form $form): Form
@@ -171,10 +200,21 @@ class SubscriberResource extends Resource
                             ->required()
                             ->maxLength(255),
                         Forms\Components\TextInput::make('phone')
-                            ->label('Mobile Phone Number')
+                            ->label('Mobile Phone Number (Mobile 1)')
                             ->tel()
                             ->required()
                             ->maxLength(50),
+                        Forms\Components\TextInput::make('mobile2')
+                            ->label('Mobile 2')
+                            ->tel()
+                            ->maxLength(50),
+                        Forms\Components\Select::make('gender')
+                            ->label('Gender')
+                            ->options([
+                                '1' => 'পুরুষ / Male',
+                                '2' => 'মহিলা / Female',
+                            ])
+                            ->default('1'),
                         Forms\Components\TextInput::make('email')
                             ->label('Email Address')
                             ->email()
@@ -309,6 +349,25 @@ class SubscriberResource extends Resource
                             ->relationship('area', 'name')
                             ->searchable()
                             ->preload(),
+                        Forms\Components\TextInput::make('town')
+                            ->label('Town')
+                            ->maxLength(100),
+                        Forms\Components\TextInput::make('postcode')
+                            ->label('Postcode')
+                            ->maxLength(20),
+                        Forms\Components\TextInput::make('internal_reference')
+                            ->label('Internal Reference')
+                            ->maxLength(100),
+                        Forms\Components\TextInput::make('other_service')
+                            ->label('Other Service')
+                            ->maxLength(50),
+                        Forms\Components\TextInput::make('facebook_id')
+                            ->label('Facebook ID')
+                            ->maxLength(255),
+                        Forms\Components\TextInput::make('otp_count')
+                            ->label('OTP Count')
+                            ->numeric()
+                            ->default(0),
                         Forms\Components\Textarea::make('address')
                             ->label('Complete Address Details')
                             ->rows(2)
@@ -343,7 +402,7 @@ class SubscriberResource extends Resource
                             ->required(),
                         Forms\Components\Select::make('package_id')
                             ->label('Internet Package')
-                            ->relationship('package', 'name')
+                            ->relationship('package', 'name', fn (Builder $query): Builder => $query->availableForZone(Auth::user()?->operatorZone()))
                             ->searchable()
                             ->preload()
                             ->required()
@@ -370,7 +429,7 @@ class SubscriberResource extends Resource
                         Forms\Components\DateTimePicker::make('expiry_date')
                             ->label('Expiry Date & Time')
                             ->required()
-                            ->default(now()->addDays(30)),
+                            ->default(fn () => now()->copy()->day(1)->startOfDay()),
                         Forms\Components\TextInput::make('balance')
                             ->label('Current Balance (৳)')
                             ->numeric()
@@ -391,9 +450,19 @@ class SubscriberResource extends Resource
                             ->required(),
                         Forms\Components\Select::make('billing_cycle_day')
                             ->label('Billing Day')
-                            ->options(array_combine(range(1, 31), array_map(fn ($d) => "Day {$d}", range(1, 31))))
-                            ->default(10)
+                            ->options(fn (): array => static::billingCycleDayOptions())
+                            ->in(fn (): array => array_keys(static::billingCycleDayOptions()))
+                            ->default(fn (): ?int => array_key_first(static::billingCycleDayOptions()))
                             ->required()
+                            ->live()
+                            ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get) {
+                                if ($state) {
+                                    $cycleDay = (int) $state;
+                                    $base = $get('expiry_date') ? Carbon::parse($get('expiry_date')) : now();
+                                    $daysInMonth = (int) $base->format('t');
+                                    $set('expiry_date', $base->copy()->day(min($cycleDay, $daysInMonth))->format('Y-m-d H:i:s'));
+                                }
+                            })
                             ->helperText('Day of month for recurring billing sweep'),
                         Forms\Components\Select::make('status')
                             ->label('Account Status')
@@ -402,6 +471,7 @@ class SubscriberResource extends Resource
                                 'expired' => 'Expired',
                                 'disabled' => 'Disabled',
                             ])
+                            ->disabled(fn (?Subscriber $record): bool => $record?->is_corporate && ! Auth::user()->hasActionPermission('corp_status_change'))
                             ->default('active')
                             ->required(),
                         Forms\Components\Toggle::make('is_locked')
@@ -771,8 +841,10 @@ class SubscriberResource extends Resource
                         ->modalContent(fn (Subscriber $record) => view('filament.resources.subscriber-resource.components.recharge-modal', [
                             'subscriber' => $record,
                         ]))
-                        ->action(function (Subscriber $record, array $data, MikrotikService $mikrotik, SmsService $smsService) {
-                            $months = (int) ($data['months'] ?? ($data['days'] ? ceil($data['days'] / 30) : 1));
+                        ->action(function (Tables\Actions\Action $action, Subscriber $record, array $data, MikrotikService $mikrotik, SmsService $smsService) {
+                            abort_unless(Auth::user()?->hasActionPermission('renew_subscriber'), 403);
+
+                            $months = max(1, (int) ($data['months'] ?? ceil(($data['days'] ?? 30) / 30)));
                             $paymentMethod = $data['payment_method'] ?? 'cash';
                             $isCredit = strtolower($paymentMethod) === 'credit';
                             $grandTotal = (float) ($data['grand_total'] ?? $data['paid_amount'] ?? $record->net_monthly_bill);
@@ -781,20 +853,26 @@ class SubscriberResource extends Resource
                             $remarks = $data['remarks'] ?? null;
                             $receiptNo = $data['receipt_no'] ?? null;
                             $collectorId = isset($data['collector_id']) ? (int) $data['collector_id'] : null;
+                            $collector = static::paymentCollector($collectorId);
                             $days = $months * ($record->package?->validity_days ?? 30);
 
-                            $payment = $record->recharge(
-                                days: $days,
-                                paidAmount: $rcvAmount,
-                                paymentMethod: $paymentMethod,
-                                discount: $discount,
-                                remarks: $remarks,
-                                receivedBy: Auth::user()?->name ?? 'Admin',
-                                receiptNo: $receiptNo,
-                                collectorId: $collectorId,
-                                isCredit: $isCredit,
-                                months: $months
-                            );
+                            try {
+                                $payment = $record->recharge(
+                                    days: $days,
+                                    paidAmount: $rcvAmount,
+                                    paymentMethod: $paymentMethod,
+                                    discount: $discount,
+                                    remarks: $remarks,
+                                    receivedBy: $collector?->name ?? 'Admin',
+                                    receiptNo: $receiptNo,
+                                    collectorId: $collectorId,
+                                    isCredit: $isCredit,
+                                    months: $months
+                                );
+                            } catch (ValidationException $exception) {
+                                Notification::make()->title($exception->getMessage())->danger()->send();
+                                $action->halt();
+                            }
 
                             if ($record->router && $record->package) {
                                 try {
@@ -817,6 +895,7 @@ class SubscriberResource extends Resource
                                 // SMS failover
                             }
 
+                            $action->getLivewire()->dispatch('zone-balance-updated');
                             Notification::make()
                                 ->title('Subscription Renewed Successfully!')
                                 ->body("Extended until {$record->expiry_date?->format('d M Y, h:i A')}. ".($isCredit ? '[CREDIT/DUE]' : "Trx: {$payment->transaction_id}"))
@@ -849,7 +928,7 @@ class SubscriberResource extends Resource
                         ->form([
                             Forms\Components\Select::make('package_id')
                                 ->label('Select Internet Package')
-                                ->options(Package::all()->pluck('name', 'id'))
+                                ->options(fn () => Package::availableForZone(Auth::user()?->operatorZone())->pluck('name', 'id'))
                                 ->default(fn (Subscriber $record): ?int => $record->package_id)
                                 ->required(),
                         ])
@@ -869,7 +948,7 @@ class SubscriberResource extends Resource
                         ->label('Billing Cycle & Day')
                         ->icon('heroicon-o-calendar')
                         ->color('gray')
-                        ->visible(fn (): bool => Auth::user()?->hasActionPermission('change_billing_cycle') ?? false)
+                        ->visible(fn (): bool => static::canChangeBillingCycle())
                         ->modalHeading(fn (Subscriber $record): string => "Change Billing Cycle: {$record->name}")
                         ->form([
                             Forms\Components\Select::make('billing_cycle')
@@ -881,20 +960,27 @@ class SubscriberResource extends Resource
                                 ->default(fn (Subscriber $record): string => $record->billing_cycle ?? 'monthly_rolling')
                                 ->required(),
                             Forms\Components\Select::make('billing_cycle_day')
-                                ->label('Billing Day')
-                                ->options(array_combine(range(1, 31), array_map(fn ($d) => "Day {$d}", range(1, 31))))
-                                ->default(fn (Subscriber $record): int => $record->billing_cycle_day ?? 10)
+                                ->label('* New Bill Cycle')
+                                ->options(fn (): array => static::billingCycleDayOptions())
+                                ->in(fn (): array => array_keys(static::billingCycleDayOptions()))
+                                ->default(fn (Subscriber $record): ?int => array_key_exists($record->billing_cycle_day, static::billingCycleDayOptions()) ? $record->billing_cycle_day : null)
                                 ->required(),
                         ])
-                        ->action(function (Subscriber $record, array $data) {
-                            $record->update([
-                                'billing_cycle' => $data['billing_cycle'],
-                                'billing_cycle_day' => (int) $data['billing_cycle_day'],
-                            ]);
+                        ->action(function (Tables\Actions\Action $action, Subscriber $record, array $data) {
+                            abort_unless(static::canChangeBillingCycle(), 403);
 
+                            $cycleDay = (int) $data['billing_cycle_day'];
+                            try {
+                                $newExpiry = $record->changeBillingCycle($data['billing_cycle'], $cycleDay);
+                            } catch (ValidationException $exception) {
+                                Notification::make()->title($exception->getMessage())->danger()->send();
+                                $action->halt();
+                            }
+
+                            $action->getLivewire()->dispatch('zone-balance-updated');
                             Notification::make()
                                 ->title('Billing Settings Updated')
-                                ->body("Recurring billing day set to Day {$data['billing_cycle_day']}.")
+                                ->body("Billing cycle set to Day {$cycleDay}. Expiry Date updated to {$newExpiry->format('d/M/y')}.")
                                 ->success()
                                 ->send();
                         }),
@@ -1305,19 +1391,28 @@ class SubscriberResource extends Resource
                                 ->label('Payment Remarks')
                                 ->default('Bulk Recharge Renewal'),
                         ])
-                        ->action(function (Collection $records, array $data) {
-                            $count = 0;
-                            foreach ($records as $record) {
-                                $bill = $record->package?->price ?? $record->net_monthly_bill;
-                                $record->recharge(
-                                    days: (int) $data['days'],
-                                    paidAmount: (float) $bill,
-                                    paymentMethod: $data['payment_method'],
-                                    remarks: $data['remarks'],
-                                    receivedBy: Auth::user()?->name ?? 'Admin'
-                                );
-                                $count++;
+                        ->action(function (Tables\Actions\BulkAction $action, Collection $records, array $data) {
+                            abort_unless(Auth::user()?->hasActionPermission('bulk_recharge') || Auth::user()?->hasActionPermission('renew_subscriber'), 403);
+
+                            try {
+                                DB::transaction(function () use ($records, $data): void {
+                                    foreach ($records->sortBy('id') as $record) {
+                                        $record->recharge(
+                                            days: (int) $data['days'],
+                                            paidAmount: (float) ($record->package?->price ?? $record->net_monthly_bill),
+                                            paymentMethod: $data['payment_method'],
+                                            remarks: $data['remarks'],
+                                            receivedBy: Auth::user()?->name ?? 'Admin'
+                                        );
+                                    }
+                                }, attempts: 3);
+                            } catch (ValidationException $exception) {
+                                Notification::make()->title($exception->getMessage())->danger()->send();
+                                $action->halt();
                             }
+
+                            $count = $records->count();
+                            $action->getLivewire()->dispatch('zone-balance-updated');
                             Notification::make()
                                 ->title('Recharge Completed')
                                 ->body("{$count} subscribers renewed successfully.")
@@ -1478,6 +1573,10 @@ class SubscriberResource extends Resource
                                 ->required(),
                         ])
                         ->action(function (Collection $records, array $data) {
+                            if (! Auth::user()->hasActionPermission('corp_status_change')) {
+                                $records = $records->reject(fn (Subscriber $record): bool => $record->is_corporate);
+                            }
+
                             foreach ($records as $record) {
                                 $record->update(['status' => $data['status']]);
                             }

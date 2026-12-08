@@ -14,7 +14,7 @@ class PopManagerCollectionReportPage extends Page
 
     protected static ?string $navigationLabel = 'POP Manager Coll Summ';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 6;
 
     protected static string $view = 'filament.pages.pop-manager-collection-report-page';
 
@@ -22,12 +22,17 @@ class PopManagerCollectionReportPage extends Page
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('reports')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('pop_manager_collection')) ?? false;
     }
 
     public function getViewData(): array
     {
-        $pops = Pop::with(['manager', 'subscribers.payments'])->get();
+        $user = Auth::user();
+        $pops = Pop::with([
+            'manager',
+            'subscribers' => fn ($subscribers) => $subscribers->visibleTo($user)->with('payments'),
+        ])->when(! $user->isMainPop(), fn ($pops) => $pops->whereIn('id', $user->operatorZone()?->customerPops()->select('id') ?? []))
+            ->get();
 
         $rows = [];
         $grandTotal = 0;

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Package extends Model
@@ -22,6 +23,13 @@ class Package extends Model
         'validity_days' => 'integer',
         'is_active' => 'boolean',
     ];
+
+    public function scopeAvailableForZone(Builder $query, ?Zone $zone): Builder
+    {
+        return $query->when($zone, fn (Builder $query, Zone $zone): Builder => $query->whereIn('id',
+            $zone->packageRates()->where('is_enabled', true)->select('package_id')
+        ));
+    }
 
     public function subscribers()
     {

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\OltResource\Pages\EditOlt;
+use App\Filament\Resources\OltResource\Pages\ListOlts;
 use App\Models\Olt;
 use App\Models\Onu;
 use App\Models\Package;
@@ -9,7 +11,12 @@ use App\Models\Router;
 use App\Models\Subscriber;
 use App\Models\User;
 use App\Services\OltService;
+use Database\Seeders\MaximOltInventorySeeder;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Process;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class OltManagementTest extends TestCase
@@ -84,6 +91,115 @@ class OltManagementTest extends TestCase
 
         $this->assertEquals($this->subscriber->id, $onu->subscriber->id);
         $this->assertEquals($this->olt->id, $onu->olt->id);
+    }
+
+    public function test_ma_xim_inventory_enriches_existing_devices_without_resetting_cli_settings(): void
+    {
+        $existingOlt = Olt::create([
+            'name' => 'Hioso-8-Port',
+            'ip_address' => '192.0.2.10',
+            'telnet_ssh_port' => 2222,
+        ]);
+        $this->actingAs(User::factory()->create());
+
+        $this->seed(MaximOltInventorySeeder::class);
+        $this->seed(MaximOltInventorySeeder::class);
+
+        $this->assertSame(4, Olt::where('ip_address', '192.0.2.10')->count());
+        $this->assertSame(2222, $existingOlt->refresh()->telnet_ssh_port);
+        $this->assertSame(19002, $existingOlt->snmp_port);
+        $this->assertDatabaseHas('olts', ['name' => 'BDCOM-8Port-OLT', 'snmp_port' => 18711, 'telnet_ssh_port' => 18712]);
+        $this->assertDatabaseHas('olts', ['name' => 'HSGQ', 'snmp_port' => 18688, 'telnet_ssh_port' => 18687]);
+        $this->assertDatabaseHas('olts', ['name' => 'VSOL-4 PORT', 'snmp_port' => 11161, 'telnet_ssh_port' => 11123]);
+        $this->get('/admin/olts')
+            ->assertSee('PHOTON-EPON')
+            ->assertSee('Split ratio: 64')
+            ->assertSee('VSOL-EPON');
+    }
+
+    public function test_olt_edit_saves_the_monitoring_community_encrypted_and_keeps_it_on_blank_edits(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $credential = 'fixture-read-community';
+
+        Livewire::test(EditOlt::class, ['record' => $this->olt->id])
+            ->fillForm(['snmp_read_community' => $credential])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertNotSame($credential, $this->olt->refresh()->getRawOriginal('snmp_read_community'));
+        Livewire::test(EditOlt::class, ['record' => $this->olt->id])
+            ->assertFormSet(['snmp_read_community' => null])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertSame($credential, $this->olt->refresh()->snmpReadCommunity());
+    }
+
+    public function test_olt_list_shows_community_configuration_without_rendering_credentials(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $configuredOlt = Olt::create([
+            'name' => 'Configured OLT',
+            'ip_address' => '192.0.2.10',
+            'snmp_read_community' => 'fixture-configured-community',
+        ]);
+        $legacyOlt = Olt::create([
+            'name' => 'Legacy OLT',
+            'ip_address' => '192.0.2.11',
+            'snmp_community' => 'fixture-legacy-community',
+        ]);
+
+        Livewire::test(ListOlts::class)
+            ->assertTableColumnStateSet('snmp_community_status', 'Default community', $this->olt)
+            ->assertTableColumnStateSet('snmp_community_status', 'Configured', $configuredOlt)
+            ->assertTableColumnStateSet('snmp_community_status', 'Legacy community', $legacyOlt)
+            ->assertDontSee('fixture-configured-community')
+            ->assertDontSee('fixture-legacy-community');
+    }
+
+    public function test_olt_editor_can_view_the_selected_device_community_without_putting_it_in_the_edit_form(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $this->olt->update(['snmp_read_community' => 'fixture-selected-community']);
+
+        Livewire::test(EditOlt::class, ['record' => $this->olt->id])
+            ->assertDontSee('fixture-selected-community')
+            ->mountFormComponentAction('snmp_read_community', 'viewSnmpCommunity')
+            ->assertFormComponentActionDataSet(['current_community' => 'fixture-selected-community'])
+            ->unmountFormComponentAction()
+            ->assertFormSet(['snmp_read_community' => null])
+            ->assertDontSee('fixture-selected-community');
+    }
+
+    public function test_ping_action_displays_icmp_round_trip_and_preserves_last_poll_time(): void
+    {
+        $this->actingAs(User::factory()->create());
+        Process::fake([
+            '*ping*' => Process::result(output: '64 bytes from 10.20.30.40: icmp_seq=0 ttl=64 time=2.5 ms'),
+        ])->preventStrayProcesses();
+
+        Livewire::test(ListOlts::class)
+            ->callTableAction('testOlt', $this->olt)
+            ->assertNotified(Notification::make()->title('ICMP Ping')->body('ICMP reply from 10.20.30.40 (2.5 ms).')->success()->persistent());
+
+        Process::assertRan(fn (PendingProcess $process): bool => is_array($process->command)
+            && array_slice($process->command, -3) === ['-c', '1', '10.20.30.40']
+            && $process->timeout === 4);
+        $this->assertNull($this->olt->refresh()->last_polled_at);
+    }
+
+    public function test_ping_distinguishes_no_reply_from_an_unavailable_command(): void
+    {
+        Process::fake([
+            '*ping*' => Process::sequence()
+                ->push(Process::result(output: '1 packets transmitted, 0 packets received', exitCode: 2))
+                ->push(Process::result(errorOutput: 'ping: Operation not permitted', exitCode: 2)),
+        ])->preventStrayProcesses();
+
+        $service = app(OltService::class);
+
+        $this->assertSame(['success' => false, 'message' => 'No ICMP reply from 10.20.30.40.'], $service->ping($this->olt));
+        $this->assertSame(['success' => false, 'message' => 'ICMP Ping is unavailable on this server.'], $service->ping($this->olt));
     }
 
     public function test_olt_service_classifies_laser_health_correctly(): void

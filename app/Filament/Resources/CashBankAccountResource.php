@@ -16,6 +16,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class CashBankAccountResource extends Resource
@@ -28,13 +29,33 @@ class CashBankAccountResource extends Resource
 
     protected static ?string $navigationLabel = 'Cash/Bank List';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
+
+    public static function getNavigationItems(): array
+    {
+        [$item] = parent::getNavigationItems();
+
+        return [$item->isActiveWhen(fn (): bool => request()->routeIs(static::getRouteBaseName().'.*')
+            && request()->route('operation') !== 'voucher')];
+    }
 
     public static function canViewAny(): bool
     {
+        return Auth::user()?->managedZone !== null || static::canAccessCashEntries();
+    }
+
+    public static function canAccessCashEntries(): bool
+    {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers')) ?? false;
+        return $user?->hasZoneMenuLinkPermission('cash_bank_list') ?? false;
+    }
+
+    public static function canAccessCashIn(): bool
+    {
+        $user = Auth::user();
+
+        return $user?->isMainPop() && static::canAccessCashEntries() && $user->hasActionPermission('cash_in');
     }
 
     public static function getEloquentQuery(): Builder
@@ -42,15 +63,47 @@ class CashBankAccountResource extends Resource
         $query = parent::getEloquentQuery();
         $user = Auth::user();
 
-        if ($user && ! $user->isMainPop()) {
-            $query->where('pop_id', $user->pop_id);
-        }
+        return $user ? $query->availableTo($user) : $query->whereRaw('1 = 0');
+    }
 
-        return $query;
+    public static function canCreate(): bool
+    {
+        $user = Auth::user();
+
+        return $user && (($user->isMainPop() && $user->hasActionPermission('bank_manage_accounts')) || (
+            $user->managedZone
+            && $user->hasZoneMenuLinkPermission('cash_bank_list')
+            && $user->hasActionPermission('bank_manage_accounts')
+        ));
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('bank_manage_accounts')
+            && CashBankAccount::mainPanel()->whereKey($record->id)->exists();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record) && ! $record->ledgerEntries()->exists();
+    }
+
+    private static function canPost(CashBankAccount $account, string $permission): bool
+    {
+        $user = Auth::user();
+
+        return $user && static::canAccessCashEntries()
+            && CashBankAccount::active()->availableTo($user, $permission)->whereKey($account->id)->exists();
     }
 
     public static function form(Form $form): Form
     {
+        $user = Auth::user();
+        $isMain = $user->isMainPop();
+        $accountPops = fn (): Builder => $isMain
+            ? Pop::where('is_main', true)
+            : $user->operatorZone()->customerPops();
+
         return $form
             ->schema([
                 Forms\Components\Section::make('Account Information')
@@ -74,16 +127,21 @@ class CashBankAccountResource extends Resource
 
                         Forms\Components\Select::make('user_id')
                             ->label('Assigned Operator / Cashier')
-                            ->options(User::pluck('name', 'id'))
+                            ->options(fn () => User::mainPanel()->pluck('name', 'id'))
+                            ->in(fn (): array => User::mainPanel()->pluck('id')->all())
                             ->searchable()
                             ->preload()
+                            ->visible($isMain)
                             ->nullable(),
 
                         Forms\Components\Select::make('pop_id')
                             ->label('Assigned POP')
-                            ->options(Pop::pluck('name', 'id'))
+                            ->options(fn () => $accountPops()->pluck('name', 'id'))
+                            ->in(fn (): array => $accountPops()->pluck('id')->all())
+                            ->default(fn (): ?int => $isMain ? null : $accountPops()->whereKey($user->pop_id)->value('id'))
                             ->searchable()
                             ->preload()
+                            ->required(! $isMain)
                             ->nullable(),
 
                         Forms\Components\TextInput::make('bank_name')
@@ -113,14 +171,8 @@ class CashBankAccountResource extends Resource
                             ->numeric()
                             ->prefix('৳')
                             ->default(0.00)
+                            ->disabled(fn (?CashBankAccount $record): bool => ! $isMain && ($record?->ledgerEntries()->exists() ?? false))
                             ->required(),
-
-                        Forms\Components\TextInput::make('cash_limit')
-                            ->label('Cash Holding Limit (৳)')
-                            ->numeric()
-                            ->prefix('৳')
-                            ->default(0.00)
-                            ->helperText('Warning appears if drawer balance exceeds this limit'),
 
                         Forms\Components\Toggle::make('is_active')
                             ->label('Active Account')
@@ -187,6 +239,7 @@ class CashBankAccountResource extends Resource
             ->actions([
                 // 1. Transfer / Cash Out Action
                 Tables\Actions\Action::make('transfer')
+                    ->authorize(fn (CashBankAccount $record): bool => static::canPost($record, 'can_withdraw'))
                     ->label('Cash Out / Transfer')
                     ->icon('heroicon-o-arrows-right-left')
                     ->color('warning')
@@ -194,7 +247,9 @@ class CashBankAccountResource extends Resource
                     ->form([
                         Forms\Components\Select::make('to_account_id')
                             ->label('Destination Account (To)')
-                            ->options(fn (CashBankAccount $record) => CashBankAccount::where('id', '!=', $record->id)->pluck('name', 'id'))
+                            ->options(fn (CashBankAccount $record) => CashBankAccount::active()
+                                ->availableTo(Auth::user(), 'can_deposit')
+                                ->whereKeyNot($record->id)->pluck('name', 'id'))
                             ->required()
                             ->searchable(),
 
@@ -211,7 +266,8 @@ class CashBankAccountResource extends Resource
                             ->nullable(),
                     ])
                     ->action(function (CashBankAccount $record, array $data) {
-                        $toAccount = CashBankAccount::findOrFail($data['to_account_id']);
+                        $toAccount = CashBankAccount::active()->availableTo(Auth::user(), 'can_deposit')
+                            ->whereKeyNot($record->id)->findOrFail($data['to_account_id']);
                         $amount = (float) $data['amount'];
 
                         app(AccountingService::class)->transferCash(
@@ -231,6 +287,7 @@ class CashBankAccountResource extends Resource
 
                 // 2. Cash IN Action
                 Tables\Actions\Action::make('cash_in')
+                    ->authorize(fn (CashBankAccount $record): bool => static::canPost($record, 'can_deposit'))
                     ->label('Cash IN')
                     ->icon('heroicon-o-arrow-down-tray')
                     ->color('success')
@@ -276,6 +333,7 @@ class CashBankAccountResource extends Resource
 
                 // 3. Expense Entry Action
                 Tables\Actions\Action::make('expense')
+                    ->authorize(fn (CashBankAccount $record): bool => static::canPost($record, 'can_withdraw'))
                     ->label('Expense')
                     ->icon('heroicon-o-banknotes')
                     ->color('danger')
@@ -319,33 +377,12 @@ class CashBankAccountResource extends Resource
                             ->send();
                     }),
 
-                // 4. Cash Limit Modal
-                Tables\Actions\Action::make('set_limit')
-                    ->label('Cash Limit')
-                    ->icon('heroicon-o-adjustments-horizontal')
-                    ->color('info')
-                    ->form([
-                        Forms\Components\TextInput::make('cash_limit')
-                            ->label('New Cash Holding Limit (৳)')
-                            ->numeric()
-                            ->prefix('৳')
-                            ->default(fn (CashBankAccount $record) => $record->cash_limit)
-                            ->required(),
-                    ])
-                    ->action(function (CashBankAccount $record, array $data) {
-                        $record->update(['cash_limit' => $data['cash_limit']]);
-                        Notification::make()
-                            ->title('Cash Limit Updated')
-                            ->success()
-                            ->send();
-                    }),
-
                 // 5. View Ledger Action
                 Tables\Actions\Action::make('view_ledger')
+                    ->visible(fn (): bool => LedgerReportPage::canAccess())
                     ->label('Ledger')
                     ->icon('heroicon-o-clipboard-document-list')
-                    ->url(fn (CashBankAccount $record): string => LedgerReportPage::getUrl(['account_id' => $record->id, 'type' => 'cash_account']))
-                    ->openUrlInNewTab(),
+                    ->url(fn (CashBankAccount $record): string => static::getUrl('ledger', ['record' => $record])),
 
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
@@ -357,6 +394,8 @@ class CashBankAccountResource extends Resource
         return [
             'index' => Pages\ListCashBankAccounts::route('/'),
             'create' => Pages\CreateCashBankAccount::route('/create'),
+            'entry' => Pages\CashEntry::route('/entry/{operation}'),
+            'ledger' => Pages\AccountLedger::route('/{record}/ledger'),
             'edit' => Pages\EditCashBankAccount::route('/{record}/edit'),
         ];
     }

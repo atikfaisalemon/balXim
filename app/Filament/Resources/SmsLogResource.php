@@ -4,11 +4,13 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\SmsLogResource\Pages;
 use App\Models\SmsLog;
+use App\Services\PanelDashboardService;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class SmsLogResource extends Resource
@@ -27,7 +29,16 @@ class SmsLogResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('sms') || $user?->hasActionPermission('sms_send')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('sms_report', $user->hasActionPermission('sms_send'))) ?? false;
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $user = Auth::user();
+
+        return $user && ! $user->isMainPop()
+            ? app(PanelDashboardService::class)->smsLogs($user)
+            : parent::getEloquentQuery();
     }
 
     public static function form(Form $form): Form

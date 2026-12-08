@@ -14,12 +14,12 @@
             });
         }
     }"
-    class="text-xs font-sans max-w-md mx-auto bg-white dark:bg-gray-900 rounded shadow-md overflow-hidden"
+    class="text-xs font-sans w-full bg-white dark:bg-gray-900 overflow-hidden"
 >
     <!-- Header -->
-    <div class="bg-cyan-600 text-white font-bold py-2 px-3 text-sm flex justify-between items-center">
-        <span>Lock Customer / Operator</span>
-        <span class="text-xs font-semibold px-2 py-0.5 rounded {{ $zone->status === 'active' ? 'bg-green-500' : 'bg-red-500' }}">
+    <div class="bg-cyan-600 text-white font-bold py-2.5 px-4 text-sm flex justify-between items-center">
+        <span><i class="fa fa-lock mr-1.5"></i> Lock Customer / Operator</span>
+        <span class="text-xs font-semibold px-2 py-0.5 rounded mr-6 {{ $zone->status === 'active' ? 'bg-green-500' : 'bg-red-500' }}">
             Currently {{ ucfirst($zone->status) }}
         </span>
     </div>

@@ -10,6 +10,7 @@ class ChequeRecord extends Model
     protected $fillable = [
         'customer_name',
         'subscriber_id',
+        'zone_payment_id',
         'bank_name',
         'cheque_no',
         'cheque_date',
@@ -34,6 +35,11 @@ class ChequeRecord extends Model
     public function subscriber(): BelongsTo
     {
         return $this->belongsTo(Subscriber::class);
+    }
+
+    public function zonePayment(): BelongsTo
+    {
+        return $this->belongsTo(ZonePayment::class);
     }
 
     public function cashBankAccount(): BelongsTo

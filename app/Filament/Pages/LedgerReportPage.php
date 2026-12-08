@@ -5,8 +5,10 @@ namespace App\Filament\Pages;
 use App\Models\AccountHead;
 use App\Models\CashBankAccount;
 use App\Models\LedgerEntry;
+use App\Services\AccountingService;
 use Carbon\Carbon;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class LedgerReportPage extends Page
@@ -19,7 +21,7 @@ class LedgerReportPage extends Page
 
     protected static ?string $title = 'General Ledger Report';
 
-    protected static ?int $navigationSort = 4;
+    protected static ?int $navigationSort = 1;
 
     protected static string $view = 'filament.pages.ledger-report-page';
 
@@ -27,7 +29,7 @@ class LedgerReportPage extends Page
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('ledgers') || $user?->hasActionPermission('view_reports')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('ledger_report')) ?? false;
     }
 
     public ?string $selectedType = 'cash_account'; // 'cash_account' or 'account_head'
@@ -51,7 +53,7 @@ class LedgerReportPage extends Page
             $this->selectedId = (int) request('account_id');
             $this->selectedType = request('type', 'cash_account');
         } else {
-            $firstCash = CashBankAccount::first();
+            $firstCash = $this->cashAccounts()->first();
             $this->selectedId = $firstCash?->id;
             $this->selectedType = 'cash_account';
         }
@@ -70,7 +72,7 @@ class LedgerReportPage extends Page
 
     public function getAccountsListProperty(): array
     {
-        $cashAccounts = CashBankAccount::query()
+        $cashAccounts = $this->cashAccounts()
             ->when($this->alphabetFilter, fn ($q) => $q->where('name', 'like', "{$this->alphabetFilter}%"))
             ->orderBy('name')
             ->get();
@@ -88,7 +90,13 @@ class LedgerReportPage extends Page
 
     public function getReportDataProperty(): array
     {
-        if (! $this->selectedId) {
+        abort_unless(static::canAccess(), 403);
+        $isCash = $this->selectedType === 'cash_account';
+        $account = $this->selectedId
+            ? ($isCash ? $this->cashAccounts()->find($this->selectedId) : AccountHead::find($this->selectedId))
+            : null;
+
+        if (! $account) {
             return [
                 'account_name' => 'Select an Account',
                 'opening_balance' => 0.0,
@@ -102,16 +110,24 @@ class LedgerReportPage extends Page
         $from = Carbon::parse($this->fromDate)->startOfDay();
         $to = Carbon::parse($this->toDate)->endOfDay();
 
-        $isCash = $this->selectedType === 'cash_account';
-        $account = $isCash ? CashBankAccount::find($this->selectedId) : AccountHead::find($this->selectedId);
-        $accountName = $account?->name ?? 'Account';
+        if ($account instanceof CashBankAccount) {
+            return app(AccountingService::class)->getCashAccountLedger($account, $from, $to, $this->voucherType);
+        }
+
+        $accountName = $account->name;
 
         // 1. Calculate Opening Balance before $from
         $priorQuery = LedgerEntry::query();
-        if ($isCash) {
-            $priorQuery->where('cash_bank_account_id', $this->selectedId);
+        $priorQuery->where('account_head_id', $this->selectedId);
+        $priorQuery->where(fn (Builder $query) => $query->whereNull('cash_bank_account_id')
+            ->orWhereIn('cash_bank_account_id', $this->cashAccounts()->select('id')));
+
+        $user = Auth::user();
+        if ($user->isMainPop()) {
+            $priorQuery->where(fn (Builder $main) => $main->whereNull('pop_id')
+                ->orWhereHas('pop', fn (Builder $pop) => $pop->where('is_main', true)));
         } else {
-            $priorQuery->where('account_head_id', $this->selectedId);
+            $priorQuery->whereIn('pop_id', $user->operatorZone()?->customerPops()->select('id') ?? []);
         }
 
         $priorDebits = (float) (clone $priorQuery)->where('date', '<', $from)->sum('debit');
@@ -120,20 +136,11 @@ class LedgerReportPage extends Page
         // Normal balance:
         // Cash / Asset: Debit - Credit
         // Liability / Equity / Income: Credit - Debit
-        $isCreditNormal = (! $isCash && $account instanceof AccountHead && in_array($account->type, ['liability', 'equity', 'income']));
+        $isCreditNormal = in_array($account->type, ['liability', 'equity', 'income']);
         $openingBalance = $isCreditNormal ? ($priorCredits - $priorDebits) : ($priorDebits - $priorCredits);
 
-        if ($isCash && $priorDebits == 0 && $openingBalance == 0 && $account) {
-            $openingBalance = (float) $account->current_balance;
-        }
-
         // 2. Fetch Ledger Entries in range
-        $entriesQuery = LedgerEntry::query()->with('voucher');
-        if ($isCash) {
-            $entriesQuery->where('cash_bank_account_id', $this->selectedId);
-        } else {
-            $entriesQuery->where('account_head_id', $this->selectedId);
-        }
+        $entriesQuery = (clone $priorQuery)->with('voucher');
 
         $entriesQuery->whereBetween('date', [$from, $to]);
 
@@ -179,5 +186,10 @@ class LedgerReportPage extends Page
             'total_credit' => $totalCredit,
             'closing_balance' => $runningBalance,
         ];
+    }
+
+    private function cashAccounts(): Builder
+    {
+        return CashBankAccount::query()->availableTo(Auth::user());
     }
 }

@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Models\Router;
 use App\Models\Subscriber;
+use App\Services\PanelDashboardService;
 use Filament\Pages\Page;
 
 class UsersByInterfacePage extends Page
@@ -14,7 +15,7 @@ class UsersByInterfacePage extends Page
 
     protected static ?string $navigationLabel = 'Users by Interface';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 5;
 
     protected static string $view = 'filament.pages.users-by-interface-page';
 
@@ -29,11 +30,29 @@ class UsersByInterfacePage extends Page
             return true;
         }
 
-        return $user->hasMenuPermission('dashboard') || $user->hasMenuPermission('reports');
+        return $user->hasZoneMenuLinkPermission('users_by_interface');
     }
 
     public function getViewData(): array
     {
+        $user = auth()->user();
+
+        if ($user->assignedPanelId() === 'zone') {
+            return [
+                'isReseller' => true,
+                'connections' => app(PanelDashboardService::class)->subscribers($user)
+                    ->with(['router:id,name', 'box:id,name'])
+                    ->select('router_id', 'box_id', 'connection_type')
+                    ->selectRaw('COUNT(*) AS subscribers_count')
+                    ->selectRaw('COUNT(CASE WHEN is_online THEN 1 END) AS online_count')
+                    ->groupBy('router_id', 'box_id', 'connection_type')
+                    ->orderBy('router_id')
+                    ->orderBy('box_id')
+                    ->orderBy('connection_type')
+                    ->get(),
+            ];
+        }
+
         $router = Router::where('is_active', true)->first();
 
         // Authentic interface / VLAN graph mapping
@@ -81,6 +100,7 @@ class UsersByInterfacePage extends Page
         ];
 
         return [
+            'isReseller' => false,
             'router' => $router,
             'interfaces' => $interfaces,
         ];

@@ -17,6 +17,8 @@ class Onu extends Model
         'last_tx_power',
         'status',
         'last_checked_at',
+        'olt_last_seen_at',
+        'olt_telemetry',
     ];
 
     protected $casts = [
@@ -24,6 +26,9 @@ class Onu extends Model
         'last_rx_power' => 'decimal:2',
         'last_tx_power' => 'decimal:2',
         'last_checked_at' => 'datetime',
+        'olt_last_seen_at' => 'datetime',
+        'olt_reported' => 'boolean',
+        'olt_telemetry' => 'array',
     ];
 
     public function olt()

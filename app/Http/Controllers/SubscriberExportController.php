@@ -2,13 +2,58 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Resources\SubscriberResource;
 use App\Models\Subscriber;
+use App\Support\StaffMenuAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubscriberExportController extends Controller
 {
+    public function exportDisReport(Request $request): StreamedResponse
+    {
+        $user = $request->user();
+
+        abort_unless($user?->status === 'active'
+            && $user->hasActionPermission('dis_report')
+            && SubscriberResource::canViewAny()
+            && StaffMenuAccess::allows($user, SubscriberResource::getUrl('index', panel: $user->assignedPanelId())), 403);
+
+        $customers = Subscriber::query()
+            ->visibleTo($user)
+            ->where('is_corporate', false)
+            ->with(['package:id,name,download_speed,upload_speed', 'pop:id,name'])
+            ->lazyById();
+
+        return response()->streamDownload(function () use ($customers): void {
+            $output = fopen('php://output', 'w');
+            fputcsv($output, [
+                'Customer ID', 'Name of Client', 'Mobile Number', 'Email', 'Address', 'House No',
+                'Road No', 'Thana', 'District', 'Connection Type', 'POP', 'Package',
+                'Download Speed', 'Upload Speed', 'Allocated IP', 'Status', 'Connection Date',
+            ], escape: '');
+
+            foreach ($customers as $customer) {
+                $row = [
+                    $customer->customer_id, $customer->name, $customer->phone, $customer->email,
+                    $customer->address, $customer->house_no, $customer->road_no, $customer->thana,
+                    $customer->district, Subscriber::CONNECTION_TYPES[$customer->connection_type] ?? $customer->connection_type,
+                    $customer->pop?->name, $customer->package?->name, $customer->package?->download_speed,
+                    $customer->package?->upload_speed, $customer->static_ip, $customer->status,
+                    $customer->created_at?->toDateString(),
+                ];
+
+                fputcsv($output, array_map(
+                    fn (?string $value): string => preg_match('/^(?:\s*[=+\-@]|[\t\r\n])/', $value ?? '') ? "'".$value : ($value ?? ''),
+                    $row,
+                ), escape: '');
+            }
+
+            fclose($output);
+        }, 'dis_report_'.today()->format('Ymd').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     /**
      * Export subscribers / customers list to CSV matching maXim export format.
      */
@@ -18,7 +63,7 @@ class SubscriberExportController extends Controller
         $query = Subscriber::with(['pop', 'zone', 'box', 'package', 'router']);
 
         if ($currentUser && ! $currentUser->isMainPop()) {
-            $query->where('pop_id', $currentUser->pop_id);
+            $query->visibleTo($currentUser);
         }
 
         $subscribers = $query->orderBy('id', 'desc')->get();

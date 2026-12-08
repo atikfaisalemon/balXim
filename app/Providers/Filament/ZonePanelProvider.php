@@ -4,7 +4,13 @@ namespace App\Providers\Filament;
 
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\Dashboard;
-use App\Filament\Widgets\MaximLiveStatusWidget;
+use App\Filament\Widgets\ZoneContextWidget;
+use App\Filament\Widgets\ZoneCustomerDueTableWidget;
+use App\Filament\Widgets\ZoneDueVsPaymentChartWidget;
+use App\Filament\Widgets\ZoneRecentPaymentsTableWidget;
+use App\Filament\Widgets\ZoneStatsOverviewWidget;
+use App\Http\Middleware\AuthorizeStaffMenu;
+use App\Http\Middleware\RedirectToAssignedPanel;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -29,6 +35,7 @@ class ZonePanelProvider extends PanelProvider
         return $panel
             ->id('zone')
             ->path('zone')
+            ->brandName('Signal Icon')
             ->login(Login::class)
             ->colors([
                 'primary' => Color::Rose,
@@ -38,8 +45,12 @@ class ZonePanelProvider extends PanelProvider
                 fn () => view('filament.hooks.maxim-styles'),
             )
             ->renderHook(
+                PanelsRenderHook::TOPBAR_START,
+                fn () => view('filament.hooks.zone-header'),
+            )
+            ->renderHook(
                 PanelsRenderHook::PAGE_START,
-                fn () => view('filament.hooks.zone-header').view('filament.hooks.impersonation-banner'),
+                fn () => view('filament.hooks.impersonation-banner'),
             )
             ->renderHook(
                 PanelsRenderHook::BODY_END,
@@ -74,7 +85,11 @@ class ZonePanelProvider extends PanelProvider
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\\Filament\\Widgets')
             ->widgets([
-                MaximLiveStatusWidget::class,
+                ZoneContextWidget::class,
+                ZoneStatsOverviewWidget::class,
+                ZoneDueVsPaymentChartWidget::class,
+                ZoneCustomerDueTableWidget::class,
+                ZoneRecentPaymentsTableWidget::class,
             ])
             ->middleware([
                 EncryptCookies::class,
@@ -88,7 +103,9 @@ class ZonePanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->authMiddleware([
+                RedirectToAssignedPanel::class,
                 Authenticate::class,
-            ]);
+                AuthorizeStaffMenu::class,
+            ], isPersistent: true);
     }
 }

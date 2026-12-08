@@ -8,6 +8,7 @@ use App\Models\Router;
 use App\Services\MikrotikService;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -37,22 +38,44 @@ class PackageResource extends Resource
             return true;
         }
 
-        return $user->hasMenuPermission('subscribers') || $user->hasActionPermission('change_package');
+        return $user->hasZoneMenuLinkPermission('customer_packages', $user->hasActionPermission('change_package'));
     }
 
     public static function canCreate(): bool
     {
-        return Auth::user()?->isMainPop() ?? false;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('create_package');
     }
 
     public static function canEdit(Model $record): bool
     {
-        return Auth::user()?->isMainPop() ?? false;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('edit_package');
+    }
+
+    private static function canEditRate(): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('edit_package_rate');
+    }
+
+    private static function monthlyPriceInput(): Forms\Components\TextInput
+    {
+        return Forms\Components\TextInput::make('price')
+            ->label('Monthly Price')
+            ->numeric()
+            ->minValue(0)
+            ->maxValue(99999999.99)
+            ->rules(['decimal:0,2'])
+            ->required()
+            ->prefix('৳');
     }
 
     public static function canDelete(Model $record): bool
     {
-        return Auth::user()?->isMainPop() ?? false;
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('delete_package');
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('delete_package');
     }
 
     public static function form(Form $form): Form
@@ -66,11 +89,8 @@ class PackageResource extends Resource
                             ->placeholder('e.g. 10 Mbps Ultra')
                             ->required()
                             ->maxLength(255),
-                        Forms\Components\TextInput::make('price')
-                            ->label('Monthly Price')
-                            ->required()
-                            ->numeric()
-                            ->prefix('৳'),
+                        static::monthlyPriceInput()
+                            ->disabled(fn (string $operation): bool => $operation === 'edit' && ! static::canEditRate()),
                         Forms\Components\TextInput::make('download_speed')
                             ->label('Download Speed')
                             ->placeholder('e.g. 10M or 20M')
@@ -148,6 +168,17 @@ class PackageResource extends Resource
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
+                Tables\Actions\Action::make('editPackageRate')
+                    ->label('Edit Package Rate')
+                    ->icon('heroicon-o-currency-bangladeshi')
+                    ->authorize(fn (): bool => static::canEditRate())
+                    ->fillForm(fn (Package $record): array => ['price' => $record->price])
+                    ->form([static::monthlyPriceInput()])
+                    ->action(function (Package $record, array $data): void {
+                        $record->update(['price' => $data['price']]);
+
+                        Notification::make()->title('Package Rate Updated')->success()->send();
+                    }),
                 Tables\Actions\DeleteAction::make(),
             ])
             ->bulkActions([

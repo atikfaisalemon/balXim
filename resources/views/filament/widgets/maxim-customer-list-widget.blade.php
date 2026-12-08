@@ -1,5 +1,81 @@
 <x-filament-widgets::widget>
-<div x-data="{ search: '' }" class="w-full bg-white dark:bg-gray-900 rounded-lg p-3 shadow-sm border border-gray-200 dark:border-gray-800 font-sans text-xs">
+<div x-data="{ search: '' }" class="maxim-pop-matrix w-full bg-white dark:bg-gray-900">
+<style>
+    .maxim-pop-matrix {
+        --pop-header: #469bad;
+        --pop-row: #f1f1f1;
+        --pop-total: #b6dbe1;
+        --pop-ink: #212529;
+        --pop-link: #0000ee;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+        font-size: 16px;
+        color: var(--pop-ink);
+        padding-top: 8px;
+    }
+    .dark .maxim-pop-matrix {
+        --pop-header: #245f6e;
+        --pop-row: #242b33;
+        --pop-total: #28404b;
+        --pop-ink: #f3f4f6;
+        --pop-link: #9bc1ff;
+    }
+    .maxim-pop-owner-name {
+        margin-block: 2px 0;
+        color: #548e61;
+        text-align: center;
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 25px;
+    }
+    .dark .maxim-pop-owner-name { color: #84c78f; }
+    .maxim-pop-controls { display: grid; margin-bottom: 8px; }
+    .maxim-pop-toolbar { position: relative; text-align: center; }
+    .maxim-pop-toolbar > button { position: absolute; left: 0; }
+    .maxim-pop-exports { display: inline-flex; gap: 4px; }
+    .maxim-pop-exports button {
+        padding: 2px 5px !important;
+        border: 2px outset #a0a0a0 !important;
+        background: #f0f0f0 !important;
+        font-size: 16px !important;
+        line-height: 22px;
+        color: #111 !important;
+    }
+    .maxim-pop-search { display: inline-flex; justify-self: end; align-items: center; gap: 8px; }
+    .maxim-pop-search input {
+        width: 185px;
+        height: 30px;
+        border: 2px inset #767676;
+        padding-inline: 4px;
+        background: #fff;
+        color: #212529;
+    }
+    .maxim-pop-matrix #maxim_matrix_table { font-size: 16px !important; }
+    .maxim-pop-matrix #maxim_matrix_table :is(thead th, tfoot tr:last-child td) {
+        height: 66px;
+        padding: 10px 16px !important;
+        border-color: #dee2e6 !important;
+        background: var(--pop-header) !important;
+        text-align: center !important;
+        color: var(--pop-ink) !important;
+        font-size: inherit !important;
+        text-transform: none !important;
+        letter-spacing: normal !important;
+    }
+    .maxim-pop-matrix #maxim_matrix_table thead th { height: 70px; }
+    .maxim-pop-matrix #maxim_matrix_table :is(thead th, tbody td, tfoot td):nth-child(2) { padding-inline: 10px !important; }
+    .maxim-pop-matrix #maxim_matrix_table tbody tr { background: var(--pop-row) !important; }
+    .maxim-pop-matrix #maxim_matrix_table tbody td { height: 43px; padding-inline: 16px !important; color: var(--pop-ink) !important; }
+    .maxim-pop-matrix #maxim_matrix_table tfoot tr:first-child td {
+        height: 66px;
+        padding-inline: 16px !important;
+        background: var(--pop-total);
+        color: var(--pop-ink) !important;
+    }
+    .maxim-pop-matrix #maxim_matrix_table tfoot tr:first-child a { color: inherit !important; text-decoration: none !important; }
+    .maxim-pop-matrix #maxim_matrix_table tbody a { color: var(--pop-link) !important; font-weight: 400 !important; }
+    .maxim-pop-matrix #maxim_matrix_table tbody td:nth-child(2) button { color: #347fe0 !important; }
+    .maxim-pop-count { margin-top: 20px; }
+</style>
 <script>
 window.copyMaximMatrixTable = function() {
     const el = document.getElementById('maxim_matrix_table');
@@ -38,27 +114,14 @@ window.exportMaximMatrixCsv = function() {
 };
 </script>
 
-    <!-- Top: Select Owner Box (Matches maXim #FFCC66 Card) -->
-    <div style="width: 100%; max-width: 440px; margin: 0 auto 16px auto; border: 1px solid #e0c068; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06); background-color: #ffffff;">
-        <div style="background: linear-gradient(180deg, #ffd573 0%, #fcbe42 100%); border-bottom: 1px solid #dfa832; padding: 8px 16px; text-align: center; font-weight: 700; color: #1e293b; font-size: 13.5px; letter-spacing: 0.3px;">
-            Select Owner
-        </div>
-        <div style="background-color: #f8f9fa; padding: 12px 16px; text-align: center;">
-            <div style="position: relative; width: 100%;">
-                <select wire:change="selectOwner($event.target.value)" style="width: 100%; height: 38px; padding: 6px 36px 6px 14px; border: 1px solid #ced4da; border-radius: 5px; font-size: 13px; color: #1e293b; background-color: #ffffff; font-weight: 500; cursor: pointer; outline: none; box-shadow: 0 1px 2px rgba(0,0,0,0.04); appearance: none; -webkit-appearance: none; -moz-appearance: none; background-image: url(&quot;data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236b7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e&quot;); background-position: right 12px center; background-repeat: no-repeat; background-size: 16px 16px;">
-                    <option value="">-- Select Owner --</option>
-                    @foreach($owners as $owner)
-                        <option value="{{ $owner->id }}" @selected($selectedOwner == $owner->id)>{{ $owner->owner_label ?? $owner->name }}</option>
-                    @endforeach
-                </select>
-            </div>
-        </div>
-    </div>
+    @if (auth()->user()?->isMainPop())
+        @include('filament.resources.subscriber-resource.components.owner-picker', [
+            'ownerOptions' => $owners,
+            'selectedOwnerId' => $selectedOwner,
+        ])
+    @endif
 
-    <!-- Green Company Branding (#009900) -->
-    <div style="text-align: center; margin-bottom: 10px;">
-        <span style="color: #009900; font-size: 22px; font-weight: bold; letter-spacing: 0.5px;">{{ $displayName ?? 'Signal Icon' }}</span>
-    </div>
+    <div class="maxim-pop-owner-name">{{ $displayName }}</div>
 
     <!-- Active Filter Indicator Banner -->
     @if($activeFilterLabel)
@@ -73,27 +136,25 @@ window.exportMaximMatrixCsv = function() {
     @endif
 
     <!-- DataTables Action Row: [⬅] [Copy] [Excel] [CSV] [PDF] & Search -->
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-        <div style="display: inline-flex; align-items: center; gap: 6px;">
+    <div class="maxim-pop-controls">
+        <div class="maxim-pop-toolbar">
             @if(!empty(array_filter($expandedPops)))
                 <button type="button" wire:click="collapseAllPops" title="Back to Summary" style="padding: 4px 10px; border: 1px solid #aaa; background: #fff; border-radius: 3px; cursor: pointer; color: #333; font-weight: bold; display: inline-flex; align-items: center; gap: 4px;">
                     <i class="fa fa-arrow-left"></i>
                 </button>
             @endif
-            <div style="display: inline-flex; border: 1px solid #aaa; border-radius: 3px; overflow: hidden; background: #fff;">
+            <div class="maxim-pop-exports">
                 <button type="button" onclick="window.copyMaximMatrixTable()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Copy</button>
                 <button type="button" onclick="window.exportMaximMatrixCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
                 <button type="button" onclick="window.exportMaximMatrixCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
                 <button type="button" onclick="window.print()" style="background: #fdfdfd; border: none; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
             </div>
         </div>
-        <div style="display: flex; align-items: center;">
-            <span style="font-size: 12px; color: #333; margin-right: 4px; font-weight: 500;">Search:</span>
-            <input type="text" x-model="search" placeholder="" style="border: 1px solid #aaa; border-radius: 3px; padding: 3px 8px; font-size: 12px; width: 170px; outline: none; background: #fff; color: #222;">
-        </div>
+        <label class="maxim-pop-search">Search: <input type="search" x-model="search"></label>
     </div>
 
     <!-- Matrix Summary Table (Exact maXim style) -->
+    <p class="mobile-only mobile-scroll-hint">Swipe to see more columns.</p>
     <div style="width: 100%; overflow-x: auto; border: 1px solid #c8d1d9; border-radius: 2px;">
         <table id="maxim_matrix_table" style="width: 100%; border-collapse: collapse; min-width: 1100px; text-align: left; font-size: 12px;">
             <thead>
@@ -147,7 +208,7 @@ window.exportMaximMatrixCsv = function() {
             </thead>
             <tbody>
                 @forelse($rows as $row)
-                    <tr x-show="!search || '{{ strtolower($row['name']) }}'.includes(search.toLowerCase())"
+                    <tr data-pop-name="{{ $row['name'] }}" x-show="!search || $el.dataset.popName.toLowerCase().includes(search.toLowerCase())"
                         style="background-color: #ffffff; border-bottom: 1px solid #dee2e6;">
                         
                         <!-- POP/AREA Link -->
@@ -159,7 +220,7 @@ window.exportMaximMatrixCsv = function() {
 
                         <!-- [+] Expand Button (fa-plus-square / fa-minus-square) -->
                         <td style="padding: 6px 4px; text-align: center; border: 1px solid #dee2e6; width: 32px;">
-                            <button type="button" wire:click="togglePopExpand({{ $row['id'] }})" title="Click here to show Billing Dates" style="background: none; border: none; cursor: pointer; padding: 0; color: #007bff; display: inline-flex; align-items: center; justify-content: center;">
+                            <button type="button" wire:click="togglePopExpand({{ $row['id'] }})" aria-expanded="{{ $row['is_expanded'] ? 'true' : 'false' }}" aria-label="Show billing dates for {{ $row['name'] }}" title="Click here to show Billing Dates" style="background: none; border: none; cursor: pointer; padding: 0; color: #007bff; display: inline-flex; align-items: center; justify-content: center;">
                                 @if(!empty($row['is_expanded']))
                                     <!-- fa-minus-square SVG -->
                                     <svg style="width: 15px; height: 15px; fill: currentColor;" viewBox="0 0 448 512">
@@ -263,7 +324,7 @@ window.exportMaximMatrixCsv = function() {
                     <!-- Expanded Bill Cycle Breakdown Rows (Matches maXim listicustomers0) -->
                     @if(!empty($row['is_expanded']) && !empty($row['cycles']))
                         @foreach($row['cycles'] as $cycle)
-                            <tr style="background-color: #fafafa; border-bottom: 1px solid #e0e0e0;">
+                            <tr data-pop-name="{{ $row['name'] }}" x-show="!search || $el.dataset.popName.toLowerCase().includes(search.toLowerCase())" style="background-color: #fafafa; border-bottom: 1px solid #e0e0e0;">
                                 <!-- Column 0: POP/AREA Name Link -->
                                 <td style="padding: 5px 8px 5px 18px; border: 1px solid #dee2e6;">
                                     <a href="javascript:void(0)" wire:click="applyFilter('all', {{ $row['id'] }}, {{ $cycle['day_num'] }})" style="color: #0044cc; text-decoration: underline; font-weight: 500;">
@@ -273,7 +334,7 @@ window.exportMaximMatrixCsv = function() {
 
                                 <!-- Column 1: [ ] Button (Open in new tab like maXim) -->
                                 <td style="padding: 5px 4px; text-align: center; border: 1px solid #dee2e6;">
-                                    <a href="{{ route('filament.admin.resources.subscribers.index', ['matrixPopId' => $row['id'], 'matrixBillCycle' => $cycle['day_num']]) }}" target="_blank" title="Open customer list in new tab" style="color: #0044cc; text-decoration: underline; font-weight: bold; font-family: monospace; font-size: 11px;">
+                                    <a href="{{ \App\Filament\Resources\SubscriberResource::getUrl(parameters: array_filter(['zoneId' => $summaryZoneId, 'matrixPopId' => $row['id'], 'matrixBillCycle' => $cycle['day_num']]), panel: auth()->user()->assignedPanelId()) }}" target="_blank" title="Open customer list in new tab" style="color: #0044cc; text-decoration: underline; font-weight: bold; font-family: monospace; font-size: 11px;">
                                         [.]
                                     </a>
                                 </td>
@@ -467,8 +528,8 @@ window.exportMaximMatrixCsv = function() {
     </div>
 
     <!-- Bottom: Showing 1 to X of X entries -->
-    <div style="margin-top: 8px; font-size: 12px; color: #555;">
-        Showing 1 to {{ $totalEntries }} of {{ $totalEntries }} entries
+    <div class="maxim-pop-count">
+        Showing {{ $totalEntries ? 1 : 0 }} to {{ $totalEntries }} of {{ $totalEntries }} entries
     </div>
 </div>
 </x-filament-widgets::widget>

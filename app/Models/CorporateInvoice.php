@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CorporateInvoice extends Model
 {
@@ -50,5 +51,10 @@ class CorporateInvoice extends Model
     public function subscriber(): BelongsTo
     {
         return $this->belongsTo(Subscriber::class);
+    }
+
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(Voucher::class)->where('voucher_type', 'receipt');
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -43,5 +44,24 @@ class MobileBankingLog extends Model
     public function zone(): BelongsTo
     {
         return $this->belongsTo(Zone::class);
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if ($user->isMainPop()) {
+            return $query;
+        }
+
+        $zone = $user->operatorZone();
+        if (! $zone) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(fn (Builder $logs): Builder => $logs
+            ->whereHas('subscriber', fn (Builder $subscriber): Builder => $subscriber->forZone($zone))
+            ->orWhere(fn (Builder $unlinked): Builder => $unlinked->whereNull('subscriber_id')
+                ->where(fn (Builder $owner): Builder => $owner->where('zone_id', $zone->id)
+                    ->orWhere(fn (Builder $legacy): Builder => $legacy->whereNull('zone_id')
+                        ->whereIn('pop_id', $zone->customerPops()->select('id'))))));
     }
 }

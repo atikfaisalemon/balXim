@@ -10,11 +10,16 @@ use App\Models\Subscriber;
 use App\Models\Zone;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Navigation\NavigationItem;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CorporateCustomerResource extends Resource
 {
@@ -26,18 +31,75 @@ class CorporateCustomerResource extends Resource
 
     protected static ?string $navigationLabel = 'List Customer';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
+
+    private const STATUS_OPTIONS = [
+        'active' => 'Active',
+        'disabled' => 'Disabled',
+        'expired' => 'Expired',
+    ];
+
+    private static function negotiatedRateInput(): Forms\Components\TextInput
+    {
+        return Forms\Components\TextInput::make('corporate_package_rate')
+            ->label('Negotiated Monthly Rate (BDT)')
+            ->numeric()
+            ->minValue(0)
+            ->maxValue(99999999.99)
+            ->rules(['decimal:0,2'])
+            ->prefix('৳');
+    }
+
+    public static function getNavigationItems(): array
+    {
+        [$listCustomers] = parent::getNavigationItems();
+
+        return [
+            NavigationItem::make('Add Customer')
+                ->group(static::getNavigationGroup())
+                ->icon('heroicon-o-user-plus')
+                ->url(static::getUrl('create'))
+                ->isActiveWhen(fn (): bool => request()->routeIs(static::getRouteBaseName().'.create'))
+                ->visible(fn (): bool => static::canCreate())
+                ->sort(1),
+            $listCustomers->isActiveWhen(fn (): bool => request()->routeIs(static::getRouteBaseName().'.*')
+                && ! request()->routeIs(static::getRouteBaseName().'.create')),
+        ];
+    }
 
     public static function canViewAny(): bool
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('corporate') || $user?->hasActionPermission('new_corp_conn')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('list_corporate', $user->hasActionPermission('new_corp_conn'))) ?? false;
     }
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('is_corporate', true);
+        return parent::getEloquentQuery()->where('is_corporate', true)->visibleTo(Auth::user());
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = Auth::user();
+
+        return $user && $user->hasActionPermission('new_corp_conn')
+            && ($user->isMainPop() || ($user->pop_id && $user->hasZoneMenuLinkPermission('add_corporate', default: true)));
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('edit_corporate_customer');
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canEdit($record) && ! $record->corporateInvoices()->whereHas('receipts')->exists();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('edit_corporate_customer');
     }
 
     public static function form(Form $form): Form
@@ -113,23 +175,22 @@ class CorporateCustomerResource extends Resource
                             ->maxLength(50),
                         Forms\Components\Select::make('pop_id')
                             ->label('Delivery POP *')
-                            ->options(Pop::pluck('name', 'id'))
+                            ->options(fn () => Pop::query()->when(! Auth::user()->isMainPop(), fn (Builder $query) => $query->whereKey(Auth::user()->pop_id))->pluck('name', 'id'))
                             ->required(),
                         Forms\Components\Select::make('zone_id')
                             ->label('Zone / Reseller')
-                            ->options(Zone::pluck('name', 'id')),
+                            ->options(fn () => Zone::visibleTo(Auth::user())->pluck('name', 'id')),
                         Forms\Components\Select::make('router_id')
                             ->label('Distribution Core Router *')
-                            ->options(Router::pluck('name', 'id'))
+                            ->options(fn () => Router::query()->when(! Auth::user()->isMainPop(), fn (Builder $query) => $query->whereKey(Auth::user()->pop?->router_id))->pluck('name', 'id'))
                             ->required(),
                         Forms\Components\Select::make('package_id')
                             ->label('Service Plan *')
                             ->options(Package::pluck('name', 'id'))
                             ->required(),
-                        Forms\Components\TextInput::make('corporate_package_rate')
-                            ->label('Negotiated Monthly Rate (BDT)')
-                            ->numeric()
-                            ->prefix('৳')
+                        static::negotiatedRateInput()
+                            ->nullable()
+                            ->disabled(fn (string $operation): bool => $operation === 'edit' && ! Auth::user()->hasActionPermission('corp_edit_rate'))
                             ->default(5000.00),
                         Forms\Components\DatePicker::make('expiry_date')
                             ->label('Billing Cycle Renewal Date')
@@ -151,6 +212,7 @@ class CorporateCustomerResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->withSum('corporateInvoices', 'due_amount'))
             ->columns([
                 Tables\Columns\TextColumn::make('customer_id')
                     ->label('Customer ID')
@@ -168,6 +230,11 @@ class CorporateCustomerResource extends Resource
                     ->money('BDT')
                     ->color(fn ($state) => (float) $state < 0 ? 'danger' : 'success')
                     ->weight('bold'),
+                Tables\Columns\TextColumn::make('corporate_invoices_sum_due_amount')
+                    ->label('Invoice Due')
+                    ->default(0)
+                    ->money('BDT')
+                    ->color(fn ($state): string => (float) $state > 0 ? 'danger' : 'gray'),
                 Tables\Columns\TextColumn::make('phone')
                     ->label('Mobile')
                     ->searchable(),
@@ -203,21 +270,97 @@ class CorporateCustomerResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('pop_id')
                     ->label('POP')
-                    ->options(Pop::pluck('name', 'id')),
+                    ->options(fn () => Pop::query()->when(! Auth::user()->isMainPop(), fn (Builder $query) => $query->whereKey(Auth::user()->pop_id))->pluck('name', 'id')),
                 Tables\Filters\SelectFilter::make('status')
-                    ->options([
-                        'active' => 'Active',
-                        'disabled' => 'Disabled',
-                        'expired' => 'Expired',
-                    ]),
+                    ->options(self::STATUS_OPTIONS),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
-            ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                ]),
+                Tables\Actions\Action::make('changeCorporateStatus')
+                    ->label('Change Status')
+                    ->icon('heroicon-o-power')
+                    ->authorize(fn (): bool => Auth::user()->hasActionPermission('corp_status_change'))
+                    ->fillForm(fn (Subscriber $record): array => ['status' => $record->status])
+                    ->form([
+                        Forms\Components\Select::make('status')
+                            ->options(self::STATUS_OPTIONS)
+                            ->in(array_keys(self::STATUS_OPTIONS))
+                            ->required(),
+                    ])
+                    ->action(function (Subscriber $record, array $data): void {
+                        $record->update(['status' => $data['status']]);
+
+                        Notification::make()->title('Corporate Status Updated')->success()->send();
+                    }),
+                Tables\Actions\Action::make('enterCorporateDue')
+                    ->label('Due Entry')
+                    ->icon('heroicon-o-document-plus')
+                    ->authorize(fn (): bool => Auth::user()->hasActionPermission('corp_due_entry'))
+                    ->fillForm(fn (Subscriber $record): array => [
+                        'invoice_for_month' => now()->format('Y-m'),
+                        'amount' => $record->corporate_package_rate ?? $record->package?->price,
+                        'due_date' => today()->addDays(15),
+                    ])
+                    ->form([
+                        Forms\Components\TextInput::make('invoice_for_month')
+                            ->label('Billing Month (YYYY-MM)')
+                            ->rule('date_format:Y-m')
+                            ->required(),
+                        Forms\Components\TextInput::make('amount')
+                            ->label('Amount Due (BDT)')
+                            ->numeric()
+                            ->minValue(0.01)
+                            ->maxValue(99999999.99)
+                            ->rules(['decimal:0,2'])
+                            ->prefix('৳')
+                            ->required(),
+                        Forms\Components\DatePicker::make('due_date')
+                            ->label('Payment Due Date')
+                            ->required(),
+                    ])
+                    ->action(function (Subscriber $record, array $data): void {
+                        $created = DB::transaction(function () use ($record, $data): bool {
+                            $customer = static::getEloquentQuery()->lockForUpdate()->findOrFail($record->getKey());
+
+                            if ($customer->corporateInvoices()->where('invoice_for_month', $data['invoice_for_month'])->exists()) {
+                                return false;
+                            }
+
+                            $customer->corporateInvoices()->create([
+                                'invoice_number' => 'C-INV-'.Str::ulid(),
+                                'invoice_for_month' => $data['invoice_for_month'],
+                                'amount' => $data['amount'],
+                                'vat_amount' => 0,
+                                'total_amount' => $data['amount'],
+                                'paid_amount' => 0,
+                                'payment_terms' => $customer->payment_terms ?? 'Prepaid',
+                                'status' => 'unpaid',
+                                'due_date' => $data['due_date'],
+                            ]);
+
+                            return true;
+                        });
+
+                        if (! $created) {
+                            Notification::make()->title('An invoice already exists for this billing month')->warning()->send();
+
+                            return;
+                        }
+
+                        Notification::make()->title('Corporate Due Recorded')->success()->send();
+                    }),
+                Tables\Actions\Action::make('editCorporateRate')
+                    ->label('Edit Rate')
+                    ->icon('heroicon-o-currency-bangladeshi')
+                    ->authorize(fn (): bool => Auth::user()->hasActionPermission('corp_edit_rate'))
+                    ->fillForm(fn (Subscriber $record): array => ['corporate_package_rate' => $record->corporate_package_rate])
+                    ->form([static::negotiatedRateInput()->required()])
+                    ->action(function (Subscriber $record, array $data): void {
+                        $record->update(['corporate_package_rate' => $data['corporate_package_rate']]);
+
+                        Notification::make()->title('Corporate Rate Updated')->success()->send();
+                    }),
+                Tables\Actions\DeleteAction::make(),
             ]);
     }
 

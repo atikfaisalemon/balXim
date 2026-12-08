@@ -1,61 +1,49 @@
-<div class="maxim-top-actions">
-    <!-- 1. Dashboard Speedometer (Green) -->
-    <a href="{{ route('filament.admin.pages.dashboard') }}" class="maxim-top-action-link highlight" title="Dashboard">
-        <i class="fas fa-tachometer-alt"></i>
-    </a>
+@php
+    use App\Filament\Pages\CreateTicketPage;
+    use App\Filament\Pages\Dashboard;
+    use App\Filament\Pages\OnlineUsersPage;
+    use App\Filament\Pages\OltPortsPage;
+    use App\Filament\Resources\CorporateCustomerResource;
+    use App\Filament\Resources\PaymentResource;
+    use App\Filament\Resources\RouterResource;
+    use App\Filament\Resources\SmsLogResource;
+    use App\Filament\Resources\SubscriberResource;
+    use App\Filament\Resources\TicketResource;
+    use App\Filament\Resources\UserActivityLogResource;
+    use App\Support\StaffMenuAccess;
 
-    <!-- 2. Customer Matrix / List (Green) -->
-    <a href="{{ route('filament.admin.resources.subscribers.index') }}" class="maxim-top-action-link highlight" title="List Customers">
-        <i class="fas fa-th-list"></i>
-    </a>
+    $shortcuts = [
+        ['Dashboard', 'fas fa-tachometer-alt', Dashboard::shouldRegisterNavigation(), fn () => Dashboard::getUrl(), true],
+        ['OLT Ports', 'fas fa-network-wired', OltPortsPage::canAccess(), fn () => OltPortsPage::getUrl(), false],
+        ['List Customers', 'fas fa-th-list', SubscriberResource::canViewAny(), fn () => SubscriberResource::getUrl(), true],
+        ['Open Tickets', 'fas fa-list-ul', TicketResource::canViewAny(), fn () => TicketResource::getUrl(parameters: ['tableFilters' => ['status' => ['value' => 'open']]]), false],
+        ['SMS Logs & Messaging', 'fas fa-comment-dots', SmsLogResource::canViewAny(), fn () => SmsLogResource::getUrl(), false],
+        ['Routers / NAS', 'fas fa-server', RouterResource::canViewAny(), fn () => RouterResource::getUrl(), false],
+        ['Create Ticket', 'far fa-plus-square', CreateTicketPage::canAccess(), fn () => CreateTicketPage::getUrl(), false],
+        ['Add Customer', 'fas fa-user-plus', SubscriberResource::canCreate(), fn () => SubscriberResource::getUrl('create'), false],
+        ['Search Customer', 'fas fa-search', SubscriberResource::canViewAny(), null, false],
+        ['User Activity Log', 'fas fa-info-circle', UserActivityLogResource::canViewAny(), fn () => UserActivityLogResource::getUrl(), false],
+        ['Online Customers', 'far fa-lightbulb', OnlineUsersPage::canAccess(), fn () => OnlineUsersPage::getUrl(), false],
+        ['Customer Payments', 'fas fa-money-check-alt', PaymentResource::canViewAny(), fn () => PaymentResource::getUrl(), false],
+        ['List Corporate Customers', 'fas fa-user-tie', CorporateCustomerResource::canViewAny(), fn () => CorporateCustomerResource::getUrl(), false],
+    ];
+@endphp
 
-    <!-- 3. Online Users (Bullet list) -->
-    <a href="{{ route('filament.admin.pages.online-users-page') }}" class="maxim-top-action-link" title="Online Users">
-        <i class="fas fa-list-ul"></i>
-    </a>
-
-    <!-- 4. SMS Management -->
-    <a href="{{ route('filament.admin.resources.sms-logs.index') }}" class="maxim-top-action-link" title="SMS Logs & Messaging">
-        <i class="fas fa-comment-dots"></i>
-    </a>
-
-    <!-- 5. Routers / NAS -->
-    <a href="{{ route('filament.admin.resources.routers.index') }}" class="maxim-top-action-link" title="Routers / NAS">
-        <i class="fas fa-server"></i>
-    </a>
-
-    <!-- 6. Create Ticket -->
-    <a href="{{ route('filament.admin.pages.create-ticket-page') }}" class="maxim-top-action-link" title="Create Tickets">
-        <i class="far fa-plus-square"></i>
-    </a>
-
-    <!-- 7. Add Customer -->
-    <a href="{{ route('filament.admin.resources.subscribers.create') }}" class="maxim-top-action-link" title="Add Customer">
-        <i class="fas fa-user-plus"></i>
-    </a>
-
-    <!-- 8. Search Customer -->
-    <a href="{{ route('filament.admin.resources.subscribers.index') }}" class="maxim-top-action-link" title="Search Customer">
-        <i class="fas fa-search"></i>
-    </a>
-
-    <!-- 9. Login Messages -->
-    <a href="{{ route('filament.admin.resources.user-activity-logs.index') }}" class="maxim-top-action-link" title="Login Messages & Activity">
-        <i class="fas fa-info-circle"></i>
-    </a>
-
-    <!-- 10. Online Customers (Lightbulb) -->
-    <a href="{{ route('filament.admin.pages.online-users-page') }}" class="maxim-top-action-link" title="Online Customers">
-        <i class="far fa-lightbulb"></i>
-    </a>
-
-    <!-- 11. Customer Payments (Money check) -->
-    <a href="{{ route('filament.admin.resources.payments.index') }}" class="maxim-top-action-link" title="Customer Payments">
-        <i class="fas fa-money-check-alt"></i>
-    </a>
-
-    <!-- 12. Corporate Customer List -->
-    <a href="{{ route('filament.admin.resources.corporate-customers.index') }}" class="maxim-top-action-link" title="Corporate Customer List">
-        <i class="fas fa-user-tie"></i>
-    </a>
+<div role="group" aria-label="Quick actions" class="maxim-top-actions">
+    @foreach ($shortcuts as [$label, $icon, $canAccess, $url, $highlight])
+        @continue(! $canAccess)
+        @php($href = $url ? $url() : null)
+        @continue(auth()->user() && ! StaffMenuAccess::allows(auth()->user(), $href ?? SubscriberResource::getUrl()))
+        @if ($href)
+            <a href="{{ $href }}" @class(['maxim-top-action-link', 'highlight' => $highlight]) aria-label="{{ $label }}" title="{{ $label }}">
+                <i class="{{ $icon }}" aria-hidden="true"></i>
+            </a>
+        @else
+            <button type="button" class="maxim-top-action-link" aria-label="{{ $label }}" title="{{ $label }}"
+                x-data
+                x-on:click="$store.sidebar.open(); $nextTick(() => document.getElementById('signal-customer-search')?.focus())">
+                <i class="{{ $icon }}" aria-hidden="true"></i>
+            </button>
+        @endif
+    @endforeach
 </div>
