@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Zone;
 use App\Models\ZonePayment;
 use App\Support\BangladeshGeoData;
+use App\Support\ResellerSettings;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Navigation\NavigationItem;
@@ -18,6 +19,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
@@ -71,6 +73,8 @@ class ZoneResource extends Resource
                     static::getRouteBaseName().'.index',
                     static::getRouteBaseName().'.view',
                     static::getRouteBaseName().'.edit',
+                    static::getRouteBaseName().'.package-rates',
+                    static::getRouteBaseName().'.package-rate',
                 ))
                 ->sort(2),
         ];
@@ -117,6 +121,16 @@ class ZoneResource extends Resource
     public static function canManageSettings(): bool
     {
         return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('manage_zone_settings');
+    }
+
+    public static function canViewPackageRates(): bool
+    {
+        return static::canViewAny() && Auth::user()->hasActionPermission('view_zone_package_rates');
+    }
+
+    public static function canManagePackageRates(): bool
+    {
+        return static::canViewPackageRates() && static::canCreate() && static::canManageSettings();
     }
 
     public static function canDeleteAny(): bool
@@ -334,158 +348,7 @@ class ZoneResource extends Resource
                     ->icon('heroicon-o-cog-6-tooth')
                     ->collapsible()
                     ->collapsed()
-                    ->schema([
-                        Forms\Components\Select::make('reseller_settings.whatsapp_policy')
-                            ->label('WhatsApp Policy')
-                            ->options([
-                                'ALWAYS' => 'Only WhatsApp',
-                                'YES' => 'SMS for non-WhatsApp',
-                                'NO' => 'SMS + WhatsApp',
-                            ])
-                            ->default('YES'),
-                        Forms\Components\TextInput::make('reseller_settings.customer_id_start_from')
-                            ->label('Customer ID Start From')
-                            ->numeric(),
-                        Forms\Components\Select::make('reseller_settings.bcyallowed')
-                            ->label('Billing Cycle Change')
-                            ->options([
-                                '1' => 'Allowed',
-                                '0' => 'Disallowed',
-                            ])
-                            ->default('1'),
-                        Forms\Components\Select::make('reseller_settings.bkash_type')
-                            ->label('bKash Mode')
-                            ->options([
-                                'NO' => 'None',
-                                'YES' => 'Merchant',
-                                'PER' => 'Personal',
-                            ])
-                            ->default('NO'),
-                        Forms\Components\TextInput::make('reseller_settings.bkash_number')
-                            ->label('bKash Number')
-                            ->tel(),
-                        Forms\Components\Select::make('reseller_settings.rocket_type')
-                            ->label('Rocket Mode')
-                            ->options([
-                                'NO' => 'NO',
-                                'YES' => 'YES',
-                            ])
-                            ->default('NO'),
-                        Forms\Components\TextInput::make('reseller_settings.rocket_number')
-                            ->label('Rocket Number')
-                            ->tel(),
-                        Forms\Components\TextInput::make('reseller_settings.max_package_change')
-                            ->label('Max Package Change')
-                            ->numeric(),
-                        Forms\Components\Select::make('reseller_settings.package_downgrade')
-                            ->label('Package Downgrade')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\TextInput::make('reseller_settings.max_billing_cycle_change')
-                            ->label('Max Billing Cycle Change')
-                            ->numeric()
-                            ->default(31),
-                        Forms\Components\Select::make('reseller_settings.porichoy_api')
-                            ->label('Porichoy API')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('NO'),
-                        Forms\Components\Select::make('reseller_settings.portal_nid_verification')
-                            ->label('Portal Subscriber Form (NID)')
-                            ->options(['-1' => 'NO', '3' => 'YES'])
-                            ->default('-1'),
-                        Forms\Components\TextInput::make('reseller_settings.support_phone')
-                            ->label('SUPPORT Phone No.')
-                            ->tel(),
-                        Forms\Components\Select::make('reseller_settings.cash_receive_disabled')
-                            ->label('Cash Receive')
-                            ->options(['NO' => 'Allowed', 'YES' => 'Disabled'])
-                            ->default('NO'),
-                        Forms\Components\TextInput::make('reseller_settings.max_cust_per_mobile')
-                            ->label('Max Cust / Mobile')
-                            ->numeric(),
-                        Forms\Components\Select::make('reseller_settings.jump_billing_cycle')
-                            ->label('Jump Billing Cycle')
-                            ->options(['NO' => 'NO', 'YES' => 'YES'])
-                            ->default('NO'),
-                        Forms\Components\Select::make('reseller_settings.auto_billing_cycle')
-                            ->label('Auto Billing Cycle')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\Select::make('reseller_settings.new_conn_expired')
-                            ->label('New Conn Expired')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\TextInput::make('reseller_settings.new_conn_grace_days')
-                            ->label('New Conn GRACE (Days)')
-                            ->numeric()
-                            ->default(0),
-                        Forms\Components\Select::make('reseller_settings.own_bkash_sms_sync')
-                            ->label('Own bKash SMS Sync')
-                            ->options(['NO' => 'NO', 'YES' => 'YES'])
-                            ->default('NO'),
-                        Forms\Components\Select::make('reseller_settings.sms_sync_mode')
-                            ->label('SMS Sync Mode')
-                            ->options(['CASH' => 'Cash Rcv Auto', 'RECHARGE' => 'Cash Rcv+Recharge Auto'])
-                            ->default('CASH'),
-                        Forms\Components\Select::make('reseller_settings.show_home_invoice')
-                            ->label('Show Home Invoice')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\Select::make('reseller_settings.download_customer')
-                            ->label('Download Customer')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\TextInput::make('reseller_settings.max_inactive_days')
-                            ->label('Max Inactive Days')
-                            ->numeric(),
-                        Forms\Components\TextInput::make('reseller_settings.default_grace_days')
-                            ->label('Default Grace Days')
-                            ->numeric()
-                            ->default(0),
-                        Forms\Components\TextInput::make('reseller_settings.default_grace_hour')
-                            ->label('Default Grace HOUR')
-                            ->numeric()
-                            ->default(12),
-                        Forms\Components\TextInput::make('reseller_settings.manual_grace_days')
-                            ->label('Manual Grace Days')
-                            ->numeric()
-                            ->default(2),
-                        Forms\Components\Select::make('reseller_settings.corporate_menu')
-                            ->label('Corporate Menu')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\Select::make('reseller_settings.company_sms')
-                            ->label('Company SMS')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\Select::make('reseller_settings.permanent_discount')
-                            ->label('Permanent Discount')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('NO'),
-                        Forms\Components\Select::make('reseller_settings.edit_sms_settings')
-                            ->label('Edit SMS Settings')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\Select::make('reseller_settings.mfs_add_payment')
-                            ->label('MFS Add Payment to Balance')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\Select::make('reseller_settings.mfs_recharge')
-                            ->label('MFS Recharge Customer')
-                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                            ->default('YES'),
-                        Forms\Components\TextInput::make('reseller_settings.no_nid_lock_days')
-                            ->label('No NID Lock After (Days)')
-                            ->numeric(),
-                        Forms\Components\Select::make('reseller_settings.free_vouchers_ott')
-                            ->label('Free Vouchers (OTT)')
-                            ->options(['NO' => 'NO', 'YES' => 'YES'])
-                            ->default('NO'),
-                        Forms\Components\Select::make('reseller_settings.hide_balance')
-                            ->label('Hide Balance')
-                            ->options(['NO' => 'NO', 'YES' => 'YES'])
-                            ->default('NO'),
-                    ])->columns(3),
+                    ->schema(static::resellerSettingsFields('reseller_settings.'))->columns(3),
 
                 Forms\Components\Section::make('Access Permissions & Menus')
                     ->description('Allowed navigation modules, operational rights, and financial account heads')
@@ -508,6 +371,33 @@ class ZoneResource extends Resource
                             ->helperText('Financial ledgers this zone operator can record collections to.'),
                     ]),
             ]);
+    }
+
+    /** @return list<Forms\Components\Field> */
+    private static function resellerSettingsFields(string $prefix = ''): array
+    {
+        $fields = [];
+        foreach (ResellerSettings::FIELDS as $key => $field) {
+            if ($key === 'bkash_ledger_id') {
+                $component = Forms\Components\Select::make($prefix.$key)
+                    ->visible(fn (Forms\Get $get): bool => $get($prefix.'bkash_type') === 'YES')
+                    ->options(fn (?Zone $record): array => $record ? ResellerSettings::ledgerOptions($record) : []);
+            } elseif (isset($field['options'])) {
+                $component = Forms\Components\Select::make($prefix.$key)
+                    ->options(array_diff_key($field['options'], ['' => true]));
+                if ($key === 'bkash_type') {
+                    $component->live();
+                }
+            } else {
+                $component = Forms\Components\TextInput::make($prefix.$key)
+                    ->type($field['type']);
+            }
+
+            $fields[] = $component->label($field['label'])
+                ->rules(fn (?Zone $record): array => $record ? ResellerSettings::fieldRules($key, $record) : []);
+        }
+
+        return $fields;
     }
 
     public static function table(Table $table): Table
@@ -627,139 +517,13 @@ class ZoneResource extends Resource
                     ->color('warning')
                     ->iconButton()
                     ->tooltip('Reseller Settings (maXim Policy & Rules)')
-                    ->form([
-                        Forms\Components\Tabs::make('SettingsTabs')
-                            ->tabs([
-                                Forms\Components\Tabs\Tab::make('General & WhatsApp')
-                                    ->schema([
-                                        Forms\Components\Select::make('whatsapp_policy')
-                                            ->label('WhatsApp Policy')
-                                            ->options([
-                                                'ALWAYS' => 'Only WhatsApp',
-                                                'YES' => 'SMS for non-WhatsApp',
-                                                'NO' => 'SMS + WhatsApp',
-                                            ])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['whatsapp_policy'] ?? 'YES'),
-                                        Forms\Components\TextInput::make('customer_id_start_from')
-                                            ->label('Customer ID Start From')
-                                            ->numeric()
-                                            ->default(fn (Zone $record) => $record->reseller_settings['customer_id_start_from'] ?? null),
-                                        Forms\Components\Select::make('bcyallowed')
-                                            ->label('Billing Cycle Change')
-                                            ->options(['1' => 'Allowed', '0' => 'Disallowed'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['bcyallowed'] ?? '1'),
-                                        Forms\Components\TextInput::make('support_phone')
-                                            ->label('SUPPORT Phone No.')
-                                            ->default(fn (Zone $record) => $record->reseller_settings['support_phone'] ?? null),
-                                        Forms\Components\Select::make('cash_receive_disabled')
-                                            ->label('Cash Receive')
-                                            ->options(['NO' => 'Allowed', 'YES' => 'Disabled'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['cash_receive_disabled'] ?? 'NO'),
-                                        Forms\Components\TextInput::make('max_cust_per_mobile')
-                                            ->label('Max Cust / Mobile')
-                                            ->numeric()
-                                            ->default(fn (Zone $record) => $record->reseller_settings['max_cust_per_mobile'] ?? null),
-                                    ])->columns(2),
-
-                                Forms\Components\Tabs\Tab::make('MFS & Banking')
-                                    ->schema([
-                                        Forms\Components\Select::make('bkash_type')
-                                            ->label('bKash Mode')
-                                            ->options(['NO' => 'None', 'YES' => 'Merchant', 'PER' => 'Personal'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['bkash_type'] ?? 'NO'),
-                                        Forms\Components\TextInput::make('bkash_number')
-                                            ->label('bKash Number')
-                                            ->default(fn (Zone $record) => $record->reseller_settings['bkash_number'] ?? null),
-                                        Forms\Components\Select::make('rocket_type')
-                                            ->label('Rocket Mode')
-                                            ->options(['NO' => 'NO', 'YES' => 'YES'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['rocket_type'] ?? 'NO'),
-                                        Forms\Components\TextInput::make('rocket_number')
-                                            ->label('Rocket Number')
-                                            ->default(fn (Zone $record) => $record->reseller_settings['rocket_number'] ?? null),
-                                        Forms\Components\Select::make('mfs_add_payment')
-                                            ->label('MFS Add Payment to Balance')
-                                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['mfs_add_payment'] ?? 'YES'),
-                                        Forms\Components\Select::make('mfs_recharge')
-                                            ->label('MFS Recharge Customer')
-                                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['mfs_recharge'] ?? 'YES'),
-                                        Forms\Components\Select::make('hide_balance')
-                                            ->label('Hide Balance in Portal')
-                                            ->options(['NO' => 'NO', 'YES' => 'YES'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['hide_balance'] ?? 'NO'),
-                                    ])->columns(2),
-
-                                Forms\Components\Tabs\Tab::make('Grace & Inactive Rules')
-                                    ->schema([
-                                        Forms\Components\Select::make('auto_billing_cycle')
-                                            ->label('Auto Billing Cycle')
-                                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['auto_billing_cycle'] ?? 'YES'),
-                                        Forms\Components\Select::make('new_conn_expired')
-                                            ->label('New Connection Expired')
-                                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['new_conn_expired'] ?? 'YES'),
-                                        Forms\Components\TextInput::make('new_conn_grace_days')
-                                            ->label('New Connection Grace Days')
-                                            ->numeric()
-                                            ->default(fn (Zone $record) => $record->reseller_settings['new_conn_grace_days'] ?? 0),
-                                        Forms\Components\TextInput::make('default_grace_days')
-                                            ->label('Default Grace Days')
-                                            ->numeric()
-                                            ->default(fn (Zone $record) => $record->reseller_settings['default_grace_days'] ?? 0),
-                                        Forms\Components\TextInput::make('default_grace_hour')
-                                            ->label('Default Grace Hour (0-23)')
-                                            ->numeric()
-                                            ->default(fn (Zone $record) => $record->reseller_settings['default_grace_hour'] ?? 12),
-                                        Forms\Components\TextInput::make('manual_grace_days')
-                                            ->label('Manual Grace Days')
-                                            ->numeric()
-                                            ->default(fn (Zone $record) => $record->reseller_settings['manual_grace_days'] ?? 2),
-                                        Forms\Components\TextInput::make('max_inactive_days')
-                                            ->label('Max Inactive Days')
-                                            ->numeric()
-                                            ->default(fn (Zone $record) => $record->reseller_settings['max_inactive_days'] ?? null),
-                                    ])->columns(2),
-
-                                Forms\Components\Tabs\Tab::make('SMS & Packages')
-                                    ->schema([
-                                        Forms\Components\Select::make('own_bkash_sms_sync')
-                                            ->label('Own bKash SMS Sync')
-                                            ->options(['NO' => 'NO', 'YES' => 'YES'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['own_bkash_sms_sync'] ?? 'NO'),
-                                        Forms\Components\Select::make('sms_sync_mode')
-                                            ->label('SMS Sync Mode')
-                                            ->options(['CASH' => 'Cash Rcv Auto', 'RECHARGE' => 'Cash Rcv+Recharge Auto'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['sms_sync_mode'] ?? 'CASH'),
-                                        Forms\Components\Select::make('company_sms')
-                                            ->label('Company SMS')
-                                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['company_sms'] ?? 'YES'),
-                                        Forms\Components\Select::make('package_downgrade')
-                                            ->label('Allow Package Downgrade')
-                                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['package_downgrade'] ?? 'YES'),
-                                        Forms\Components\TextInput::make('max_package_change')
-                                            ->label('Max Package Changes Permitted')
-                                            ->numeric()
-                                            ->default(fn (Zone $record) => $record->reseller_settings['max_package_change'] ?? null),
-                                        Forms\Components\Select::make('show_home_invoice')
-                                            ->label('Show Home Invoice')
-                                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['show_home_invoice'] ?? 'YES'),
-                                        Forms\Components\Select::make('download_customer')
-                                            ->label('Download Customer')
-                                            ->options(['YES' => 'YES', 'NO' => 'NO'])
-                                            ->default(fn (Zone $record) => $record->reseller_settings['download_customer'] ?? 'YES'),
-                                    ])->columns(2),
-                            ]),
-                    ])
-                    ->action(function (Zone $record, array $data) {
-                        $current = $record->reseller_settings ?? [];
-                        $updated = array_merge($current, $data);
-                        $record->update(['reseller_settings' => $updated]);
+                    ->fillForm(fn (Zone $record): array => ResellerSettings::formValues($record))
+                    ->form(static::resellerSettingsFields())
+                    ->action(function (Zone $record, array $data): void {
+                        DB::transaction(function () use ($record, $data): void {
+                            $zone = Zone::query()->lockForUpdate()->findOrFail($record->id);
+                            $zone->update(['reseller_settings' => array_replace($zone->reseller_settings ?? [], $data)]);
+                        }, attempts: 3);
 
                         Notification::make()
                             ->title('Settings Saved')
@@ -1081,7 +845,7 @@ class ZoneResource extends Resource
                                     'action_permissions' => $source->action_permissions,
                                     'account_heads' => $source->account_heads,
                                     'permissions' => $source->permissions,
-                                    'reseller_settings' => $source->reseller_settings,
+                                    'reseller_settings' => $source->copyableResellerSettings(),
                                     'billing_cycle_change_allowed' => $source->billing_cycle_change_allowed,
                                 ]);
                                 if ($record->pop && $source->permissions) {
@@ -1145,6 +909,8 @@ class ZoneResource extends Resource
             'create' => Pages\CreateZone::route('/create'),
             'view' => Pages\ViewZone::route('/{record}'),
             'edit' => Pages\EditZone::route('/{record}/edit'),
+            'package-rates' => Pages\ListZonePackageRates::route('/{record}/package-rates'),
+            'package-rate' => Pages\EditZonePackageRate::route('/{record}/package-rates/{package}'),
         ];
     }
 }

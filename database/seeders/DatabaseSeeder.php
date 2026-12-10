@@ -715,5 +715,6 @@ class DatabaseSeeder extends Seeder
 
         // Seed Maxim Replication module (Tickets, SMS, Corporate, FTTH, Reports, Vendor)
         $this->call(MaximReplicationSeeder::class);
+        $this->call(MortuzapurLinkPermissionsSeeder::class);
     }
 }

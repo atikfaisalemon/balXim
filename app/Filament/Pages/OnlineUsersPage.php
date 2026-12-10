@@ -141,7 +141,7 @@ class OnlineUsersPage extends Page
 
         // Use the status stored by the scheduled or manual MikroTik sync.
         $subscribersQuery = Subscriber::with(['router', 'package', 'pop', 'onu'])
-            ->when($isZoneOperator, fn ($query) => $query->visibleTo($user))
+            ->visibleTo($user)
             ->where('is_online', true);
 
         if ($this->selectedOwner) {
@@ -198,6 +198,7 @@ class OnlineUsersPage extends Page
         }
 
         return [
+            'hidePool' => $user?->operatorZone()?->getSetting('hide_pool') === 'YES',
             'owners' => $owners,
             'routers' => $routers,
             'rows' => $rows,

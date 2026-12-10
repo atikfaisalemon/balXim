@@ -404,6 +404,14 @@ class Zone extends Model
         return data_get($this->reseller_settings, $key, $default);
     }
 
+    /** @return array<string, mixed>|null */
+    public function copyableResellerSettings(): ?array
+    {
+        return $this->reseller_settings === null
+            ? null
+            : array_diff_key($this->reseller_settings, ['bkash_ledger_id' => true]);
+    }
+
     /**
      * Record a payment / deposit from this zone and update balance.
      */

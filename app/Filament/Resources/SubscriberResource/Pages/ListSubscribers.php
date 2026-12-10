@@ -86,6 +86,9 @@ class ListSubscribers extends ListRecords
     #[Url]
     public string $viewMode = 'index';
 
+    #[Url]
+    public mixed $subscriberId = null;
+
     #[Locked]
     public bool $newCustomers = false;
 
@@ -280,6 +283,7 @@ class ListSubscribers extends ListRecords
     public function showPopIndex(): void
     {
         $this->zoneId = null;
+        $this->subscriberId = null;
         $this->viewMode = 'index';
         $this->matrixFilter = null;
         $this->matrixPopId = null;
@@ -382,6 +386,7 @@ class ListSubscribers extends ListRecords
         $this->olt_port = '';
         $this->show_pass = '0';
         $this->tableSearch = '';
+        $this->subscriberId = null;
         $this->matrixFilter = null;
         $this->matrixPopId = null;
         $this->matrixBillCycle = null;
@@ -406,6 +411,7 @@ class ListSubscribers extends ListRecords
 
     public function updatedTableSearch(): void
     {
+        $this->subscriberId = null;
         $this->pageNumber = 1;
     }
 
@@ -441,7 +447,7 @@ class ListSubscribers extends ListRecords
 
     public function quickReceivePayment(int $id): void
     {
-        if (! Auth::user()?->hasActionPermission('add_payment')) {
+        if (! Auth::user()?->canReceiveCustomerPayments()) {
             Notification::make()->title('Permission Denied')->body('You do not have permission to receive payments.')->danger()->send();
 
             return;
@@ -457,7 +463,7 @@ class ListSubscribers extends ListRecords
 
     public function openSmsModal(int $type = 1): void
     {
-        if (! Auth::user()?->hasActionPermission('sms_send') && ! Auth::user()?->hasActionPermission('sms_to_all')) {
+        if (! $this->canSendCustomerSms($type)) {
             Notification::make()->title('Permission Denied')->body('You do not have permission to send SMS.')->danger()->send();
 
             return;
@@ -476,7 +482,7 @@ class ListSubscribers extends ListRecords
 
     public function sendSmsSubmit(): void
     {
-        if (! Auth::user()?->hasActionPermission('sms_send') && ! Auth::user()?->hasActionPermission('sms_to_all')) {
+        if (! $this->canSendCustomerSms($this->smsModalType)) {
             Notification::make()->title('Permission Denied')->body('You do not have permission to send SMS.')->danger()->send();
 
             return;
@@ -494,7 +500,7 @@ class ListSubscribers extends ListRecords
             return;
         }
 
-        $query = Subscriber::query()->whereNotNull('phone')->where('phone', '!=', '');
+        $query = Subscriber::query()->visibleTo(Auth::user())->whereNotNull('phone')->where('phone', '!=', '');
         if ($this->smsModalType === 2) {
             $query->whereIn('id', $this->selectedCustomers);
         } else {
@@ -506,10 +512,10 @@ class ListSubscribers extends ListRecords
         foreach ($targets as $sub) {
             SmsLog::create([
                 'subscriber_id' => $sub->id,
-                'phone_number' => $sub->phone,
+                'phone' => $sub->phone,
                 'message' => $this->smsMessage,
                 'status' => 'sent',
-                'gateway' => 'mimsms',
+                'sent_at' => now(),
             ]);
             $count++;
         }
@@ -521,6 +527,17 @@ class ListSubscribers extends ListRecords
             ->send();
 
         $this->closeSmsModal();
+    }
+
+    private function canSendCustomerSms(int $type): bool
+    {
+        $user = Auth::user();
+
+        return match ($type) {
+            1 => $user?->hasActionPermission('sms_to_all') ?? false,
+            2 => $user?->hasActionPermission('sms_send') ?? false,
+            default => false,
+        };
     }
 
     public function openGraceModal(): void
@@ -739,7 +756,7 @@ class ListSubscribers extends ListRecords
 
     public function bulkCashReceive(): void
     {
-        if (! Auth::user()?->hasActionPermission('add_payment')) {
+        if (! Auth::user()?->canReceiveCustomerPayments()) {
             Notification::make()->title('Permission Denied')->body('You do not have permission to receive payments.')->danger()->send();
 
             return;
@@ -878,7 +895,7 @@ class ListSubscribers extends ListRecords
         ?string $receiptNo = null,
         ?string $remarks = null
     ): void {
-        if (! Auth::user()?->hasActionPermission('add_payment')) {
+        if (! Auth::user()?->canReceiveCustomerPayments()) {
             Notification::make()->title('Permission Denied')->body('You do not have permission to receive payments.')->danger()->send();
 
             return;
@@ -998,7 +1015,7 @@ class ListSubscribers extends ListRecords
             'VI' => $query->where('is_vip', true),
             'AC2' => $query->where('status', 'active')->where('is_vip', false)->where('is_free', false),
             'EV' => $query->where('is_vip', false)->where(fn ($q) => $q->where('status', 'expired')->orWhere('expiry_date', '<', now())),
-            'FR' => $query->where(fn ($q) => $q->where('is_free', true)->orWhereHas('package', fn ($pq) => $pq->where('price', '<=', 0))),
+            'FR' => $query->freeForCustomerList(),
             'LK' => $query->where('is_locked', true),
             'NNL', 'NNid' => $query->where(fn ($q) => $q->whereNull('nid_number')->orWhere('nid_number', '')),
             'NMob' => $query->where(fn ($q) => $q->whereNull('phone')->orWhere('phone', '')),
@@ -1084,16 +1101,12 @@ class ListSubscribers extends ListRecords
         }
 
         // 10. Search
-        if (! empty($this->tableSearch)) {
-            $term = trim($this->tableSearch);
-            $query->where(function ($q) use ($term) {
-                $q->whereLike('pppoe_username', "%{$term}%")
-                    ->orWhereLike('name', "%{$term}%")
-                    ->orWhereLike('customer_id', "%{$term}%")
-                    ->orWhereLike('phone', "%{$term}%")
-                    ->orWhereLike('static_ip', "%{$term}%")
-                    ->orWhereLike('nid_number', "%{$term}%");
-            });
+        $subscriberId = filter_var($this->subscriberId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $search = $this->getTableSearch();
+        if ($subscriberId !== false) {
+            $query->whereKey($subscriberId);
+        } elseif ($search !== null && $search !== '') {
+            $query->matchingCustomerSearch($search);
         }
 
         return $query;
@@ -1274,20 +1287,23 @@ class ListSubscribers extends ListRecords
                 ->label('SMS To ALL')
                 ->icon('heroicon-o-envelope')
                 ->color('warning')
-                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('sms_to_all') || Auth::user()?->hasActionPermission('sms_send')) ?? false)
+                ->visible(fn (): bool => $this->canSendCustomerSms(1))
                 ->action(fn () => $this->openSmsModal(1)),
             Actions\Action::make('printInvoices')
                 ->label('Print Invoices')
                 ->icon('heroicon-o-document-text')
                 ->color('danger')
-                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('btrc_form_print') || Auth::user()?->hasActionPermission('view_reports')) ?? false)
+                ->visible(fn (): bool => (Auth::user()?->hasAnyActionPermission('btrc_form_print', 'view_reports') ?? false)
+                    && Auth::user()->operatorZone()?->getSetting('show_home_invoice') !== 'NO'
+                    && Auth::user()->operatorZone()?->getSetting('download_customer') !== 'NO')
                 ->url(route('subscribers.export-csv'))
                 ->openUrlInNewTab(),
             Actions\Action::make('exportCsv')
                 ->label('Download ALL (CSV)')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('success')
-                ->visible(fn (): bool => (Auth::user()?->hasActionPermission('export_cust_info') || Auth::user()?->hasActionPermission('export_data')) ?? false)
+                ->visible(fn (): bool => (Auth::user()?->hasAnyActionPermission('export_cust_info', 'export_data') ?? false)
+                    && Auth::user()->operatorZone()?->getSetting('download_customer') !== 'NO')
                 ->url(route('subscribers.export-csv'))
                 ->openUrlInNewTab(),
             Actions\Action::make('disReport')

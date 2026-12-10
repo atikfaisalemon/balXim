@@ -40,7 +40,7 @@
         line-height: 22px;
         color: #111 !important;
     }
-    .maxim-pop-search { display: inline-flex; justify-self: end; align-items: center; gap: 8px; }
+    .maxim-pop-search { display: inline-flex; justify-self: center; align-items: center; gap: 8px; }
     .maxim-pop-search input {
         width: 185px;
         height: 30px;

@@ -40,18 +40,20 @@
 
         {{-- Financial Highlights Row --}}
         <div class="zone-financial-grid">
-            {{-- 1. Zone Balance with Signal Icon --}}
-            <div class="zone-dashboard-metric rounded-lg border {{ $zoneBalance < 0 ? 'bg-red-50/50 border-red-200 dark:bg-red-950/20 dark:border-red-900' : 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900' }}">
-                <div class="text-xs font-semibold {{ $zoneBalance < 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400' }}">
-                    Zone Balance (with Core)
+            @if ($zone?->getSetting('hide_balance') !== 'YES')
+                {{-- 1. Zone Balance with Signal Icon --}}
+                <div class="zone-dashboard-metric rounded-lg border {{ $zoneBalance < 0 ? 'bg-red-50/50 border-red-200 dark:bg-red-950/20 dark:border-red-900' : 'bg-emerald-50/50 border-emerald-200 dark:bg-emerald-950/20 dark:border-emerald-900' }}">
+                    <div class="text-xs font-semibold {{ $zoneBalance < 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400' }}">
+                        Zone Balance (with Core)
+                    </div>
+                    <div class="text-lg font-bold mt-1 {{ $zoneBalance < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400' }}">
+                        ৳ {{ number_format($zoneBalance, 2) }}
+                    </div>
+                    <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                        OD Limit: ৳ {{ number_format($overdraftLimit, 2) }}
+                    </div>
                 </div>
-                <div class="text-lg font-bold mt-1 {{ $zoneBalance < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400' }}">
-                    ৳ {{ number_format($zoneBalance, 2) }}
-                </div>
-                <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-                    OD Limit: ৳ {{ number_format($overdraftLimit, 2) }}
-                </div>
-            </div>
+            @endif
 
             {{-- 2. Customer Outstanding Due --}}
             <div class="zone-dashboard-metric rounded-lg border bg-rose-50/40 border-rose-200 dark:bg-rose-950/20 dark:border-rose-900">
@@ -85,18 +87,21 @@
                 </div>
             </div>
 
-            {{-- 4. Available Overdraft --}}
-            <div class="zone-dashboard-metric rounded-lg border bg-amber-50/40 border-amber-200 dark:bg-amber-950/20 dark:border-amber-900">
-                <div class="text-xs font-semibold text-amber-700 dark:text-amber-400">
-                    Available Overdraft Room
+            @if ($zone?->getSetting('hide_balance') !== 'YES')
+                {{-- 4. Available Overdraft --}}
+                <div class="zone-dashboard-metric rounded-lg border bg-amber-50/40 border-amber-200 dark:bg-amber-950/20 dark:border-amber-900">
+                    <div class="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        Available Overdraft Room
+                    </div>
+                    <div class="text-lg font-bold text-amber-700 dark:text-amber-300 mt-1">
+                        ৳ {{ number_format(max(0, $availableOverdraft), 2) }}
+                    </div>
+                    <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                        Credit limit buffer
+                    </div>
                 </div>
-                <div class="text-lg font-bold text-amber-700 dark:text-amber-300 mt-1">
-                    ৳ {{ number_format(max(0, $availableOverdraft), 2) }}
-                </div>
-                <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-                    Credit limit buffer
-                </div>
-            </div>
+            @endif
+
         </div>
 
         {{-- Action Shortcuts Bar --}}

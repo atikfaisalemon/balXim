@@ -13,6 +13,7 @@ use Filament\Forms\Contracts\HasForms;
 use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class BulkSmsPage extends Page implements HasForms
@@ -33,7 +34,7 @@ class BulkSmsPage extends Page implements HasForms
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('sms') || $user?->hasActionPermission('sms_send') || $user?->hasActionPermission('sms_to_all')) ?? false;
+        return $user?->hasZoneMenuLinkPermission('send_sms', $user->hasAnyActionPermission('sms_send', 'sms_to_all')) ?? false;
     }
 
     public ?array $data = [];
@@ -42,11 +43,14 @@ class BulkSmsPage extends Page implements HasForms
 
     public function mount(): void
     {
+        abort_unless(static::canAccess(), 403);
         $this->form->fill([
-            'target_group' => 'all_active',
+            'target_group' => array_key_first($this->audienceOptions()),
             'is_unicode' => false,
         ]);
-        $this->updateRecipientEstimate('all_active');
+        if ($this->data['target_group'] !== null) {
+            $this->updateRecipientEstimate($this->data['target_group']);
+        }
     }
 
     public function form(Form $form): Form
@@ -57,26 +61,20 @@ class BulkSmsPage extends Page implements HasForms
                     ->schema([
                         Forms\Components\Select::make('target_group')
                             ->label('Target Audience Group')
-                            ->options([
-                                'all_active' => 'All Active Customers',
-                                'all_due' => 'All Due / Expired Customers',
-                                'pop' => 'Customers in Specific POP',
-                                'zone' => 'Customers in Specific Zone',
-                                'custom_numbers' => 'Custom Mobile Numbers (Direct)',
-                            ])
-                            ->default('all_active')
+                            ->options(fn (): array => $this->audienceOptions())
+                            ->in(fn (): array => array_keys($this->audienceOptions()))
                             ->reactive()
                             ->afterStateUpdated(fn ($state) => $this->updateRecipientEstimate($state))
                             ->required(),
                         Forms\Components\Select::make('pop_id')
                             ->label('Select POP')
-                            ->options(Pop::pluck('name', 'id'))
+                            ->options(fn () => Pop::whereIn('id', Subscriber::visibleTo(Auth::user())->select('pop_id'))->pluck('name', 'id'))
                             ->visible(fn (callable $get) => $get('target_group') === 'pop')
                             ->reactive()
                             ->afterStateUpdated(fn ($state) => $this->updateRecipientEstimate('pop', $state)),
                         Forms\Components\Select::make('zone_id')
                             ->label('Select Zone')
-                            ->options(Zone::pluck('name', 'id'))
+                            ->options(fn () => Zone::whereIn('id', Subscriber::visibleTo(Auth::user())->select('zone_id'))->pluck('name', 'id'))
                             ->visible(fn (callable $get) => $get('target_group') === 'zone')
                             ->reactive()
                             ->afterStateUpdated(fn ($state) => $this->updateRecipientEstimate('zone', $state)),
@@ -116,38 +114,56 @@ class BulkSmsPage extends Page implements HasForms
             ->statePath('data');
     }
 
-    public function updateRecipientEstimate(string $group, $id = null): void
+    public function updateRecipientEstimate(?string $group, int|string|null $id = null): void
     {
-        if ($group === 'all_active') {
-            $this->estimatedRecipients = Subscriber::where('status', 'active')->count();
-        } elseif ($group === 'all_due') {
-            $this->estimatedRecipients = Subscriber::where('balance', '<', 0)->orWhere('status', 'expired')->count();
-        } elseif ($group === 'pop') {
-            $this->estimatedRecipients = Subscriber::where('pop_id', $id)->count();
-        } elseif ($group === 'zone') {
-            $this->estimatedRecipients = Subscriber::where('zone_id', $id)->count();
-        } else {
-            $this->estimatedRecipients = 0;
+        $this->estimatedRecipients = $group === null ? 0 : ($this->campaignSubscribers($group, $id)?->count() ?? 0);
+    }
+
+    /** @return array<string, string> */
+    private function audienceOptions(): array
+    {
+        $user = Auth::user();
+        $options = [];
+        if ($user->hasActionPermission('sms_to_all')) {
+            $options = ['all_active' => 'All Active Customers', 'all_due' => 'All Due / Expired Customers'];
         }
+        if ($user->hasActionPermission('sms_send')) {
+            $options += [
+                'pop' => 'Customers in Specific POP',
+                'zone' => 'Customers in Specific Zone',
+                'custom_numbers' => 'Custom Mobile Numbers (Direct)',
+            ];
+        }
+
+        return $options;
+    }
+
+    private function campaignSubscribers(string $group, int|string|null $id = null): ?Builder
+    {
+        if (! static::canAccess() || ! array_key_exists($group, $this->audienceOptions())) {
+            return null;
+        }
+
+        $customers = Subscriber::visibleTo(Auth::user());
+
+        return match ($group) {
+            'all_active' => $customers->where('status', 'active'),
+            'all_due' => $customers->where(fn (Builder $query) => $query->where('balance', '<', 0)->orWhere('status', 'expired')),
+            'pop' => filled($id) ? $customers->where('pop_id', $id) : null,
+            'zone' => filled($id) ? $customers->where('zone_id', $id) : null,
+            default => null,
+        };
     }
 
     public function sendCampaign(): void
     {
+        abort_unless(static::canAccess(), 403);
         $formData = $this->form->getState();
         $msg = $formData['message'];
         $group = $formData['target_group'];
 
-        $subscribers = collect();
-
-        if ($group === 'all_active') {
-            $subscribers = Subscriber::where('status', 'active')->get();
-        } elseif ($group === 'all_due') {
-            $subscribers = Subscriber::where('balance', '<', 0)->orWhere('status', 'expired')->get();
-        } elseif ($group === 'pop' && ! empty($formData['pop_id'])) {
-            $subscribers = Subscriber::where('pop_id', $formData['pop_id'])->get();
-        } elseif ($group === 'zone' && ! empty($formData['zone_id'])) {
-            $subscribers = Subscriber::where('zone_id', $formData['zone_id'])->get();
-        }
+        abort_unless(array_key_exists($group, $this->audienceOptions()), 403);
+        $subscribers = $this->campaignSubscribers($group, $formData['pop_id'] ?? $formData['zone_id'] ?? null)?->get() ?? collect();
 
         $sentCount = 0;
         foreach ($subscribers as $sub) {

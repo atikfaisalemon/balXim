@@ -60,7 +60,6 @@ class ZonePermissionCatalog
         ],
         'SETTINGS' => [
             'change_password' => 'Change Password',
-            'authenticator_app' => 'Authenticator App',
             'logout' => 'Logout',
         ],
         'SMS' => [
@@ -147,10 +146,6 @@ class ZonePermissionCatalog
             'create_ticket' => 'Create Ticket',
         ],
         'USERS' => [
-            'user_create_staff' => 'Create User',
-            'user_edit_staff' => 'Edit User Info',
-            'user_login_as_staff' => 'Login as User',
-            'view_passwords' => 'View Password',
             'edit_role' => 'EDIT_ROLE',
             'reset_user_pass' => 'Reset User Pass',
             'user_allow_acc_head' => 'User Allow Acc Head',

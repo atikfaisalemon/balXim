@@ -8,12 +8,17 @@ use App\Models\CorporateInvoice;
 use App\Models\DistributionBox;
 use App\Models\Invoice;
 use App\Models\Package;
+use App\Models\Payment;
 use App\Models\Pop;
 use App\Models\Router;
+use App\Models\SmsLog;
 use App\Models\Subscriber;
+use App\Models\UnauthorizedCustomer;
 use App\Models\User;
 use App\Models\Zone;
+use App\Models\ZonePayment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -117,6 +122,100 @@ class DashboardDetailsTest extends TestCase
             ->assertSee('110.25')
             ->assertDontSee('999.25')
             ->assertDontSee('Zone Debtor');
+    }
+
+    public function test_dashboard_counts_online_and_free_customers_visible_to_the_panel(): void
+    {
+        $zone = Zone::create(['name' => 'Dashboard Zone', 'status' => 'active']);
+        $freePackage = $this->subscriber->package->replicate();
+        $freePackage->fill(['name' => 'Free plan', 'price' => 0])->save();
+        $this->addDashboardCustomer($zone, 'Online Free Customer', 0)->update([
+            'package_id' => $freePackage->id,
+            'is_online' => true,
+            'is_locked' => true,
+        ]);
+        $this->subscriber->update(['is_online' => true, 'is_free' => true]);
+
+        $this->actingAs($this->admin);
+        $adminDashboard = (new MaximLiveStatusWidget)->getViewData();
+
+        $this->assertSame(1, $adminDashboard['onlineCount']);
+        $this->assertSame(1, $adminDashboard['otherOnline']);
+        $this->assertSame(2, $adminDashboard['freeTotal']);
+        $this->assertSame(2, $adminDashboard['freeOnline']);
+
+        $this->actingAs(User::factory()->create(['action_permissions' => []]));
+        $restrictedDashboard = (new MaximLiveStatusWidget)->getViewData();
+
+        $this->assertSame(0, $restrictedDashboard['otherOnline']);
+        $this->assertSame(1, $restrictedDashboard['freeTotal']);
+    }
+
+    public function test_main_dashboard_counts_shared_router_detections_and_unlinked_sms_logs(): void
+    {
+        $zone = Zone::create(['name' => 'Shared Router Zone', 'status' => 'active']);
+        $this->addDashboardCustomer($zone, 'Shared Router Customer', 0);
+        UnauthorizedCustomer::create([
+            'router_id' => $this->subscriber->router_id,
+            'username' => 'detected-on-shared-router',
+            'status' => 'unauthorized',
+        ]);
+        SmsLog::create(['phone' => '01700000000', 'message' => 'Test SMS', 'status' => 'sent', 'sent_at' => now()]);
+
+        $this->actingAs($this->admin);
+        $dashboard = (new MaximLiveStatusWidget)->getViewData();
+
+        $this->assertSame(1, $dashboard['unauthorizedCount']);
+        $this->assertSame(1, $dashboard['smsSentToday']);
+    }
+
+    public function test_dashboard_counts_legacy_zone_payments_and_keeps_undated_corporate_amounts_out_of_period_totals(): void
+    {
+        $this->travelTo(now()->startOfMonth()->addDays(10));
+        $this->subscriber->update(['is_corporate' => true]);
+        $corporateInvoice = CorporateInvoice::create([
+            'subscriber_id' => $this->subscriber->id,
+            'invoice_for_month' => now()->format('Y-m'),
+            'amount' => 900,
+            'paid_amount' => 700,
+        ]);
+        $corporateInvoice->receipts()->create(['voucher_type' => 'receipt', 'date' => now(), 'amount' => 300, 'status' => 'approved']);
+        $corporateInvoice->receipts()->create(['voucher_type' => 'receipt', 'date' => now(), 'amount' => 100, 'status' => 'raw']);
+        $zone = Zone::create(['name' => 'Legacy Settlement Zone', 'status' => 'active']);
+        ZonePayment::withoutEvents(fn () => ZonePayment::create(['zone_id' => $zone->id, 'amount' => 250, 'payment_date' => now()]));
+
+        $this->actingAs($this->admin);
+        $dashboard = (new MaximLiveStatusWidget)->getViewData();
+
+        $this->assertSame(300.0, $dashboard['corpTodayCollection']);
+        $this->assertSame(300.0, $dashboard['corpPaid']);
+        $this->assertSame(400.0, $dashboard['corpPaidWithoutDatedReceipts']);
+        $this->assertSame(250.0, $dashboard['zoneTodayCollection']);
+        $this->assertSame(250.0, $dashboard['zoneMonthCollection']);
+    }
+
+    public function test_dashboard_uses_dhaka_day_and_month_boundaries_for_recorded_activity(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-30 17:59:00', 'UTC'));
+        SmsLog::create(['phone' => '01700000000', 'message' => 'Previous day', 'status' => 'sent', 'sent_at' => now()]);
+        SmsLog::create(['phone' => '01700000000', 'message' => 'Current day', 'status' => 'sent', 'sent_at' => now()->addMinutes(2)]);
+        Payment::withoutEvents(fn () => Payment::create([
+            'invoice_id' => $this->invoice->id, 'subscriber_id' => $this->subscriber->id,
+            'amount' => 250, 'payment_method' => 'cash', 'payment_date' => now(),
+        ]));
+        $this->travel(2)->minutes();
+        Payment::withoutEvents(fn () => Payment::create([
+            'invoice_id' => $this->invoice->id, 'subscriber_id' => $this->subscriber->id,
+            'amount' => 500, 'payment_method' => 'cash', 'payment_date' => now(),
+        ]));
+
+        $this->actingAs($this->admin);
+        $dashboard = (new MaximLiveStatusWidget)->getViewData();
+
+        $this->assertSame('December', $dashboard['currentMonthName']);
+        $this->assertSame(500.0, $dashboard['todayCollection']);
+        $this->assertSame(500.0, $dashboard['monthCollection']);
+        $this->assertSame(1, $dashboard['smsSentToday']);
     }
 
     public function test_zone_dashboard_shows_reseller_cards_and_reports_with_scoped_balances(): void

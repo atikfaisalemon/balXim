@@ -237,7 +237,7 @@ class CreateZone extends CreateRecord
             $source = Zone::find($this->data['copy_from']);
             if ($source) {
                 $data['reseller_settings'] = array_merge(
-                    $source->reseller_settings ?? [],
+                    $source->copyableResellerSettings() ?? [],
                     $data['reseller_settings'] ?? []
                 );
                 $data['menu_permissions'] = $source->menu_permissions;

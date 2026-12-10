@@ -10,6 +10,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class SmsProviderResource extends Resource
@@ -28,7 +29,29 @@ class SmsProviderResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('sms') || $user?->hasActionPermission('sms_settings')) ?? false;
+        return $user?->hasZoneMenuLinkPermission('sms_providers', $user->hasActionPermission('sms_settings')) ?? false;
+    }
+
+    public static function canCreate(): bool
+    {
+        $user = Auth::user();
+
+        return $user?->isMainPop() && $user->hasActionPermission('sms_settings');
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canCreate();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canCreate();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canCreate();
     }
 
     public static function form(Form $form): Form
@@ -111,6 +134,7 @@ class SmsProviderResource extends Resource
             ])
             ->actions([
                 Tables\Actions\Action::make('top_up')
+                    ->authorize(fn (): bool => static::canCreate())
                     ->label('Top-up Balance')
                     ->icon('heroicon-o-plus-circle')
                     ->color('success')

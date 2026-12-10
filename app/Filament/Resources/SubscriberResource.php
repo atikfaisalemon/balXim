@@ -908,7 +908,7 @@ class SubscriberResource extends Resource
                         ->label('Receive Payment')
                         ->icon('heroicon-o-banknotes')
                         ->color('success')
-                        ->visible(fn (): bool => (Auth::user()?->hasActionPermission('add_payment') || Auth::user()?->hasActionPermission('renew_subscriber')) ?? false)
+                        ->visible(fn (): bool => Auth::user()?->canReceiveCustomerPayments() ?? false)
                         ->modalHeading(false)
                         ->modalWidth('md')
                         ->modalSubmitAction(false)
@@ -1012,7 +1012,7 @@ class SubscriberResource extends Resource
                         ->label('Set Monthly Discount')
                         ->icon('heroicon-o-receipt-percent')
                         ->color('primary')
-                        ->visible(fn (): bool => (Auth::user()?->hasActionPermission('discount') || Auth::user()?->hasActionPermission('permanent_discount')) ?? false)
+                        ->visible(fn (): bool => Auth::user()?->canSetPermanentDiscount() ?? false)
                         ->modalHeading(fn (Subscriber $record): string => "Monthly Discount: {$record->name}")
                         ->form([
                             Forms\Components\TextInput::make('monthly_discount')
@@ -1425,7 +1425,7 @@ class SubscriberResource extends Resource
                         ->label('Cash Rcv Entry')
                         ->icon('heroicon-o-banknotes')
                         ->color('primary')
-                        ->visible(fn (): bool => Auth::user()?->hasActionPermission('add_payment') ?? false)
+                        ->visible(fn (): bool => Auth::user()?->canReceiveCustomerPayments() ?? false)
                         ->modalHeading('Bulk Cash Receive Entry')
                         ->form([
                             Forms\Components\Select::make('payment_method')

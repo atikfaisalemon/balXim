@@ -12,9 +12,22 @@ use App\Models\User;
 use App\Models\ZonePayment;
 use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class PanelDashboardService
 {
+    public function reportingNow(): Carbon
+    {
+        return now(config('app.dashboard_timezone'));
+    }
+
+    /** @return array{Carbon, Carbon} */
+    public function databaseRange(Carbon $start, Carbon $end): array
+    {
+        return [$start->copy()->setTimezone(config('app.timezone')), $end->copy()->setTimezone(config('app.timezone'))];
+    }
+
     public static function canView(): bool
     {
         $user = auth()->user();
@@ -53,8 +66,19 @@ class PanelDashboardService
 
     public function corporatePayments(User $user): Builder
     {
-        return app(AccountingService::class)->corporatePayments()
+        return app(AccountingService::class)->corporatePayments()->approved()
             ->whereIn('corporate_invoice_id', $this->corporateInvoices($user)->select('id'));
+    }
+
+    public function corporatePaidWithoutDatedReceipts(User $user): float
+    {
+        $paidInvoices = $this->corporateInvoices($user)->where('paid_amount', '>', 0)
+            ->select('paid_amount')
+            ->withSum(['receipts as receipted_amount' => fn (Builder $receipts) => $receipts->approved()->whereNotNull('date')], 'amount');
+
+        return (float) DB::query()->fromSub($paidInvoices, 'paid_invoices')
+            ->selectRaw('SUM(CASE WHEN paid_amount > COALESCE(receipted_amount, 0) THEN paid_amount - COALESCE(receipted_amount, 0) ELSE 0 END) AS amount')
+            ->value('amount');
     }
 
     public function tickets(User $user): Builder
@@ -71,24 +95,22 @@ class PanelDashboardService
 
     public function smsLogs(User $user): Builder
     {
-        return SmsLog::query()->whereIn('subscriber_id', $this->subscribers($user)->select('id'));
+        return SmsLog::query()->when(! $user->isMainPop(), fn (Builder $logs) => $logs
+            ->whereIn('subscriber_id', $this->subscribers($user)->select('id')));
     }
 
     public function settlements(User $user): Builder
     {
         return $user->isMainPop()
-            ? ZonePayment::whereHas('bankAccount', fn (Builder $account) => $account->mainPanel())
+            ? ZonePayment::where(fn (Builder $payments) => $payments->whereNull('cash_bank_account_id')
+                ->orWhereHas('bankAccount', fn (Builder $account) => $account->mainPanel()))
             : ZonePayment::where('zone_id', $user->operatorZone()?->id);
     }
 
     public function unauthorizedCustomers(User $user): Builder
     {
-        $localSubscribers = $this->subscribers($user)->select('id');
-
         return UnauthorizedCustomer::unauthorized()
-            ->whereHas('router', fn (Builder $router) => $router
-                ->when(! $user->isMainPop(), fn (Builder $dedicated) => $dedicated
-                    ->whereHas('subscribers', fn (Builder $subscribers) => $subscribers->whereIn('subscribers.id', clone $localSubscribers)))
-                ->whereDoesntHave('subscribers', fn (Builder $subscribers) => $subscribers->whereNotIn('subscribers.id', $localSubscribers)));
+            ->whereHas('router', fn (Builder $router) => $router->where('is_active', true))
+            ->when(! $user->isMainPop(), fn (Builder $customers) => $customers->whereRaw('1 = 0'));
     }
 }

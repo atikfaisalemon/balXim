@@ -55,7 +55,7 @@ class ListUsers extends ListRecords
     public function setStaffMenuLinkPermission(string $link, bool $allowed): void
     {
         abort_unless($this->getMountedTableAction()?->getName() === 'menuPermissions', 403);
-        abort_unless($link !== 'logout' && array_key_exists($link, UserResource::assignableMenuPermissions()), 403);
+        abort_unless(array_key_exists($link, UserResource::assignableMenuPermissions()), 403);
 
         DB::transaction(function () use ($link, $allowed): void {
             $staff = UserResource::getEloquentQuery()->lockForUpdate()->findOrFail($this->getMountedTableActionRecordKey());

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\UserResource\Pages\CreateUser;
 use App\Filament\Resources\UserResource\Pages\ListUsers;
+use App\Models\Pop;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -18,6 +20,51 @@ class StaffMenuLinkPermissionsTest extends TestCase
         parent::setUp();
 
         Filament::setCurrentPanel(Filament::getPanel('admin'));
+    }
+
+    public function test_new_main_panel_staff_has_the_maxim_link_permissions_ready_to_edit(): void
+    {
+        $pop = Pop::create(['name' => 'Main POP', 'code' => 'MAIN', 'is_main' => true]);
+        $admin = User::factory()->for($pop)->create(['status' => 'active']);
+        $this->actingAs($admin);
+        $expectedLinks = [
+            'ledger_report', 'cash_bank_list', 'bill_entry', 'voucher_entry', 'bank_mapping', 'daybook',
+            'login_messages', 'online_users_all', 'online_customers', 'users_by_interface',
+            'distribution_boxes', 'add_customer', 'list_customers', 'customer_payments', 'search_customer',
+            'bkash_api_log', 'zone_payments', 'change_password', 'logout',
+            'sales_query', 'list_tickets', 'list_my_tickets', 'add_ticket',
+            'task_list', 'scheduled_actions', 'list_staff',
+        ];
+
+        Livewire::test(CreateUser::class)
+            ->assertSet('data.role', 'Operations')
+            ->assertSet('data.menu_permissions', $expectedLinks)
+            ->fillForm([
+                'name' => 'New Operations Staff',
+                'email' => 'operations@example.com',
+                'mobile' => '01700000000',
+                'username' => 'operations-staff',
+                'password' => 'test-password',
+                'password_confirmation' => 'test-password',
+                'address' => 'Joypurhat',
+                'district' => 'Joypurhat',
+                'thana' => 'Akkelpur',
+            ])
+            ->call('create', false)
+            ->assertHasNoFormErrors();
+
+        $staff = User::query()->where('username', 'operations-staff')->sole();
+        $this->assertSame($expectedLinks, $staff->menu_permissions);
+        $this->actingAs($staff)->get('/admin')->assertOk()->assertSee('aria-label="Logout"', escape: false);
+
+        $this->actingAs($admin);
+        Livewire::test(ListUsers::class)
+            ->mountTableAction('menuPermissions', $staff)
+            ->call('setStaffMenuLinkPermission', 'logout', false)
+            ->assertHasNoErrors();
+
+        $this->assertSame(['logout' => false], $staff->refresh()->menu_link_permissions);
+        $this->actingAs($staff)->get('/admin')->assertOk()->assertDontSee('aria-label="Logout"', escape: false);
     }
 
     public function test_single_link_changes_save_immediately_without_removing_inherited_access_to_other_pages(): void

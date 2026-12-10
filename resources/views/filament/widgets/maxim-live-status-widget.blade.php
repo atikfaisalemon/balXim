@@ -12,15 +12,15 @@
         $panel = auth()->user()->assignedPanelId();
         $taka = fn (float $amount): string => '৳'.number_format($amount, 2);
         $subscribers = SubscriberResource::canViewAny() ? SubscriberResource::getUrl(panel: $panel) : null;
-        $active = SubscriberResource::canViewAny()
-            ? SubscriberResource::getUrl(parameters: ['matrixFilter' => 'AC'], panel: $panel) : null;
+        $active = $subscribers ? SubscriberResource::getUrl(parameters: ['matrixFilter' => 'active_unlocked'], panel: $panel) : null;
+        $new = $subscribers ? SubscriberResource::getUrl(parameters: ['matrixFilter' => 'recently_added'], panel: $panel) : null;
         $tickets = TicketResource::canViewAny()
             ? TicketResource::getUrl(parameters: ['tableFilters' => ['status' => ['value' => 'open']]], panel: $panel) : null;
         $sms = SmsLogResource::canViewAny() ? SmsLogResource::getUrl(panel: $panel) : null;
 
         $activity = [
             ['Active Customers', 'heroicon-o-users', number_format($activeCount), $active, '#4e9258'],
-            ['New Users', 'heroicon-o-user-plus', number_format($newCount), $subscribers, '#0275d8'],
+            ['New Users', 'heroicon-o-user-plus', number_format($newCount), $new, '#0275d8'],
             ['Open Tickets', 'heroicon-o-ticket', number_format($openTickets).' of '.number_format($totalTickets), $tickets, '#d9534f'],
             ['SMS Today', 'heroicon-o-envelope', number_format($smsSentToday).' of '.number_format($smsTotalToday), $sms, '#f0ad4e'],
         ];
@@ -28,7 +28,7 @@
         $metrics = [
             ['User Status / Online Users', '#28a745', [
                 ['Online active', number_format($onlineCount)],
-                ['Online restricted', number_format($restrictedOnline)],
+                ['Online (other statuses)', number_format($otherOnline)],
             ], OnlineUsersPage::canAccess() ? OnlineUsersPage::getUrl(panel: $panel) : null],
             ['Collection [Home]', '#007bff', [
                 ['Today', $taka($todayCollection)],
@@ -37,6 +37,7 @@
             ['Collection [Corp.]', '#151b8d', [
                 ['Today', $taka($corpTodayCollection)],
                 [$currentMonthName, $taka($corpPaid)],
+                ...($corpPaidWithoutDatedReceipts > 0 ? [['Paid without dated receipt', $taka($corpPaidWithoutDatedReceipts)]] : []),
             ], CorporateInvoiceResource::canViewAny() ? CorporateInvoiceResource::getUrl(panel: $panel) : null],
             ['SMS Sent', '#d4ac0d', [
                 ['Sent', number_format($smsSentToday)],

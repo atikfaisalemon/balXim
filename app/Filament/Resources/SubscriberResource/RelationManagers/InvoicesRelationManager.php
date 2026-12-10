@@ -66,7 +66,7 @@ class InvoicesRelationManager extends RelationManager
             ->actions([
                 // Quick Collect Bill Action
                 Tables\Actions\Action::make('collect')
-                    ->authorize(fn (): bool => (Auth::user()?->isMainPop() || Auth::user()?->hasActionPermission('add_payment')) ?? false)
+                    ->authorize(fn (): bool => Auth::user()?->isMainPop() || Auth::user()?->canReceiveCustomerPayments())
                     ->label('Collect Bill')
                     ->icon('heroicon-o-banknotes')
                     ->color('success')

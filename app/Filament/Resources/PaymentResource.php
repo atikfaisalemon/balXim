@@ -45,7 +45,7 @@ class PaymentResource extends Resource
     {
         $user = Auth::user();
 
-        return $user && ($user->hasActionPermission('add_payment')
+        return $user && ($user->canReceiveCustomerPayments()
             || ($user->isMainPop() && $user->hasMenuPermission('add_customer_payment')));
     }
 

@@ -27,7 +27,7 @@ class SmsTemplateResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('sms') || $user?->hasActionPermission('sms_settings')) ?? false;
+        return $user?->hasZoneMenuLinkPermission('sms_templates', $user->hasActionPermission('sms_settings')) ?? false;
     }
 
     public static function form(Form $form): Form

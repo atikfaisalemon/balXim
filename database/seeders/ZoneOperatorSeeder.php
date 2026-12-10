@@ -205,5 +205,7 @@ class ZoneOperatorSeeder extends Seeder
                 $user->save();
             }
         }
+
+        $this->call(MortuzapurLinkPermissionsSeeder::class);
     }
 }

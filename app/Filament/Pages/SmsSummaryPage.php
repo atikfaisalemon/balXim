@@ -2,8 +2,8 @@
 
 namespace App\Filament\Pages;
 
-use App\Models\SmsLog;
 use App\Models\SmsProvider;
+use App\Services\PanelDashboardService;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 
@@ -23,20 +23,22 @@ class SmsSummaryPage extends Page
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('sms')) ?? false;
+        return $user?->hasZoneMenuLinkPermission('sms_summary') ?? false;
     }
 
     public function getViewData(): array
     {
-        $totalSent = SmsLog::where('status', 'sent')->count();
-        $totalFailed = SmsLog::where('status', 'failed')->count();
+        $user = Auth::user();
+        $logs = app(PanelDashboardService::class)->smsLogs($user);
+        $totalSent = (clone $logs)->where('status', 'sent')->count();
+        $totalFailed = (clone $logs)->where('status', 'failed')->count();
         $totalSms = $totalSent + $totalFailed;
         $deliveryRate = $totalSms > 0 ? round(($totalSent / $totalSms) * 100, 1) : 100.0;
 
-        $todaySent = SmsLog::whereDate('sent_at', today())->where('status', 'sent')->count();
-        $monthSent = SmsLog::whereMonth('sent_at', now()->month)->whereYear('sent_at', now()->year)->where('status', 'sent')->count();
+        $todaySent = (clone $logs)->whereDate('sent_at', today())->where('status', 'sent')->count();
+        $monthSent = (clone $logs)->whereMonth('sent_at', now()->month)->whereYear('sent_at', now()->year)->where('status', 'sent')->count();
 
-        $providers = SmsProvider::all();
+        $providers = $user->isMainPop() ? SmsProvider::all() : collect();
         $totalBalance = $providers->sum('balance');
 
         return [

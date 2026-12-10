@@ -450,6 +450,28 @@ class Subscriber extends Model
                 ->where($query->qualifyColumn('pop_id'), $user->pop_id);
     }
 
+    public function scopeMatchingCustomerSearch(Builder $query, string $term): Builder
+    {
+        $pattern = "%{$term}%";
+
+        return $query->where(function (Builder $customers) use ($pattern, $term): void {
+            $customers->whereLike('pppoe_username', $pattern)
+                ->orWhereLike('name', $pattern)
+                ->orWhereLike('customer_id', $pattern)
+                ->orWhereLike('phone', $pattern)
+                ->orWhereLike('mobile2', $pattern)
+                ->orWhereLike('email', $pattern)
+                ->orWhereLike('address', $pattern)
+                ->orWhereLike('static_ip', $pattern)
+                ->orWhereLike('mac_address', $pattern)
+                ->orWhereLike('nid_number', $pattern);
+
+            if (ctype_digit($term)) {
+                $customers->orWhereRaw('CAST(subscribers.id AS CHAR(20)) LIKE ?', [$pattern]);
+            }
+        });
+    }
+
     public function scopeOkForCustomerList(Builder $query): Builder
     {
         return $query->where('status', 'active')
@@ -465,6 +487,12 @@ class Subscriber extends Model
     public function scopeFree($query)
     {
         return $query->where('is_free', true);
+    }
+
+    public function scopeFreeForCustomerList(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $customers) => $customers->where('is_free', true)
+            ->orWhereHas('package', fn (Builder $package) => $package->where('price', '<=', 0)));
     }
 
     public function scopeRegular($query)

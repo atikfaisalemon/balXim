@@ -52,12 +52,12 @@ class StaffMenuAccess
     ];
 
     private const ADDITIONAL_OPTIONS = [
+        'authenticator_app' => 'Authenticator App',
         'session_log' => 'Session Log',
         'create_zone' => 'Create SDT / Zone',
         'router_list' => 'Routers',
         'general_settings' => 'System Settings',
         'add_customer_payment' => 'Add Payment',
-        'logout' => 'Logout',
     ];
 
     private const LINKS = [
@@ -154,7 +154,8 @@ class StaffMenuAccess
     {
         $links = array_merge(...array_values(ZonePermissionCatalog::MENU_GROUPS));
 
-        return User::MENU_PERMISSIONS + self::ADDITIONAL_OPTIONS + array_intersect_key($links, array_flip([...array_values(self::LINKS), 'online_customers', 'search_customer']));
+        return array_merge(...array_values(self::STAFF_MENU_GROUPS)) + User::MENU_PERMISSIONS
+            + self::ADDITIONAL_OPTIONS + array_intersect_key($links, array_flip(array_values(self::LINKS)));
     }
 
     public static function allows(User $user, string $url): bool
@@ -171,9 +172,8 @@ class StaffMenuAccess
         }
 
         parse_str(parse_url($url, PHP_URL_QUERY) ?? '', $parameters);
-        if ($section === 'subscribers' && $subpage === null && ($parameters['matrixFilter'] ?? null) === 'ON'
-            && ($user->menu_link_permissions['online_customers'] ?? null) === false) {
-            return false;
+        if ($section === 'subscribers' && $subpage === null && ($parameters['matrixFilter'] ?? null) === 'ON') {
+            return $user->hasZoneMenuLinkPermission('online_customers', $user->hasZoneMenuLinkPermission('list_customers'));
         }
 
         $link = $section === 'subscribers' && $subpage === null && ($parameters['searchCustomers'] ?? null) === '1'

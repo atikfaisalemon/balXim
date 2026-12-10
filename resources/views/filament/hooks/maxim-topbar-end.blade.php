@@ -46,4 +46,13 @@
             </button>
         @endif
     @endforeach
+
+    @if (auth()->user()?->hasZoneMenuLinkPermission('logout'))
+        <form action="{{ filament()->getLogoutUrl() }}" method="POST">
+            @csrf
+            <button type="submit" class="maxim-top-action-link" aria-label="Logout" title="Logout">
+                <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
+            </button>
+        </form>
+    @endif
 </div>

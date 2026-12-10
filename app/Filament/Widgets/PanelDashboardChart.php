@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Models\Invoice;
+use App\Models\Subscriber;
 use App\Services\PanelDashboardService;
 use Filament\Widgets\ChartWidget;
 use Livewire\Attributes\Locked;
@@ -103,7 +104,7 @@ class PanelDashboardChart extends ChartWidget
 
     private function userCounts(): array
     {
-        $counts = app(PanelDashboardService::class)->subscribers(auth()->user())->toBase()
+        $counts = Subscriber::visibleTo(auth()->user())->toBase()
             ->selectRaw("COUNT(CASE WHEN status = 'active' AND NOT is_locked THEN 1 END) AS active_count")
             ->selectRaw('COUNT(CASE WHEN is_online THEN 1 END) AS online_count')
             ->selectRaw('COUNT(CASE WHEN last_logout BETWEEN ? AND ? THEN 1 END) AS recent_logouts', [now()->subHour(), now()])
@@ -123,8 +124,9 @@ class PanelDashboardChart extends ChartWidget
 
     private function revenue(): array
     {
-        $month = [now()->startOfMonth(), now()->endOfMonth()];
         $service = app(PanelDashboardService::class);
+        $now = $service->reportingNow();
+        $month = $service->databaseRange($now->copy()->startOfMonth(), $now->copy()->endOfMonth());
         $user = auth()->user();
         $homeBilled = Invoice::whereIn('subscriber_id', $service->homeSubscribers($user)->select('id'))
             ->whereBetween('created_at', $month)->sum('amount');
@@ -143,22 +145,24 @@ class PanelDashboardChart extends ChartWidget
 
     private function smsActivity(): array
     {
-        $today = today();
+        $service = app(PanelDashboardService::class);
+        $today = $service->reportingNow()->startOfDay();
         $start = $today->copy()->subDays(6);
-        $dailyCounts = app(PanelDashboardService::class)->smsLogs(auth()->user())->whereBetween('created_at', [$start, $today->copy()->endOfDay()])
-            ->selectRaw('DATE(created_at) AS day')
-            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS sent_total', ['sent'])
-            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS failed_total', ['failed'])
-            ->groupByRaw('DATE(created_at)')
-            ->toBase()->get()->keyBy('day');
+        $dailyCounts = $service->smsLogs(auth()->user())->toBase()
+            ->whereBetween('sent_at', $service->databaseRange($start, $today->copy()->endOfDay()));
 
-        $labels = $sent = $failed = [];
-        for ($day = $start; $day->lte($today); $day->addDay()) {
-            $totals = $dailyCounts->get($day->toDateString());
+        $labels = [];
+        for ($offset = 0; $offset < 7; $offset++) {
+            $day = $start->copy()->addDays($offset);
+            $range = $service->databaseRange($day, $day->copy()->endOfDay());
+            $dailyCounts->selectRaw("COUNT(CASE WHEN status = ? AND sent_at BETWEEN ? AND ? THEN 1 END) AS sent_{$offset}", ['sent', ...$range])
+                ->selectRaw("COUNT(CASE WHEN status = ? AND sent_at BETWEEN ? AND ? THEN 1 END) AS failed_{$offset}", ['failed', ...$range]);
             $labels[] = $day->format('d M');
-            $sent[] = (int) ($totals->sent_total ?? 0);
-            $failed[] = (int) ($totals->failed_total ?? 0);
         }
+
+        $totals = (array) $dailyCounts->first();
+        $sent = array_map(fn (int $offset): int => (int) $totals["sent_{$offset}"], array_keys($labels));
+        $failed = array_map(fn (int $offset): int => (int) $totals["failed_{$offset}"], array_keys($labels));
 
         $sentDataset = ['label' => 'Sent', 'data' => $sent, 'borderColor' => '#0f766e', 'backgroundColor' => '#0f766e'];
         $comparison = auth()->user()?->assignedPanelId() === 'zone'

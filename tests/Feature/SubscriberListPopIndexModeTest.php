@@ -282,14 +282,91 @@ class SubscriberListPopIndexModeTest extends TestCase
             ->assertSet('pageNumber', 1);
     }
 
+    public function test_sidebar_search_suggestion_opens_the_selected_customer_profile(): void
+    {
+        $this->actingAs($this->admin);
+        $this->activeSub->updateQuietly(['status' => 'disabled', 'static_ip' => '192.0.2.14']);
+        $this->expiredSub->updateQuietly(['pppoe_username' => 'old-tomal@signalicon']);
+
+        $response = $this->getJson(route('subscribers.search-suggestions', ['search' => 'TOMAL@signalicon']));
+
+        $response->assertOk()
+            ->assertJsonCount(2)
+            ->assertJsonPath('0.username', 'tomal@signalicon')
+            ->assertJsonPath('0.customerId', '1014');
+
+        $suggestionUrl = $response->json('0.url');
+        $this->assertSame(route('filament.admin.resources.subscribers.view', ['record' => $this->activeSub], absolute: false), $suggestionUrl);
+
+        $this->get($suggestionUrl)
+            ->assertOk()
+            ->assertSeeHtml('id="loggin_id">tomal@signalicon</font>')
+            ->assertDontSee('old-tomal@signalicon');
+    }
+
+    public function test_sidebar_search_suggestions_match_any_part_of_a_customer_field(): void
+    {
+        $this->actingAs($this->admin);
+        $this->activeSub->updateQuietly([
+            'static_ip' => '192.0.2.14',
+            'email' => 'customer@example.test',
+            'mobile2' => '01894567890',
+            'address' => '42 River Road',
+            'mac_address' => '00:11:22:33:44:55',
+        ]);
+
+        foreach (['OMA', '014', '0.2.', 'mal Bha', '45678', '@example', 'River', '22:33'] as $partialMatch) {
+            $this->getJson(route('subscribers.search-suggestions', ['search' => $partialMatch]))
+                ->assertOk()
+                ->assertJsonCount(1)
+                ->assertJsonPath('0.username', 'tomal@signalicon');
+        }
+    }
+
+    public function test_sidebar_search_suggestions_require_admin_panel_access(): void
+    {
+        $url = route('subscribers.search-suggestions', ['search' => 'tomal']);
+
+        $this->getJson($url)->assertUnauthorized();
+
+        $this->actingAs(User::factory()->create(['role' => 'admin', 'status' => 'deactivated']))
+            ->getJson($url)
+            ->assertForbidden();
+    }
+
+    public function test_sidebar_search_suggestions_require_customer_list_permission(): void
+    {
+        $staff = User::factory()->for($this->mainPop)->create(['menu_link_permissions' => ['list_customers' => false]]);
+
+        $this->actingAs($staff)
+            ->getJson(route('subscribers.search-suggestions', ['search' => 'tomal']))
+            ->assertForbidden();
+    }
+
+    public function test_sidebar_search_suggestions_only_show_customers_visible_to_the_staff_member(): void
+    {
+        $otherPop = Pop::create(['name' => 'Other POP', 'code' => 'OTHER', 'is_main' => false]);
+        $this->expiredSub->updateQuietly(['pop_id' => $otherPop->id]);
+        $staff = User::factory()->for($this->mainPop)->create(['action_permissions' => []]);
+
+        $this->actingAs($staff)
+            ->getJson(route('subscribers.search-suggestions', ['search' => 'signalicon']))
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.username', 'tomal@signalicon');
+    }
+
     public function test_maxim_customer_list_bulk_selection_and_actions(): void
     {
         $this->actingAs($this->admin);
 
         Livewire::test(ListSubscribers::class)
             ->call('showCustomerList')
+            ->assertDontSeeHtml('class="customer-id-link" style="color: red;')
             ->set('selectedCustomers', [$this->activeSub->id])
-            ->call('bulkToggleLock');
+            ->call('bulkToggleLock')
+            ->assertSeeHtml('class="customer-id-link" style="color: red;')
+            ->assertSeeHtml('class="customer-id-link" style="color: #000;');
 
         $this->activeSub->refresh();
         $this->assertTrue((bool) $this->activeSub->is_locked);

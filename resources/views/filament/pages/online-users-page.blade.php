@@ -123,7 +123,9 @@
                     <th style="padding: 6px 8px; text-align: center; border: 1px solid #ddd;">ONLINE</th>
                     <th style="padding: 6px 8px; text-align: center; border: 1px solid #ddd;">UL/DL</th>
                     <th style="padding: 6px 8px; text-align: center; border: 1px solid #ddd;">IP</th>
-                    <th style="padding: 6px 8px; text-align: center; border: 1px solid #ddd;">POOL</th>
+                    @unless ($hidePool)
+                        <th style="padding: 6px 8px; text-align: center; border: 1px solid #ddd;">POOL</th>
+                    @endunless
                     <th style="padding: 6px 8px; text-align: center; border: 1px solid #ddd;">Port/VLAN</th>
                     <th style="padding: 6px 8px; border: 1px solid #ddd;">ADDRESS</th>
                     <th style="padding: 6px 8px; text-align: center; border: 1px solid #ddd;">MAC ADDRESS</th>
@@ -160,7 +162,9 @@
                         <td style="padding: 6px 8px; text-align: center; border: 1px solid #dee2e6; font-weight: 600; color: #15803d;">{{ $row['uptime'] }}</td>
                         <td style="padding: 6px 8px; text-align: center; border: 1px solid #dee2e6; color: #444;">{{ $row['rate'] }}</td>
                         <td style="padding: 6px 8px; text-align: center; border: 1px solid #dee2e6; font-family: monospace; color: #0369a1;">{{ $row['ip'] }}</td>
-                        <td style="padding: 6px 8px; text-align: center; border: 1px solid #dee2e6; color: #555;">{{ $row['pool'] }}</td>
+                        @unless ($hidePool)
+                            <td style="padding: 6px 8px; text-align: center; border: 1px solid #dee2e6; color: #555;">{{ $row['pool'] }}</td>
+                        @endunless
                         <td style="padding: 6px 8px; text-align: center; border: 1px solid #dee2e6; font-family: monospace; color: #475569;">{{ $row['port'] }}</td>
                         <td style="padding: 6px 8px; border: 1px solid #dee2e6; color: #444;">{{ $row['address'] }}</td>
                         <td style="padding: 6px 8px; text-align: center; border: 1px solid #dee2e6; font-family: monospace; color: #64748b;">{{ $row['mac'] }}</td>
@@ -169,7 +173,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="13" style="padding: 16px; text-align: center; color: #64748b;">
+                        <td colspan="{{ $hidePool ? 12 : 13 }}" style="padding: 16px; text-align: center; color: #64748b;">
                             No active online users match the current filter.
                         </td>
                     </tr>

@@ -497,13 +497,18 @@ class User extends Authenticatable implements FilamentUser
 
     public function hasZoneMenuLinkPermission(string $link, bool $default = false): bool
     {
+        $zone = $this->operatorZone();
+        if ($zone?->getSetting('corporate_menu') === 'NO'
+            && in_array($link, ['add_corporate', 'list_corporate', 'corporate_packages', 'corporate_invoices'], true)) {
+            return false;
+        }
+
         $override = $this->menu_link_permissions[$link] ?? null;
         if ($override === false) {
             return false;
         }
 
         $keys = ZonePermissionCatalog::menuKeys($link);
-        $zone = $this->operatorZone();
         $allowed = $zone?->getSetting('menu_link_permissions.'.$link);
         if (is_bool($allowed)) {
             if ($override === true || $this->managedZone || $this->menu_permissions === null) {
@@ -575,6 +580,18 @@ class User extends Authenticatable implements FilamentUser
     public function hasAnyActionPermission(string ...$permissions): bool
     {
         return array_any($permissions, fn (string $permission): bool => $this->hasActionPermission($permission));
+    }
+
+    public function canReceiveCustomerPayments(): bool
+    {
+        return $this->hasActionPermission('add_payment')
+            && $this->operatorZone()?->getSetting('cash_receive_disabled') !== 'YES';
+    }
+
+    public function canSetPermanentDiscount(): bool
+    {
+        return $this->hasAnyActionPermission('permanent_discount', 'discount')
+            && $this->operatorZone()?->getSetting('permanent_discount') !== 'NO';
     }
 
     public function canAccessAllCustomerOwners(): bool

@@ -15,12 +15,16 @@
             </div>
         </div>
 
-        {{ $this->form }}
+        <fieldset @disabled(! $this::canSave())>
+            {{ $this->form }}
+        </fieldset>
 
-        <div class="flex justify-end">
-            <x-filament::button type="submit" icon="heroicon-o-check">
-                Save SMS Settings
-            </x-filament::button>
-        </div>
+        @if ($this::canSave())
+            <div class="flex justify-end">
+                <x-filament::button type="submit" icon="heroicon-o-check">
+                    Save SMS Settings
+                </x-filament::button>
+            </div>
+        @endif
     </form>
 </x-filament-panels::page>

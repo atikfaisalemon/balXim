@@ -160,7 +160,7 @@ class ViewSubscriber extends ViewRecord
         ?string $receiptNo = null,
         ?string $remarks = null
     ): void {
-        abort_unless(Auth::user()?->hasActionPermission('add_payment'), 403);
+        abort_unless(Auth::user()?->canReceiveCustomerPayments(), 403);
         abort_unless($subscriberId === $this->getRecord()->getKey(), 404);
 
         $amount = (float) $amount;
@@ -329,7 +329,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Receive Payment')
                 ->icon('heroicon-o-banknotes')
                 ->color('success')
-                ->authorize(fn (): bool => (Auth::user()?->hasActionPermission('add_payment')) ?? false)
+                ->authorize(fn (): bool => Auth::user()?->canReceiveCustomerPayments() ?? false)
                 ->modalHeading(false)
                 ->modalWidth('md')
                 ->modalSubmitAction(false)
@@ -924,7 +924,7 @@ class ViewSubscriber extends ViewRecord
             Actions\Action::make('addDiscount')
                 ->label('Permanent Discount')
                 ->icon('heroicon-o-receipt-percent')
-                ->authorize(fn (): bool => (Auth::user()?->hasActionPermission('permanent_discount') || Auth::user()?->hasActionPermission('discount')) ?? false)
+                ->authorize(fn (): bool => Auth::user()?->canSetPermanentDiscount() ?? false)
                 ->modalHeading(fn (): string => "Permanent Monthly Discount: {$this->record->name}")
                 ->form([
                     Forms\Components\TextInput::make('monthly_discount')

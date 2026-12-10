@@ -198,7 +198,7 @@ class InvoiceResource extends Resource
             ->actions([
                 // Quick Collect Payment Action
                 Tables\Actions\Action::make('collectPayment')
-                    ->authorize(fn (): bool => Auth::user()->isMainPop() || Auth::user()->hasActionPermission('add_payment'))
+                    ->authorize(fn (): bool => Auth::user()->isMainPop() || Auth::user()->canReceiveCustomerPayments())
                     ->label('Collect Bill')
                     ->icon('heroicon-o-currency-dollar')
                     ->color('success')

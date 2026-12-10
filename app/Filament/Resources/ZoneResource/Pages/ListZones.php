@@ -6,11 +6,10 @@ use App\Filament\Resources\ZonePaymentResource;
 use App\Filament\Resources\ZoneResource;
 use App\Models\BillingCycle;
 use App\Models\CashBankAccount;
-use App\Models\Package;
 use App\Models\User;
 use App\Models\Zone;
-use App\Models\ZonePackageRate;
 use App\Services\SmsService;
+use App\Support\ResellerSettings;
 use App\Support\ZonePermissionCatalog;
 use Filament\Actions;
 use Filament\Forms;
@@ -73,14 +72,11 @@ class ListZones extends ListRecords
     #[Locked]
     public ?string $activeModalType = null;
 
-    #[Locked]
-    public ?int $ratePackageId = null;
-
-    /** @var array{custom_price?: numeric-string, vat_percent?: numeric-string, one_time_charge?: numeric-string} */
-    public array $rateForm = [];
-
     /** @var array{billing_date?: string, billing_cycle_change_allowed?: bool} */
     public array $billCycleForm = [];
+
+    /** @var array<string, mixed> */
+    public array $resellerSettingsForm = [];
 
     public ?string $odHistoryFrom = null;
 
@@ -144,11 +140,18 @@ class ListZones extends ListRecords
     public function openModal(int $zoneId, string $type): void
     {
         abort_unless(ZoneResource::canViewAny(), 403);
+        if ($type === 'rates') {
+            abort_unless(ZoneResource::canViewPackageRates(), 403);
+            $zone = ZoneResource::getEloquentQuery()->findOrFail($zoneId);
+            $this->redirect(ZoneResource::getUrl('package-rates', ['record' => $zone]));
+
+            return;
+        }
+
         $actor = Auth::user();
         $allowed = match ($type) {
             'details', 'odrep', 'listTicket' => true,
             'payrep' => $actor->hasActionPermission('view_zone_payment_report'),
-            'rates' => $actor->hasActionPermission('view_zone_package_rates'),
             'payment' => ZonePaymentResource::canCreate(),
             'changePass' => $actor->hasActionPermission('reset_zone_password'),
             'viewPass' => $actor->hasActionPermission('view_passwords'),
@@ -165,7 +168,7 @@ class ListZones extends ListRecords
 
         $this->activeModalZoneId = $zoneId;
         $this->activeModalType = $type;
-        $this->reset('ratePackageId', 'rateForm', 'billCycleForm', 'odHistoryFrom', 'odHistoryThrough');
+        $this->reset('billCycleForm', 'resellerSettingsForm', 'odHistoryFrom', 'odHistoryThrough');
         $this->resetPage('odHistoryPage');
         $this->resetValidation();
 
@@ -176,93 +179,18 @@ class ListZones extends ListRecords
                 'billing_cycle_change_allowed' => $zone->allowsBillingCycleChanges(),
             ];
         }
+
+        if ($type === 'settings') {
+            $this->resellerSettingsForm = ResellerSettings::formValues($this->activeZone);
+        }
     }
 
     public function closeModal(): void
     {
         $this->activeModalZoneId = null;
         $this->activeModalType = null;
-        $this->reset('ratePackageId', 'rateForm', 'billCycleForm', 'odHistoryFrom', 'odHistoryThrough');
+        $this->reset('billCycleForm', 'resellerSettingsForm', 'odHistoryFrom', 'odHistoryThrough');
         $this->resetPage('odHistoryPage');
-    }
-
-    /** @return Collection<int, ZonePackageRate> */
-    public function getAssignedRatesProperty(): Collection
-    {
-        return $this->activeZone->packageRates()->with('package:id,name,mikrotik_profile')->where('is_enabled', true)->orderBy('package_id')->get();
-    }
-
-    /** @return Collection<int, Package> */
-    public function getAvailableRatePackagesProperty(): Collection
-    {
-        return Package::where('is_active', true)->whereNotIn('id', $this->activeZone->packageRates()->where('is_enabled', true)->select('package_id'))
-            ->orderBy('name')->get(['id', 'name', 'mikrotik_profile']);
-    }
-
-    public function getRatePackageProperty(): ?Package
-    {
-        return $this->ratePackageId ? Package::find($this->ratePackageId, ['id', 'name']) : null;
-    }
-
-    public function editPackageRate(int $packageId): void
-    {
-        $zone = $this->editableModalZone('rates');
-        $rate = $zone->packageRates()->where('package_id', $packageId)->first();
-        $package = Package::query()->when(! $rate?->is_enabled, fn (Builder $query) => $query->where('is_active', true))->findOrFail($packageId);
-
-        $this->resetValidation();
-        $this->ratePackageId = $package->id;
-        $this->rateForm = [
-            'custom_price' => $rate?->custom_price ?? $package->price,
-            'vat_percent' => $rate?->vat_percent ?? '0',
-            'one_time_charge' => $rate?->one_time_charge ?? '0',
-        ];
-    }
-
-    public function savePackageRate(): void
-    {
-        $zone = $this->editableModalZone('rates');
-        abort_if($this->ratePackageId === null, 404);
-
-        $values = $this->validate([
-            'rateForm.custom_price' => ['required', 'numeric', 'decimal:0,2', 'between:0,99999999.99'],
-            'rateForm.vat_percent' => ['required', 'numeric', 'decimal:0,2', 'between:0,100'],
-            'rateForm.one_time_charge' => ['required', 'numeric', 'decimal:0,2', 'between:0,99999999.99'],
-        ], attributes: [
-            'rateForm.custom_price' => 'total monthly bill',
-            'rateForm.vat_percent' => 'VAT percentage',
-            'rateForm.one_time_charge' => 'one-time charge',
-        ])['rateForm'];
-
-        DB::transaction(function () use ($zone, $values): void {
-            $zone = Zone::query()->lockForUpdate()->findOrFail($zone->id);
-            $rate = $zone->packageRates()->where('package_id', $this->ratePackageId)->first();
-            Package::query()->when(! $rate?->is_enabled, fn (Builder $query) => $query->where('is_active', true))->findOrFail($this->ratePackageId);
-
-            $zone->packageRates()->updateOrCreate(['package_id' => $this->ratePackageId], $values + ['is_enabled' => true]);
-        });
-
-        $this->cancelPackageRate();
-        Notification::make()->title('Package rate saved')->success()->send();
-    }
-
-    public function cancelPackageRate(): void
-    {
-        $this->reset('ratePackageId', 'rateForm');
-        $this->resetValidation();
-    }
-
-    public function revokePackageRate(int $packageId): void
-    {
-        $zone = $this->editableModalZone('rates');
-
-        DB::transaction(function () use ($zone, $packageId): void {
-            $zone = Zone::query()->lockForUpdate()->findOrFail($zone->id);
-            $zone->packageRates()->where('package_id', $packageId)->firstOrFail()->update(['is_enabled' => false]);
-        });
-
-        $this->cancelPackageRate();
-        Notification::make()->title('Package access removed')->success()->send();
     }
 
     private function editableModalZone(string $type): Zone
@@ -373,33 +301,30 @@ class ListZones extends ListRecords
             ->orderByDesc('id')->paginate(25, ['*'], 'odHistoryPage');
     }
 
-    public function executeSaveResellerSetting(int $zoneId, string $key, mixed $val): void
+    public function saveResellerSetting(string $row): void
     {
-        $zone = $this->editableZone($zoneId);
-        $settings = $zone->reseller_settings ?? [];
-        $settings[$key] = $val;
-        $zone->update(['reseller_settings' => $settings]);
+        $zone = $this->editableModalZone('settings');
+        $keys = ResellerSettings::rows()[$row] ?? null;
+        abort_if($keys === null, 404);
 
-        Notification::make()
-            ->title('Setting Saved')
-            ->body("Setting {$key} updated for {$zone->name}.")
-            ->success()
-            ->send();
-    }
+        DB::transaction(function () use ($zone, $row, $keys): void {
+            $zone = Zone::query()->lockForUpdate()->findOrFail($zone->id);
+            abort_if($row === 'bkash_ledger_id' && $zone->getSetting('bkash_type') !== 'YES', 404);
 
-    public function executeSaveAllResellerSettings(int $zoneId, array $settings): void
-    {
-        $zone = $this->editableZone($zoneId);
-        $current = $zone->reseller_settings ?? [];
-        $zone->update(['reseller_settings' => array_merge($current, $settings)]);
+            $rules = [];
+            $attributes = [];
+            foreach ($keys as $key) {
+                $path = 'resellerSettingsForm.'.$key;
+                $rules[$path] = ResellerSettings::fieldRules($key, $zone);
+                $attributes[$path] = ResellerSettings::FIELDS[$key]['label'];
+            }
 
-        Notification::make()
-            ->title('All Settings Saved')
-            ->body("Reseller settings for {$zone->name} successfully saved.")
-            ->success()
-            ->send();
+            $validated = $this->validate($rules, attributes: $attributes)['resellerSettingsForm'];
+            $settings = array_replace($zone->reseller_settings ?? [], $validated);
+            $zone->update(['reseller_settings' => $settings]);
+        }, attempts: 3);
 
-        $this->closeModal();
+        Notification::make()->title(ResellerSettings::FIELDS[$row]['label'].' saved')->success()->send();
     }
 
     public function executeChangePassword(int $zoneId, string $newPassword): void
@@ -482,7 +407,7 @@ class ListZones extends ListRecords
             'action_permissions' => $source->action_permissions,
             'account_heads' => $source->account_heads,
             'permissions' => $source->permissions,
-            'reseller_settings' => $source->reseller_settings,
+            'reseller_settings' => $source->copyableResellerSettings(),
             'billing_cycle_change_allowed' => $source->billing_cycle_change_allowed,
         ]);
 
@@ -514,6 +439,7 @@ class ListZones extends ListRecords
     public function setMenuLinkPermission(int $zoneId, string $link, bool $allowed): void
     {
         $zone = $this->editableZone($zoneId);
+        abort_unless($this->activeModalType === 'menu' && $this->activeModalZoneId === $zone->id, 404);
         abort_unless(array_key_exists($link, array_merge(...array_values(ZonePermissionCatalog::MENU_GROUPS))), 404);
 
         DB::transaction(function () use ($zone, $link, $allowed): void {
@@ -527,6 +453,7 @@ class ListZones extends ListRecords
     public function setActionPermission(int $zoneId, string $action, bool $allowed): void
     {
         $zone = $this->editableZone($zoneId);
+        abort_unless($this->activeModalType === 'action' && $this->activeModalZoneId === $zone->id, 404);
         abort_unless(array_key_exists($action, array_merge(...array_values(ZonePermissionCatalog::ACTION_GROUPS))), 404);
 
         DB::transaction(function () use ($zone, $action, $allowed): void {

@@ -6,7 +6,6 @@ use App\Filament\Resources\SubscriberResource;
 use App\Models\Subscriber;
 use App\Support\StaffMenuAccess;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SubscriberExportController extends Controller
@@ -17,6 +16,7 @@ class SubscriberExportController extends Controller
 
         abort_unless($user?->status === 'active'
             && $user->hasActionPermission('dis_report')
+            && $user->operatorZone()?->getSetting('download_customer') !== 'NO'
             && SubscriberResource::canViewAny()
             && StaffMenuAccess::allows($user, SubscriberResource::getUrl('index', panel: $user->assignedPanelId())), 403);
 
@@ -59,7 +59,8 @@ class SubscriberExportController extends Controller
      */
     public function exportSubscribers(Request $request): StreamedResponse
     {
-        $currentUser = Auth::user();
+        $currentUser = $request->user();
+        abort_if($currentUser?->operatorZone()?->getSetting('download_customer') === 'NO', 403);
         $query = Subscriber::with(['pop', 'zone', 'box', 'package', 'router']);
 
         if ($currentUser && ! $currentUser->isMainPop()) {

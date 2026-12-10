@@ -453,6 +453,7 @@ class UserResource extends Resource
                     Forms\Components\Select::make('role')
                         ->label('User Role')
                         ->options($roles)
+                        ->default($mainPanel ? StaffRolePermissions::DEFAULT_MAIN_ROLE : null)
                         ->in(array_keys($roles))
                         ->live()
                         ->afterStateUpdated(function (?string $state, Forms\Set $set): void {
@@ -526,12 +527,14 @@ class UserResource extends Resource
             Forms\Components\Wizard\Step::make('Permissions')
                 ->schema([
                     Forms\Components\CheckboxList::make('menu_permissions')
-                        ->label('Menu Permissions')
+                        ->label('Link Permissions')
                         ->options(fn (): array => static::assignableMenuPermissions())
+                        ->default(fn (Forms\Get $get): array => $get('role') === null ? [] : static::assignableRoleDefaults($get('role'))['menu_permissions'])
                         ->columns(2),
                     Forms\Components\CheckboxList::make('action_permissions')
                         ->label('Action Permissions')
                         ->options(fn (): array => static::assignableActionPermissions())
+                        ->default(fn (Forms\Get $get): array => $get('role') === null ? [] : static::assignableRoleDefaults($get('role'))['action_permissions'])
                         ->columns(2),
                     Forms\Components\CheckboxList::make('account_heads')
                         ->label('Allowed Accounts Head')

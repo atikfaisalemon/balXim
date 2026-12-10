@@ -2,8 +2,8 @@
 
 namespace App\Filament\Pages;
 
-use App\Models\SmsLog;
 use App\Models\SmsProvider;
+use App\Services\PanelDashboardService;
 use Filament\Pages\Page;
 use Filament\Tables;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -29,13 +29,13 @@ class SmsSyncPage extends Page implements HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('sms')) ?? false;
+        return $user?->hasZoneMenuLinkPermission('sms_synced_data') ?? false;
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(SmsLog::query()->latest('id'))
+            ->query(app(PanelDashboardService::class)->smsLogs(Auth::user())->latest('id'))
             ->columns([
                 Tables\Columns\TextColumn::make('id')->label('Sync ID')->sortable(),
                 Tables\Columns\TextColumn::make('subscriber.customer_id')->label('Cust ID')->default('-'),
@@ -55,6 +55,6 @@ class SmsSyncPage extends Page implements HasTable
 
     public function getProvidersProperty()
     {
-        return SmsProvider::all();
+        return Auth::user()->isMainPop() ? SmsProvider::all() : collect();
     }
 }

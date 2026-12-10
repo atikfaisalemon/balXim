@@ -4,6 +4,7 @@ use App\Http\Controllers\CashAccountLedgerExportController;
 use App\Http\Controllers\CustomerPortalController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\SubscriberExportController;
+use App\Http\Controllers\SubscriberSearchSuggestionController;
 use App\Http\Controllers\SubscriberTrafficController;
 use App\Http\Controllers\UserExportController;
 use App\Http\Controllers\ZoneExportController;
@@ -84,6 +85,7 @@ Route::get('/payments/{payment}/print', [ReceiptController::class, 'printPayment
 
 // SDT / Zone, User & Customer CSV Exports & Zone Impersonation
 Route::middleware(['auth'])->group(function () {
+    Route::get('/subscribers/search-suggestions', SubscriberSearchSuggestionController::class)->name('subscribers.search-suggestions');
     Route::get('/cash-bank-accounts/{account}/ledger/export/{format}', CashAccountLedgerExportController::class)
         ->whereNumber('account')->whereIn('format', ['csv', 'xlsx'])->name('cash-accounts.ledger.export');
     Route::get('/subscribers/export/csv', [SubscriberExportController::class, 'exportSubscribers'])->name('subscribers.export-csv');

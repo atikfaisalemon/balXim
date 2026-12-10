@@ -7,15 +7,10 @@ use Illuminate\Support\Facades\DB;
 
 class StaffRolePermissions
 {
+    public const DEFAULT_MAIN_ROLE = 'Operations';
+
     private const DEFAULTS = [
-        'Operations' => [
-            'menu_permissions' => [
-                'cash_bank_list', 'bill_entry', 'bank_mapping', 'ledger_report', 'voucher_entry', 'daybook',
-                'login_messages', 'users_by_interface', 'online_customers', 'online_users_all',
-                'customer_payments', 'add_customer', 'distribution_boxes', 'list_customers', 'search_customer',
-                'bkash_api_log', 'zone_payments', 'logout', 'change_password',
-                'list_tickets', 'list_my_tickets', 'add_ticket', 'sales_query', 'scheduled_actions', 'list_staff', 'task_list',
-            ],
+        self::DEFAULT_MAIN_ROLE => [
             'action_permissions' => [
                 'cash_in', 'new_corp_conn', 'change_billing_cycle', 'bulk_recharge', 'credit_customer_add',
                 'view_customer_payment_history', 'disconnect_customer_mikrotik', 'discount', 'due_entry',
@@ -105,8 +100,12 @@ class StaffRolePermissions
         $stored = DB::table('user_role_permissions')->where('workspace', $workspace)->where('role', $role)->first();
         $defaults = $workspace === 'main' ? self::DEFAULTS[$role] ?? [] : [];
 
+        $menuDefaults = $workspace === 'main' && $role === self::DEFAULT_MAIN_ROLE
+            ? array_keys(array_merge(...array_values(StaffMenuAccess::STAFF_MENU_GROUPS)))
+            : $defaults['menu_permissions'] ?? [];
+
         return [
-            'menu_permissions' => self::resolve($stored?->menu_permissions, $defaults['menu_permissions'] ?? []),
+            'menu_permissions' => self::resolve($stored?->menu_permissions, $menuDefaults),
             'action_permissions' => self::resolve($stored?->action_permissions, $defaults['action_permissions'] ?? []),
         ];
     }

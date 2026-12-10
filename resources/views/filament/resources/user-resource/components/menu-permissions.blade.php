@@ -21,7 +21,7 @@
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">
     <div class="staff-menu-permissions mx-auto">
         @foreach ($menuGroups as $group => $links)
-            @php($rows = array_intersect_key($links, $options + ['logout' => 'Logout']))
+            @php($rows = array_intersect_key($links, $options))
             @continue($rows === [])
 
             <details wire:ignore.self wire:key="staff-menu-{{ $staff->getKey() }}-{{ $loop->iteration }}">
@@ -32,19 +32,15 @@
                 </summary>
 
                 @foreach ($rows as $link => $label)
-                    @php($allowed = $link === 'logout' || $staff->hasZoneMenuLinkPermission($link, $link === 'online_customers' && $staff->hasZoneMenuLinkPermission('list_customers')))
+                    @php($allowed = $staff->hasZoneMenuLinkPermission($link, $link === 'online_customers' && $staff->hasZoneMenuLinkPermission('list_customers')))
                     <label class="staff-menu-option" wire:key="staff-menu-link-{{ $staff->getKey() }}-{{ $link }}">
                         <x-filament::input.checkbox
                             :checked="$allowed"
-                            :disabled="$link === 'logout'"
                             wire:change="setStaffMenuLinkPermission('{{ $link }}', $event.target.checked)"
                             wire:loading.attr="disabled"
                             wire:target="setStaffMenuLinkPermission"
                         />
                         <span>{{ $label }}</span>
-                        @if ($link === 'logout')
-                            <span class="staff-menu-note">Always available</span>
-                        @endif
                     </label>
                 @endforeach
             </details>

@@ -30,31 +30,49 @@ class SmsSettingPage extends Page implements HasForms
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('sms') || $user?->hasActionPermission('sms_settings')) ?? false;
+        return $user?->hasZoneMenuLinkPermission('sms_configuration', $user->hasActionPermission('sms_settings')) ?? false;
+    }
+
+    public static function canSave(): bool
+    {
+        $user = Auth::user();
+
+        return static::canAccess() && $user->hasActionPermission('sms_settings')
+            && $user->operatorZone()?->getSetting('edit_sms_settings') !== 'NO';
+    }
+
+    private function settingsPopId(): ?int
+    {
+        $user = Auth::user();
+        if ($user->isMainPop()) {
+            return Pop::where('is_main', true)->value('id');
+        }
+
+        $pop = $user->operatorZone()?->customerPops()->orderBy('id')->first();
+        abort_unless($pop, 403);
+
+        return $pop->id;
     }
 
     public ?array $data = [];
 
     public function mount(): void
     {
-        $setting = SmsSetting::firstOrCreate(
-            ['pop_id' => Pop::where('is_main', true)->first()?->id],
-            [
-                'billing_alert_enabled' => true,
-                'billing_alert_days_before' => 2,
-                'billing_alert_template' => 'Dear Customer, your internet account #CUSTOMER_ID# will expire on #EXPIRY_DATE#. Please pay Tk #DUE+RATE# to enjoy uninterrupted service. - Signal Icon',
-                'payment_alert_enabled' => true,
-                'payment_alert_template' => 'Dear User, We have received Tk. #AMOUNT# for #CUSTOMER_ID#. Your account will be active until #EXPIRY_DATE#. Thank you. - Signal Icon',
-                'welcome_alert_enabled' => true,
-                'welcome_alert_template' => 'Welcome to Signal Icon Network! Your user ID is #CUSTOMER_ID#, package: #PACKAGE#. Helpline: 01711895223.',
-                'ticket_open_alert_enabled' => true,
-                'ticket_open_alert_template' => 'Dear Customer, your ticket has been registered. Our technical team is working on it. - Signal Icon',
-                'ticket_close_alert_enabled' => true,
-                'ticket_close_alert_template' => 'Dear Customer, your ticket has been resolved. Thank you. - Signal Icon',
-            ]
-        );
-
-        $this->form->fill($setting->toArray());
+        abort_unless(static::canAccess(), 403);
+        $setting = SmsSetting::query()->where('pop_id', $this->settingsPopId())->first();
+        $this->form->fill($setting?->toArray() ?? [
+            'billing_alert_enabled' => true,
+            'billing_alert_days_before' => 2,
+            'billing_alert_template' => 'Dear Customer, your internet account #CUSTOMER_ID# will expire on #EXPIRY_DATE#. Please pay Tk #DUE+RATE# to enjoy uninterrupted service. - Signal Icon',
+            'payment_alert_enabled' => true,
+            'payment_alert_template' => 'Dear User, We have received Tk. #AMOUNT# for #CUSTOMER_ID#. Your account will be active until #EXPIRY_DATE#. Thank you. - Signal Icon',
+            'welcome_alert_enabled' => true,
+            'welcome_alert_template' => 'Welcome to Signal Icon Network! Your user ID is #CUSTOMER_ID#, package: #PACKAGE#. Helpline: 01711895223.',
+            'ticket_open_alert_enabled' => true,
+            'ticket_open_alert_template' => 'Dear Customer, your ticket has been registered. Our technical team is working on it. - Signal Icon',
+            'ticket_close_alert_enabled' => true,
+            'ticket_close_alert_template' => 'Dear Customer, your ticket has been resolved. Thank you. - Signal Icon',
+        ]);
     }
 
     public function form(Form $form): Form
@@ -125,13 +143,8 @@ class SmsSettingPage extends Page implements HasForms
 
     public function submit(): void
     {
-        $state = $this->form->getState();
-        $setting = SmsSetting::first();
-        if ($setting) {
-            $setting->update($state);
-        } else {
-            SmsSetting::create($state);
-        }
+        abort_unless(static::canSave(), 403);
+        SmsSetting::updateOrCreate(['pop_id' => $this->settingsPopId()], $this->form->getState());
 
         Notification::make()
             ->title('SMS Trigger Settings Saved')

@@ -359,8 +359,20 @@ class AccountingService
 
         return DB::transaction(function () use ($payment, $operatorAccount, $incomeHead, $subscriberName, $subscriber, $zone, $actor, $isZoneCollection, $createdById, $entryByName, $mainCollector) {
             if ($isZoneCollection) {
-                $operatorAccount = $zone && $actor->operatorZone()?->id === $zone->id
-                    ? CashBankAccount::zoneCollectionAccount($actor, lock: true) : null;
+                $operatorAccount = null;
+                if ($zone && $actor->operatorZone()?->id === $zone->id) {
+                    $ledgerId = $zone->getSetting('bkash_ledger_id');
+                    if ($payment->payment_method === 'bkash' && $zone->getSetting('bkash_type') === 'YES' && $ledgerId) {
+                        $operatorAccount = CashBankAccount::active()->availableTo($actor, 'can_deposit')
+                            ->where('type', 'mobile_banking')->lockForUpdate()->find($ledgerId);
+                        if (! $operatorAccount) {
+                            throw ValidationException::withMessages(['amount' => 'The configured bKash ledger is unavailable for this collector.']);
+                        }
+                    } else {
+                        $operatorAccount = CashBankAccount::zoneCollectionAccount($actor, lock: true);
+                    }
+                }
+
                 if (! $operatorAccount) {
                     throw ValidationException::withMessages(['amount' => 'No POP cash account is available for this collection.']);
                 }

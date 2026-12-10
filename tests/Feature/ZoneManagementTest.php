@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Filament\Pages\Auth\Login;
 use App\Filament\Pages\DueReportPage;
 use App\Filament\Pages\MisReportPage;
+use App\Filament\Pages\SmsSettingPage;
 use App\Filament\Pages\ZoneCustomerSummary;
 use App\Filament\Resources\PopResource;
 use App\Filament\Resources\SubscriberResource;
 use App\Filament\Resources\ZonePaymentResource;
 use App\Filament\Resources\ZoneResource;
 use App\Filament\Resources\ZoneResource\Pages\CreateZone;
+use App\Filament\Widgets\ZoneBalance;
 use App\Models\DistributionBox;
 use App\Models\Invoice;
 use App\Models\Package;
@@ -24,6 +26,8 @@ use App\Models\ZonePackageRate;
 use App\Models\ZonePayment;
 use App\Services\BillingService;
 use App\Services\MikrotikService;
+use App\Support\ZonePermissionCatalog;
+use Database\Seeders\MortuzapurLinkPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -131,7 +135,7 @@ class ZoneManagementTest extends TestCase
             ->assertSee('Md Johny');
     }
 
-    public function test_zone_list_sets_an_activation_rate_and_revokes_package_access(): void
+    public function test_package_rate_pages_set_an_activation_rate_and_revoke_package_access(): void
     {
         $this->mock(MikrotikService::class, function (MockInterface $mock): void {
             $mock->shouldReceive('syncSecret')->andReturn(true);
@@ -140,16 +144,26 @@ class ZoneManagementTest extends TestCase
         $zone = Zone::create(['name' => 'Rate Reseller', 'pop_id' => $pop->id, 'login_username' => 'rate-reseller', 'status' => 'active', 'balance' => 3000]);
         $this->actingAs($this->adminUser);
 
-        $list = Livewire::test(ZoneResource\Pages\ListZones::class)
-            ->call('openModal', $zone->id, 'rates')
+        $listUrl = ZoneResource::getUrl('package-rates', ['record' => $zone]);
+        $editUrl = ZoneResource::getUrl('package-rate', ['record' => $zone, 'package' => $this->package]);
+        $this->get(ZoneResource::getUrl())->assertSee($listUrl);
+        $this->get($listUrl)
             ->assertSee('Available Plans')
             ->assertSee($this->package->name)
-            ->call('editPackageRate', $this->package->id)
+            ->assertSee($editUrl);
+        $this->get($editUrl)->assertOk()->assertSeeInOrder(['জোন/রিসেলার রেট:', 'রিসেলার ব্যালান্স', 'Zone Rate', 'Total Monthly Bill', 'VAT (%)', 'VAT Amount', 'Base Amount', 'OTC']);
+        $this->assertFalse($zone->packageRates()->exists());
+
+        Livewire::test(ZoneResource\Pages\EditZonePackageRate::class, ['record' => $zone->id, 'package' => $this->package->id])
+            ->assertSet('rateForm.custom_price', '')
             ->set('rateForm.custom_price', '1050')
             ->set('rateForm.vat_percent', '5')
             ->set('rateForm.one_time_charge', '25')
             ->call('savePackageRate')
             ->assertHasNoErrors()
+            ->assertRedirect($listUrl);
+
+        $this->get($listUrl)
             ->assertSee('Rate List For Rate Reseller')
             ->assertSee('1,000.00')
             ->assertSee('50.00');
@@ -174,12 +188,32 @@ class ZoneManagementTest extends TestCase
         $this->assertSame('875.00', $zone->fresh()->balance);
 
         $this->actingAs($this->adminUser);
-        $list->call('revokePackageRate', $this->package->id)->assertHasNoErrors()->assertSee('No package rates assigned.');
+        Livewire::test(ZoneResource\Pages\ListZonePackageRates::class, ['record' => $zone->id])
+            ->call('revokePackageRate', $this->package->id)->assertHasNoErrors()->assertSee('No package rates assigned.');
         $this->assertDatabaseHas(ZonePackageRate::class, ['zone_id' => $zone->id, 'package_id' => $this->package->id, 'is_enabled' => false]);
 
         $this->actingAs($operator);
         $this->expectException(ValidationException::class);
         $subscriber->recharge(days: 30, paidAmount: 500);
+    }
+
+    public function test_package_rate_viewers_cannot_open_the_rate_form_or_remove_access(): void
+    {
+        $zone = Zone::create(['name' => 'Read Only Rates']);
+        $rate = $zone->packageRates()->create(['package_id' => $this->package->id, 'custom_price' => 350]);
+        $viewer = User::factory()->for($this->pop)->create([
+            'status' => 'active',
+            'menu_permissions' => ['sdt_zone'],
+            'action_permissions' => ['view_zone_package_rates'],
+        ]);
+
+        $this->actingAs($viewer)->get(ZoneResource::getUrl('package-rates', ['record' => $zone]))
+            ->assertOk()->assertSee($this->package->name)->assertDontSee('Edit Rate');
+        $this->get(ZoneResource::getUrl('package-rate', ['record' => $zone, 'package' => $this->package]))->assertForbidden();
+        Livewire::test(ZoneResource\Pages\ListZonePackageRates::class, ['record' => $zone->id])
+            ->call('revokePackageRate', $this->package->id)->assertForbidden();
+
+        $this->assertTrue($rate->refresh()->is_enabled);
     }
 
     public function test_zone_link_permission_editor_saves_a_single_scoped_link_without_changing_other_grants(): void
@@ -194,8 +228,9 @@ class ZoneManagementTest extends TestCase
         $editor = Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
             ->call('openModal', $zone->id, 'menu')
             ->assertSee('Edit Link Permission for Permission Reseller')
-            ->assertSeeHtmlInOrder(['Ledger Report', 'Cash/Bank List', 'Bill Entry', 'PAKAGE', 'Deashboard', 'Add Customer (Lessinfo)', 'Authenticator App', 'My Rates', 'Online Payment']);
-        $this->assertSame(62, substr_count($editor->html(), 'wire:change="setMenuLinkPermission('));
+            ->assertSeeHtmlInOrder(['Ledger Report', 'Cash/Bank List', 'Bill Entry', 'PAKAGE', 'Deashboard', 'Add Customer (Lessinfo)', 'Change Password', 'Logout', 'My Rates', 'Online Payment'])
+            ->assertDontSeeHtml("'authenticator_app'");
+        $this->assertSame(61, substr_count($editor->html(), 'wire:change="setMenuLinkPermission('));
 
         $editor->call('setMenuLinkPermission', $zone->id, 'due_report', false)->assertHasNoErrors();
         $this->assertFalse($zone->fresh()->getSetting('menu_link_permissions.due_report'));
@@ -209,6 +244,123 @@ class ZoneManagementTest extends TestCase
             ->call('setMenuLinkPermission', $zone->id, 'due_report', true)->assertForbidden();
     }
 
+    public function test_reseller_settings_save_only_the_submitted_row_and_reopen_with_persisted_values(): void
+    {
+        $zone = Zone::create([
+            'name' => 'Settings Reseller',
+            'reseller_settings' => [
+                'menu_link_permissions' => ['due_report' => true],
+                'show_home_invoice' => 'YES',
+            ],
+            'action_permissions' => ['renew_subscriber'],
+        ]);
+
+        Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
+            ->call('openModal', $zone->id, 'settings')
+            ->assertSeeInOrder(['Whatsapp Policy', 'Customer ID Start From', 'Billing Cycle Change', 'bKash Number', 'Rocket Number', 'Free Vouchers (OTT)', 'Hide Balance', 'Hide Pool'])
+            ->assertDontSee('Save All Settings')
+            ->set('resellerSettingsForm.show_home_invoice', 'NO')
+            ->set('resellerSettingsForm.bkash_type', 'PER')
+            ->set('resellerSettingsForm.bkash_number', '01700000000')
+            ->call('saveResellerSetting', 'bkash_type')
+            ->assertHasNoErrors()
+            ->set('resellerSettingsForm.hide_pool', 'YES')
+            ->call('saveResellerSetting', 'hide_pool')
+            ->assertHasNoErrors()
+            ->call('closeModal')
+            ->call('openModal', $zone->id, 'settings')
+            ->assertSet('resellerSettingsForm.hide_pool', 'YES')
+            ->assertSet('resellerSettingsForm.show_home_invoice', 'YES');
+
+        $this->assertSame([
+            'menu_link_permissions' => ['due_report' => true],
+            'show_home_invoice' => 'YES',
+            'bkash_type' => 'PER',
+            'bkash_number' => '01700000000',
+            'hide_pool' => 'YES',
+        ], $zone->refresh()->reseller_settings);
+        $this->assertSame(['renew_subscriber'], $zone->action_permissions);
+    }
+
+    public function test_invalid_reseller_setting_does_not_change_saved_values(): void
+    {
+        $zone = Zone::create(['name' => 'Settings Reseller', 'reseller_settings' => ['default_grace_hour' => 12]]);
+
+        Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
+            ->call('openModal', $zone->id, 'settings')
+            ->set('resellerSettingsForm.default_grace_hour', 24)
+            ->call('saveResellerSetting', 'default_grace_hour')
+            ->assertHasErrors(['resellerSettingsForm.default_grace_hour' => 'max']);
+
+        $this->assertSame(12, $zone->refresh()->getSetting('default_grace_hour'));
+    }
+
+    public function test_zone_policies_restrict_features_without_erasing_link_and_action_grants(): void
+    {
+        $zone = Zone::create([
+            'name' => 'Restricted Reseller',
+            'login_username' => 'settings-reseller',
+            'menu_permissions' => ['subscribers', 'corporate', 'sms'],
+            'action_permissions' => ['add_payment', 'sms_settings', 'permanent_discount'],
+            'reseller_settings' => [
+                'menu_link_permissions' => ['list_corporate' => true],
+                'corporate_menu' => 'NO',
+                'cash_receive_disabled' => 'YES',
+                'download_customer' => 'NO',
+                'edit_sms_settings' => 'NO',
+                'permanent_discount' => 'NO',
+                'hide_balance' => 'YES',
+            ],
+        ]);
+        $operator = $zone->getOperatorUser();
+        $this->actingAs($operator);
+
+        $this->assertFalse($operator->hasZoneMenuLinkPermission('list_corporate'));
+        $this->assertFalse($operator->canReceiveCustomerPayments());
+        $this->assertFalse($operator->canSetPermanentDiscount());
+        $this->assertTrue(SmsSettingPage::canAccess());
+        $this->assertFalse(SmsSettingPage::canSave());
+        Livewire::test(ZoneBalance::class)->assertDontSee('Balance with Main');
+        $this->get(route('subscribers.export-csv'))->assertForbidden();
+
+        $this->assertTrue($zone->getSetting('menu_link_permissions.list_corporate'));
+        $this->assertTrue($operator->hasActionPermission('sms_settings'));
+    }
+
+    public function test_mortuzapur_link_permissions_match_maxim_without_changing_other_reseller_settings(): void
+    {
+        $zone = Zone::create([
+            'name' => 'MORTUZAPUR',
+            'sdt_id' => '1001',
+            'login_username' => 'mortuzapur-operator',
+            'menu_permissions' => ['olt_sw', 'subscribers'],
+            'reseller_settings' => ['show_home_invoice' => 'YES', 'menu_link_permissions' => ['authenticator_app' => true]],
+        ]);
+        $otherZone = Zone::create(['name' => 'Other Reseller', 'sdt_id' => '1002']);
+
+        $this->seed(MortuzapurLinkPermissionsSeeder::class);
+
+        $zone->refresh();
+        $links = $zone->getSetting('menu_link_permissions');
+        $catalog = array_merge(...array_values(ZonePermissionCatalog::MENU_GROUPS));
+        $this->assertSame([], array_diff_key($catalog, $links));
+        $this->assertSame([], array_diff_key($links, $catalog));
+        $this->assertSame([
+            'olt_dashboard' => false,
+            'olt_ports' => false,
+            'quick_add_customer' => false,
+            'bkash_payment' => false,
+        ], array_filter($links, fn (bool $allowed): bool => ! $allowed));
+        $this->assertCount(57, array_filter($links));
+        $this->assertSame('YES', $zone->getSetting('show_home_invoice'));
+        $this->assertNull($otherZone->fresh()->getSetting('menu_link_permissions'));
+
+        $operator = $zone->getOperatorUser();
+        foreach ($links as $link => $allowed) {
+            $this->assertSame($allowed, $operator->hasZoneMenuLinkPermission($link), $link);
+        }
+    }
+
     public function test_zone_action_permission_table_toggles_legacy_permissions_and_keeps_unlisted_grants(): void
     {
         $zone = Zone::create([
@@ -219,8 +371,9 @@ class ZoneManagementTest extends TestCase
 
         $editor = Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
             ->call('openModal', $zone->id, 'action')
-            ->assertSeeInOrder(['Edit Action Permission.. for Permission Reseller', 'SL', 'Group', 'Action Name', 'Allowed', 'Corp Edit Payment', 'ONU_RESTART', 'BTRC FROM EDIT', 'SMS_TO_ALL', 'Create User', 'Edit User Info', 'Login as User', 'View Password', 'User Edit Links']);
-        $this->assertSame(50, substr_count($editor->html(), 'wire:change="setActionPermission('));
+            ->assertSeeInOrder(['Edit Action Permission.. for Permission Reseller', 'SL', 'Group', 'Action Name', 'Allowed', 'Corp Edit Payment', 'ONU_RESTART', 'BTRC FROM EDIT', 'SMS_TO_ALL', 'EDIT_ROLE', 'Reset User Pass', 'User Edit Links'])
+            ->assertDontSeeHtml("'view_passwords'");
+        $this->assertSame(46, substr_count($editor->html(), 'wire:change="setActionPermission('));
 
         $editor->call('setActionPermission', $zone->id, 'renew_subscriber', false)->assertHasNoErrors();
         $this->assertSame(['bank_manage_accounts'], $zone->fresh()->action_permissions);

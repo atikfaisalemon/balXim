@@ -8,7 +8,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; }
-        main h2, main h3 { font-family: 'Iowan Old Style', Georgia, serif; }
 
         @media screen and (max-width: 639px) {
             header .portal-header {

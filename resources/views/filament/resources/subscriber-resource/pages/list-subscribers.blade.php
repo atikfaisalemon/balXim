@@ -17,12 +17,11 @@
             for (let row of el.rows) {
                 let rowData = [];
                 for (let cell of row.cells) {
-                    let text = cell.innerText;
-                    const detailsToggle = cell.querySelector('[data-customer-details-toggle]');
-                    if (detailsToggle && detailsToggle.getClientRects().length) {
-                        text = text.replace(detailsToggle.innerText, '');
-                    }
-                    let cellText = text.trim().replace(/\n/g, ' ').replace(/"/g, '""');
+                    const username = cell.querySelector('.customer-username');
+                    const text = username
+                        ? Array.from(username.querySelectorAll(':scope > :is(a, span)'), part => part.textContent.trim()).join(' ')
+                        : (cell.querySelector('.customer-list-desktop-label')?.textContent ?? cell.innerText);
+                    const cellText = text.trim().replace(/\n/g, ' ').replace(/"/g, '""');
                     rowData.push('"' + cellText + '"');
                 }
                 csv.push(rowData.join(','));
@@ -103,7 +102,7 @@
                     overflow-wrap: anywhere;
                 }
                 @media screen and (min-width: 640px) {
-                    #customer_table tbody > tr:has(> td[data-mobile-label]) {
+                    #customer_table .customer-list-record {
                         height: 2rem;
                     }
                     #customer_table .customer-list-username-column {
@@ -131,17 +130,8 @@
                         text-overflow: ellipsis;
                         white-space: nowrap;
                     }
-                    #customer_table [data-mobile-label="Remarks"] .customer-list-long-value {
+                    #customer_table .customer-list-remarks {
                         inline-size: 9rem;
-                    }
-                }
-                @media screen and (max-width: 639px) {
-                    .customer-username {
-                        max-inline-size: 100%;
-                        overflow-x: auto;
-                    }
-                    #customer_table > tbody > tr {
-                        padding: 0.75rem;
                     }
                 }
                 .customer-filter {
@@ -241,6 +231,7 @@
                 }
             </style>
 
+            <div class="customer-list-controls">
             <div class="customer-filter">
                 <div class="customer-filter-toolbar">
                     <button type="button" id="filter_button" wire:click="toggleFilterArea"
@@ -410,9 +401,9 @@
             </div>
 
             {{-- 6. Checkbox Batch Actions Bar (Shows when rows are selected) --}}
-            <div style="text-align: center;">
-                <div style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;">
-                    <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: var(--panel-text-body); font-weight: 500; color: #333;">
+            <div class="customer-list-batch" style="text-align: center;">
+                <div class="customer-list-batch-actions" style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;">
+                    <label class="customer-list-select-all" style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer; font-size: var(--panel-text-body); font-weight: 500; color: #333;">
                         <input type="checkbox" wire:model.live="selectAll" style="width: 16px; height: 16px;"> Select All
                     </label>
 
@@ -425,12 +416,12 @@
                                 Recharge Selected
                             </button>
                         @endif
-                        @if(auth()->user()?->hasActionPermission('add_payment'))
+                        @if(auth()->user()?->canReceiveCustomerPayments())
                             <button type="button" wire:click="bulkCashReceive" class="btn btn-primary" style="background-color: #007bff; border: 1px solid #0069d9; color: white; padding: 3px 12px; font-size: var(--panel-text-caption); font-weight: bold; border-radius: 3px; cursor: pointer;">
                                 Cash Rcv Entry
                             </button>
                         @endif
-                        @if(auth()->user()?->hasActionPermission('sms_send') || auth()->user()?->hasActionPermission('sms_to_all'))
+                        @if(auth()->user()?->hasActionPermission('sms_send'))
                             <button type="button" wire:click="openSmsModal(2)" class="btn btn-primary" style="background-color: #007bff; border: 1px solid #0069d9; color: white; padding: 3px 12px; font-size: var(--panel-text-caption); font-weight: bold; border-radius: 3px; cursor: pointer;">
                                 Send SMS
                             </button>
@@ -461,7 +452,7 @@
 
             {{-- 7. DataTables Toolbar: [Excel] [CSV] [PDF] & Show Entries & Search --}}
             <div class="customer-list-toolbar">
-                <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+                <div class="customer-list-utilities" style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
                     @if(auth()->user()?->hasActionPermission('export_cust_info') || auth()->user()?->hasActionPermission('export_data'))
                         <div class="dt-buttons" style="display: inline-flex; border: 1px solid #aaa; border-radius: 3px; overflow: hidden; background: #fff;">
                             <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: var(--panel-text-caption); cursor: pointer; color: #333; font-weight: 500;">Excel</button>
@@ -470,8 +461,8 @@
                         </div>
                     @endif
 
-                    <div style="font-size: var(--panel-text-body); color: #333;">
-                        <label>Show 
+                    <div class="customer-list-page-control" style="font-size: var(--panel-text-body); color: #333;">
+                        <label><span class="customer-list-desktop-copy">Show </span><span class="mobile-only">Per page</span>
                             <select class="customer-list-page-size" wire:model.live="perPage" style="padding: 2px 6px; font-size: var(--panel-text-caption); border: 1px solid #ced4da; border-radius: 3px; background: #fff; color: #333;">
                                 <option value="25">25</option>
                                 <option value="50">50</option>
@@ -479,58 +470,44 @@
                                 <option value="250">250</option>
                                 <option value="500">500</option>
                                 <option value="-1">All</option>
-                            </select> entries
+                            </select><span class="customer-list-desktop-copy"> entries</span>
                         </label>
                     </div>
                 </div>
 
                 <div class="customer-list-search" style="display: flex; align-items: center; gap: 14px;">
-                    <div style="font-size: var(--panel-text-body); color: #555;">
+                    <div class="customer-list-desktop-copy" style="font-size: var(--panel-text-body); color: #555;">
                         Showing {{ $customers->firstItem() ?? 0 }} to {{ $customers->lastItem() ?? 0 }} of {{ $customers->total() }} entries
                     </div>
 
-                    <div style="display: flex; align-items: center;">
-                        <label for="customer-list-search" style="font-size: var(--panel-text-caption); color: #333; margin-right: 4px; font-weight: 500;">Search:</label>
-                        <input id="customer-list-search" type="search" wire:model.live.debounce.300ms="tableSearch" placeholder="" style="border: 1px solid #aaa; border-radius: 3px; padding: 3px 8px; font-size: var(--panel-text-caption); width: 170px; outline: none; background: #fff; color: #222;">
+                    <div class="customer-list-search-field" style="display: flex; align-items: center;">
+                        <label for="customer-list-search" style="font-size: var(--panel-text-caption); color: #333; margin-right: 4px; font-weight: 500;"><span class="customer-list-desktop-copy">Search:</span><i class="fas fa-search mobile-only" aria-hidden="true"></i></label>
+                        <input id="customer-list-search" type="search" aria-label="Search customers" wire:model.live.debounce.300ms="tableSearch" placeholder="Search customers" style="border: 1px solid #aaa; border-radius: 3px; padding: 3px 8px; font-size: var(--panel-text-caption); width: 170px; outline: none; background: #fff; color: #222;">
                     </div>
                 </div>
             </div>
-
-            <details class="customer-list-sort mobile-only">
-                <summary>Sort customers</summary>
-                <div class="customer-list-sort-options">
-                    @foreach ([
-                        'id' => 'Serial number', 'customer_id' => 'Customer ID', 'pppoe_username' => 'Username',
-                        'name' => 'Name', 'balance' => 'Balance', 'expiry_date' => 'Expiry date',
-                        'last_logout' => 'Last logout', 'phone' => 'Mobile', 'created_at' => 'Created',
-                        'status' => 'Status', 'pop_id' => 'POP', 'billing_cycle_day' => 'Bill cycle',
-                    ] as $column => $label)
-                        <button type="button" wire:click="sortBy('{{ $column }}')" aria-pressed="{{ $sortColumn === $column ? 'true' : 'false' }}">
-                            {{ $label }}
-                            @if ($sortColumn === $column)
-                                <span aria-label="{{ $sortDirection === 'asc' ? 'Ascending' : 'Descending' }}">{{ $sortDirection === 'asc' ? '↑' : '↓' }}</span>
-                            @endif
-                        </button>
-                    @endforeach
-                </div>
-            </details>
+            </div>
 
             {{-- 8. Customer List Table (Exact maXim Header & Columns) --}}
-            <div class="customer-list-table" style="overflow-x: auto; width: 100%; border: 1px solid #c8d1d9; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <table id="customer_table" role="table" class="mobile-card-table table table-striped table-bordered table-hover display nowrap dataTable">
+            <div class="customer-list-table" tabindex="0" role="region" aria-label="Customer list" style="overflow-x: auto; width: 100%; border: 1px solid #c8d1d9; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                <table id="customer_table" role="table" class="table table-striped table-bordered table-hover display nowrap dataTable">
                     <thead role="rowgroup">
                         <tr role="row" class="bg-info" style="background-color: #17a2b8; color: #ffffff;">
                             <th scope="col" role="columnheader" wire:click="sortBy('id')" style="border: 1px solid #138496; text-align: center; cursor: pointer; user-select: none;">
-                                ↑ SN ↓
+                                <span class="customer-list-desktop-label">↑ SN ↓</span>
+                                <span class="mobile-only">SN</span>
                             </th>
                             <th scope="col" role="columnheader" wire:click="sortBy('customer_id')" style="border: 1px solid #138496; cursor: pointer; user-select: none;">
-                                ↑ Cust ID ↓
+                                <span class="customer-list-desktop-label">↑ Cust ID ↓</span>
+                                <span class="mobile-only">Cust ID</span>
                             </th>
                             <th scope="col" role="columnheader" class="customer-list-username-column" wire:click="sortBy('pppoe_username')" style="border: 1px solid #138496; cursor: pointer; user-select: none;">
-                                ↑ Username ↓
+                                <span class="customer-list-desktop-label">↑ Username ↓</span>
+                                <span class="mobile-only">User ID</span>
                             </th>
                             <th scope="col" role="columnheader" class="customer-list-name-column" wire:click="sortBy('name')" style="border: 1px solid #138496; cursor: pointer; user-select: none;">
-                                ↑ Name ↓
+                                <span class="customer-list-desktop-label">↑ Name ↓</span>
+                                <span class="mobile-only">Name</span>
                             </th>
                             <th scope="col" role="columnheader" class="customer-list-package-column" style="border: 1px solid #138496; cursor: pointer; user-select: none;">
                                 ↑ Package ↓
@@ -611,26 +588,24 @@
                     </thead>
                     <tbody role="rowgroup">
                         @forelse($customers as $index => $sub)
-                            <tr role="row" wire:key="customer-list-{{ $sub->id }}" x-data="{ detailsOpen: false }"
-                                x-bind:class="{ 'customer-details-open': detailsOpen }"
+                            <tr role="row" wire:key="customer-list-{{ $sub->id }}" class="customer-list-record"
                                 style="background-color: {{ $loop->even ? '#f9f9f9' : '#ffffff' }}; border-bottom: 1px solid #dee2e6;">
-                                <td role="cell" data-mobile-label="Serial number" style="text-align: center;">
+                                <td role="cell" style="text-align: center;">
                                     {{ $customers->firstItem() + $index }}
-                                    <button type="button" class="customer-details-toggle mobile-only" data-customer-details-toggle
-                                        x-on:click="detailsOpen = !detailsOpen" aria-expanded="false" x-bind:aria-expanded="detailsOpen">
-                                        <span x-text="detailsOpen ? 'Hide details' : 'Show details'">Show details</span>
-                                        <i class="fa fa-chevron-down" aria-hidden="true"></i>
-                                    </button>
                                 </td>
-                                <td role="cell" data-mobile-label="Customer ID">
+                                <td role="cell">
                                     <input type="checkbox" aria-label="Select {{ $sub->name }}" value="{{ $sub->id }}" wire:model.live="selectedCustomers" style="margin-right: 4px;">
                                     <span>{{ $sub->customer_id ?? $sub->id }}</span>
                                 </td>
-                                <td role="cell" data-mobile-label="Username">
+                                <td role="cell">
                                     <span class="customer-username">
                                         <i class="fa fa-lightbulb" style="font-size: 16px; color: {{ $sub->is_online ? 'gold' : '#a0aec0' }};" title="{{ $sub->is_online ? 'Online (MikroTik Active)' : 'Offline' }}"></i>
                                         <i class="fa {{ $sub->is_locked ? 'fa-lock' : 'fa-lock-open' }}" style="font-size: 16px; color: {{ $sub->is_locked ? 'red' : 'green' }};" title="{{ $sub->is_locked ? 'Locked' : 'Unlocked' }}"></i>
-                                        <a href="{{ static::getResource()::getUrl('view', ['record' => $sub]) }}" class="a-black" style="color: #000; text-decoration: none; font-weight: 500;" onmouseover="this.style.color='blue'" onmouseout="this.style.color='#000'">
+                                        <a href="{{ static::getResource()::getUrl('view', ['record' => $sub]) }}" class="customer-id-link" style="color: {{ $sub->is_locked ? 'red' : '#000' }}; text-decoration: none; font-weight: 500;"
+                                            @unless($sub->is_locked)
+                                                onmouseover="this.style.color='blue'" onmouseout="this.style.color='#000'"
+                                            @endunless
+                                        >
                                             {{ $sub->pppoe_username }}
                                         </a>
                                         @if($sub->is_vip)
@@ -640,7 +615,7 @@
                                         @endif
                                     </span>
                                 </td>
-                                <td role="cell" data-mobile-label="Name">
+                                <td role="cell">
                                     <span class="customer-name">
                                         <a href="{{ \App\Filament\Pages\CreateTicketPage::getUrl() }}?username={{ urlencode($sub->pppoe_username) }}" title="Create Ticket" style="color: #000; text-decoration: none;">
                                             <i class="fa fa-ticket-alt" style="font-size: 13px; color: #000;"></i>
@@ -648,13 +623,13 @@
                                         <span class="customer-list-long-value" title="{{ $sub->name }}" style="color: #000; font-weight: 500;">{{ $sub->name }}</span>
                                     </span>
                                 </td>
-                                <td role="cell" data-mobile-label="Package" class="customer-detail-field">
+                                <td role="cell">
                                     <span class="customer-list-long-value" title="{{ $sub->list_package_name ?? '15 Mbps' }}">{{ $sub->list_package_name ?? '15 Mbps' }}</span>
                                 </td>
-                                <td role="cell" data-mobile-label="Balance" style="text-align: right; color: {{ (float)$sub->balance < 0 ? '#dc3545' : ((float)$sub->balance > 0 ? '#28a745' : '#000') }};">
+                                <td role="cell" style="text-align: right; color: {{ (float)$sub->balance < 0 ? '#dc3545' : ((float)$sub->balance > 0 ? '#28a745' : '#000') }};">
                                     {{ number_format($sub->balance, 0) }}
                                 </td>
-                                <td role="cell" data-mobile-label="Expiry date">
+                                <td role="cell">
                                     @if($sub->is_free)
                                         <span style="color: #28a745; font-weight: bold;">Never</span>
                                     @else
@@ -680,16 +655,16 @@
                                         @endif
                                     @endif
                                 </td>
-                                <td role="cell" data-mobile-label="Last logout" class="customer-detail-field">
+                                <td role="cell">
                                     {{ $sub->last_logout ? $sub->last_logout->format('Y-m-d H:i:s') : ($sub->updated_at ? $sub->updated_at->format('Y-m-d H:i:s') : '') }}
                                 </td>
-                                <td role="cell" data-mobile-label="Mobile" class="customer-detail-field">
+                                <td role="cell">
                                     {{ $sub->phone }}
                                 </td>
-                                <td role="cell" data-mobile-label="Created" class="customer-detail-field">
+                                <td role="cell">
                                     {{ $sub->created_at ? $sub->created_at->format('Y-m-d') : '' }}
                                 </td>
-                                <td role="cell" data-mobile-label="Status">
+                                <td role="cell">
                                     @if($sub->is_free)
                                         <span style="font-weight: bold; color: #28a745;">Free</span>
                                     @elseif($sub->is_vip)
@@ -700,34 +675,34 @@
                                         </span>
                                     @endif
                                 </td>
-                                <td role="cell" data-mobile-label="Flat / level" class="customer-detail-field">{{ $sub->flat_level }}</td>
-                                <td role="cell" data-mobile-label="House" class="customer-detail-field">{{ $sub->house_no }}</td>
-                                <td role="cell" data-mobile-label="Road" class="customer-detail-field">{{ $sub->road_no }}</td>
-                                <td role="cell" data-mobile-label="Area" class="customer-detail-field">
+                                <td role="cell">{{ $sub->flat_level }}</td>
+                                <td role="cell">{{ $sub->house_no }}</td>
+                                <td role="cell">{{ $sub->road_no }}</td>
+                                <td role="cell">
                                     <span class="customer-list-long-value" title="{{ $sub->list_area_name ?? $sub->address }}">{{ $sub->list_area_name ?? $sub->address }}</span>
                                 </td>
-                                <td role="cell" data-mobile-label="IP" class="customer-detail-field">{{ $sub->static_ip }}</td>
-                                <td role="cell" data-mobile-label="POP" class="customer-detail-field" style="white-space: nowrap;">
+                                <td role="cell">{{ $sub->static_ip }}</td>
+                                <td role="cell" style="white-space: nowrap;">
                                     <a href="javascript:void(0)" wire:click="showCustomerList({{ $sub->list_pop_id ?? $sub->pop_id ?? 1 }}, 'all')" style="color: #0044cc; text-decoration: underline; font-weight: 500;" title="Filter customers for {{ $sub->list_pop_name ?? 'Main_POP' }}">
                                         {{ $sub->list_pop_name ?? 'Main_POP' }}
                                     </a>
                                 </td>
-                                <td role="cell" data-mobile-label="Group" class="customer-detail-field">{{ \App\Models\Subscriber::CONNECTION_TYPES[$sub->connection_type] ?? ($sub->connection_type ?? 'Home (PPPoE)') }}</td>
-                                <td role="cell" data-mobile-label="Net bill" class="customer-detail-field" style="text-align: right;">{{ number_format($sub->is_free ? 0 : ($sub->list_package_price ?? max(0, -(float) $sub->monthly_discount)), 0) }}</td>
-                                <td role="cell" data-mobile-label="VLAN / box" class="customer-detail-field">{{ $sub->list_box_name }}</td>
-                                <td role="cell" data-mobile-label="NID" class="customer-detail-field">{{ $sub->nid_number }}</td>
-                                <td role="cell" data-mobile-label="Email" class="customer-detail-field">
+                                <td role="cell">{{ \App\Models\Subscriber::CONNECTION_TYPES[$sub->connection_type] ?? ($sub->connection_type ?? 'Home (PPPoE)') }}</td>
+                                <td role="cell" style="text-align: right;">{{ number_format($sub->is_free ? 0 : ($sub->list_package_price ?? max(0, -(float) $sub->monthly_discount)), 0) }}</td>
+                                <td role="cell">{{ $sub->list_box_name }}</td>
+                                <td role="cell">{{ $sub->nid_number }}</td>
+                                <td role="cell">
                                     <span class="customer-list-long-value" title="{{ $sub->email }}">{{ $sub->email }}</span>
                                 </td>
-                                <td role="cell" data-mobile-label="Discount" class="customer-detail-field" style="text-align: right;">{{ number_format($sub->monthly_discount ?? 0, 0) }}</td>
-                                <td role="cell" data-mobile-label="Bill cycle" class="customer-detail-field">Day of {{ $sub->billing_cycle_day ?? 10 }}</td>
-                                <td role="cell" data-mobile-label="Remarks" class="customer-detail-field">
-                                    <span class="customer-list-long-value" title="{{ $sub->comment }}">{{ $sub->comment }}</span>
+                                <td role="cell" style="text-align: right;">{{ number_format($sub->monthly_discount ?? 0, 0) }}</td>
+                                <td role="cell">Day of {{ $sub->billing_cycle_day ?? 10 }}</td>
+                                <td role="cell">
+                                    <span class="customer-list-long-value customer-list-remarks" title="{{ $sub->comment }}">{{ $sub->comment }}</span>
                                 </td>
-                                <td role="cell" data-mobile-label="Date of birth" class="customer-detail-field">{{ $sub->date_of_birth ? $sub->date_of_birth->format('Y-m-d') : '' }}</td>
-                                <td role="cell" data-mobile-label="Used months" class="customer-detail-field" style="text-align: right;">{{ $sub->used_months ?? ($sub->created_at ? max(1, $sub->created_at->diffInMonths(now())) : 1) }}</td>
-                                <td role="cell" data-mobile-label="District" class="customer-detail-field">{{ $sub->district ?? 'Bogura' }}</td>
-                                <td role="cell" data-mobile-label="Thana" class="customer-detail-field">{{ $sub->thana ?? 'Dupchanchia' }}</td>
+                                <td role="cell">{{ $sub->date_of_birth ? $sub->date_of_birth->format('Y-m-d') : '' }}</td>
+                                <td role="cell" style="text-align: right;">{{ $sub->used_months ?? ($sub->created_at ? max(1, $sub->created_at->diffInMonths(now())) : 1) }}</td>
+                                <td role="cell">{{ $sub->district ?? 'Bogura' }}</td>
+                                <td role="cell">{{ $sub->thana ?? 'Dupchanchia' }}</td>
                             </tr>
                         @empty
                             <tr role="row">
@@ -746,9 +721,18 @@
                     Showing {{ $customers->firstItem() ?? 0 }} to {{ $customers->lastItem() ?? 0 }} of {{ $customers->total() }} entries
                 </div>
 
-                <div class="dataTables_paginate" style="display: inline-flex; align-items: center; gap: 2px;">
+                <div class="dataTables_paginate"
+                    x-data="{
+                        async goToCustomerPage(page) {
+                            await $wire.setCustomPage(page);
+                            if (window.matchMedia('(max-width: 639px)').matches) {
+                                $nextTick(() => $el.closest('.customer-list').querySelector('.customer-list-table').scrollIntoView());
+                            }
+                        }
+                    }"
+                    style="display: inline-flex; align-items: center; gap: 2px;">
                     @if($customers->currentPage() > 1)
-                        <button type="button" wire:click="setCustomPage({{ $customers->currentPage() - 1 }})" style="padding: 4px 10px; font-size: var(--panel-text-caption); border: 1px solid #dee2e6; background: #fff; cursor: pointer; border-radius: 3px; color: #007bff;">
+                        <button type="button" x-on:click="goToCustomerPage({{ $customers->currentPage() - 1 }})" style="padding: 4px 10px; font-size: var(--panel-text-caption); border: 1px solid #dee2e6; background: #fff; cursor: pointer; border-radius: 3px; color: #007bff;">
                             Previous
                         </button>
                     @else
@@ -763,13 +747,13 @@
                     @endphp
 
                     @for($i = $startPage; $i <= $endPage; $i++)
-                        <button type="button" wire:click="setCustomPage({{ $i }})" style="padding: 4px 10px; font-size: var(--panel-text-caption); border: 1px solid {{ $customers->currentPage() === $i ? '#17a2b8' : '#dee2e6' }}; background: {{ $customers->currentPage() === $i ? '#17a2b8' : '#fff' }}; color: {{ $customers->currentPage() === $i ? '#fff' : '#007bff' }}; cursor: pointer; border-radius: 3px; font-weight: {{ $customers->currentPage() === $i ? 'bold' : 'normal' }};">
+                        <button type="button" x-on:click="goToCustomerPage({{ $i }})" style="padding: 4px 10px; font-size: var(--panel-text-caption); border: 1px solid {{ $customers->currentPage() === $i ? '#17a2b8' : '#dee2e6' }}; background: {{ $customers->currentPage() === $i ? '#17a2b8' : '#fff' }}; color: {{ $customers->currentPage() === $i ? '#fff' : '#007bff' }}; cursor: pointer; border-radius: 3px; font-weight: {{ $customers->currentPage() === $i ? 'bold' : 'normal' }};">
                             {{ $i }}
                         </button>
                     @endfor
 
                     @if($customers->hasMorePages())
-                        <button type="button" wire:click="setCustomPage({{ $customers->currentPage() + 1 }})" style="padding: 4px 10px; font-size: var(--panel-text-caption); border: 1px solid #dee2e6; background: #fff; cursor: pointer; border-radius: 3px; color: #007bff;">
+                        <button type="button" x-on:click="goToCustomerPage({{ $customers->currentPage() + 1 }})" style="padding: 4px 10px; font-size: var(--panel-text-caption); border: 1px solid #dee2e6; background: #fff; cursor: pointer; border-radius: 3px; color: #007bff;">
                             Next
                         </button>
                     @else
@@ -877,7 +861,7 @@
                 @endif
             @endif
 
-            @if($activeReceivePaymentSubscriberId && auth()->user()?->hasActionPermission('add_payment'))
+            @if($activeReceivePaymentSubscriberId && auth()->user()?->canReceiveCustomerPayments())
                 @php
                     $rcvSub = \App\Models\Subscriber::find($activeReceivePaymentSubscriberId);
                 @endphp

@@ -11,7 +11,8 @@ class ZoneBalance extends Component
 
     public function render(): View
     {
-        $balance = (float) (auth()->user()?->operatorZone()?->fresh()?->balance ?? 0);
+        $zone = auth()->user()?->operatorZone()?->fresh();
+        $balance = $zone?->getSetting('hide_balance') === 'YES' ? null : (float) ($zone?->balance ?? 0);
 
         return view('filament.hooks.zone-balance', ['balance' => $balance]);
     }

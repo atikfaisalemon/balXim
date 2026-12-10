@@ -9,6 +9,7 @@ use App\Filament\Pages\MisReportPage;
 use App\Filament\Pages\OltDashboardPage;
 use App\Filament\Pages\OnlineUsersPage;
 use App\Filament\Pages\QuickAddCustomerPage;
+use App\Filament\Pages\SmsSyncPage;
 use App\Filament\Pages\TransactionSearchPage;
 use App\Filament\Resources\CorporateCustomerResource;
 use App\Filament\Resources\OltResource;
@@ -32,6 +33,7 @@ use App\Models\Package;
 use App\Models\Payment;
 use App\Models\Pop;
 use App\Models\Router;
+use App\Models\SmsLog;
 use App\Models\Subscriber;
 use App\Models\User;
 use App\Models\Zone;
@@ -612,11 +614,25 @@ class ZoneBillingAndPermissionsTest extends TestCase
 
         $this->actingAs($this->zoneOperator->fresh())->get($report)->assertForbidden();
         Livewire::actingAs($this->admin)->test(ListZones::class)
+            ->call('openModal', $this->zone->id, 'menu')
             ->call('setMenuLinkPermission', $this->zone->id, 'payment_gateway_report', true)->assertHasNoErrors();
 
         $this->actingAs($this->zoneOperator->fresh())->get($report)
             ->assertSee('RESELLER-PGW-123')
             ->assertDontSee('MAIN-PGW-987');
+    }
+
+    public function test_reseller_sms_sync_link_shows_only_logs_for_its_own_customers(): void
+    {
+        $this->zone->update(['reseller_settings' => ['menu_link_permissions' => ['sms_synced_data' => true]]]);
+        $ownCustomer = $this->createZoneBillingCustomer();
+        $mainCustomer = $this->createZoneBillingCustomer(['pppoe_username' => 'hq-customer', 'pop_id' => $this->mainPop->id]);
+        $ownLog = SmsLog::create(['subscriber_id' => $ownCustomer->id, 'phone' => $ownCustomer->phone, 'message' => 'Zone alert', 'status' => 'sent', 'sent_at' => now()]);
+        $mainLog = SmsLog::create(['subscriber_id' => $mainCustomer->id, 'phone' => $mainCustomer->phone, 'message' => 'Main panel alert', 'status' => 'sent', 'sent_at' => now()]);
+
+        Livewire::actingAs($this->zoneOperator->fresh())->test(SmsSyncPage::class)
+            ->assertCanSeeTableRecords([$ownLog])
+            ->assertCanNotSeeTableRecords([$mainLog]);
     }
 
     public function test_zone_recharge_spends_admin_cash_deposits_and_stops_at_zero(): void
@@ -830,6 +846,25 @@ class ZoneBillingAndPermissionsTest extends TestCase
         $this->assertSame('500.00', $drawer->fresh()->current_balance);
         $this->assertSame('100.00', $mainDrawer->fresh()->current_balance);
         $this->assertSame('0.00', $otherDrawer->fresh()->current_balance);
+    }
+
+    public function test_reseller_bkash_payment_posts_to_the_configured_merchant_ledger(): void
+    {
+        $ledger = CashBankAccount::create([
+            'name' => 'Reseller bKash Ledger',
+            'type' => 'mobile_banking',
+            'pop_id' => $this->zonePop->id,
+            'is_active' => true,
+        ]);
+        $this->zone->update(['reseller_settings' => ['bkash_type' => 'YES', 'bkash_ledger_id' => $ledger->id]]);
+        $customer = $this->createZoneBillingCustomer();
+        $this->actingAs($this->zoneOperator->fresh());
+
+        $payment = $customer->receivePayment(amount: 300, paymentMethod: 'bkash', collectorId: $this->zoneOperator->id);
+
+        $this->assertSame($ledger->name, $payment->received_by);
+        $this->assertSame($ledger->id, LedgerEntry::where('payment_id', $payment->id)->where('debit', '>', 0)->sole()->cash_bank_account_id);
+        $this->assertSame('300.00', $ledger->fresh()->current_balance);
     }
 
     public function test_reseller_header_refreshes_after_customer_recharge_without_reloading_the_page(): void

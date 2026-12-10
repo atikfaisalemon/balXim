@@ -502,15 +502,15 @@
                                     {{ $zone->created_at ? $zone->created_at->format('Y-m-d') : 'N/A' }}
                                 </div>
                                 <div class="inline-flex items-center gap-1.5 mt-1">
-                                    @if(Auth::user()->hasActionPermission('view_zone_package_rates'))
-                                        <button
-                                            type="button"
-                                            wire:click="openModal({{ $zone->id }}, 'rates')"
+                                    @if(\App\Filament\Resources\ZoneResource::canViewPackageRates())
+                                        <a
+                                            href="{{ \App\Filament\Resources\ZoneResource::getUrl('package-rates', ['record' => $zone]) }}"
                                             class="btn-maxim-action text-cyan-600 dark:text-cyan-400"
                                             title="Package & Rates"
+                                            aria-label="Package & Rates for {{ $zone->name }}"
                                         >
-                                            <i class="fa fa-th-large fa-2x-cpm"></i>
-                                        </button>
+                                            <i class="fa fa-th-large fa-2x-cpm" aria-hidden="true"></i>
+                                        </a>
                                     @endif
                                     @if(Auth::user()->hasActionPermission('allow_zone_billing_cycle'))
                                         <button
@@ -741,7 +741,7 @@
             $modalMaxWidthClass = match($activeModalType) {
                 'changePass', 'viewPass', 'lock', 'manager', 'copy' => 'max-w-md',
                 'billCycle', 'od', 'details', 'gps', 'createTicket', 'payment' => 'max-w-lg',
-                'payrep', 'odrep', 'rates', 'listTicket' => 'max-w-4xl',
+                'payrep', 'odrep', 'listTicket' => 'max-w-4xl',
                 'settings', 'chequeReport', 'settingsReport' => 'max-w-5xl',
                 default => 'max-w-4xl',
             };
@@ -948,12 +948,6 @@
                                 <div class="mt-3">{{ $history->links() }}</div>
                             </div>
                         </div>
-
-                    @elseif($activeModalType === 'rates' && $this->activeZone)
-                        @include('filament.resources.zone-resource.components.package-rates-modal', [
-                            'zone' => $this->activeZone,
-                            'canManage' => \App\Filament\Resources\ZoneResource::canCreate(),
-                        ])
 
                     @elseif($activeModalType === 'createTicket' && $this->activeZone)
                         <!-- Create Ticket Modal (create_ticket) -->
