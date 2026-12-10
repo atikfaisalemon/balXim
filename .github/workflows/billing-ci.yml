@@ -55,4 +55,4 @@ jobs:
           npm run build
 
       - name: Run PHP tests
-        run: php -d memory_limit=512M vendor/bin/phpunit --no-progress
+        run: php -d memory_limit=512M vendor/bin/phpunit --debug
