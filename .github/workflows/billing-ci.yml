@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: billing-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Test and build
@@ -29,7 +33,6 @@ jobs:
         with:
           php-version: '8.4'
           extensions: intl, mbstring, pdo_sqlite, sqlite3, zip
-          ini-values: memory_limit=512M
           coverage: none
           tools: composer:v2
 
@@ -52,4 +55,4 @@ jobs:
           npm run build
 
       - name: Run PHP tests
-        run: composer test
+        run: php -d memory_limit=512M vendor/bin/phpunit --no-progress
