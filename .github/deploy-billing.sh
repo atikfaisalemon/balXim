@@ -6,6 +6,9 @@ site=/www/wwwroot/billing.signalicon.xyz
 php=/www/server/php/84/bin/php
 database="$site/database/database.sqlite"
 deploy_dir="$site/storage/app/private/deployment"
+composer_version=2.11.4
+composer_checksum=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
+composer_binary="$deploy_dir/composer-$composer_version.phar"
 node_version=v22.24.0
 node_checksum=d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2
 node_archive="node-$node_version-linux-x64.tar.xz"
@@ -48,13 +51,23 @@ if [[ ! -x $node_directory/bin/node ]]; then
     )
 fi
 
+if [[ ! -s $composer_binary ]]; then
+    (
+        cd "$staging"
+        curl --proto '=https' -fsS --compressed --retry 2 --max-time 45 \
+            -o composer.phar "https://getcomposer.org/download/$composer_version/composer.phar"
+        printf '%s  composer.phar\n' "$composer_checksum" | sha256sum -c -
+        mv composer.phar "$composer_binary"
+    )
+fi
+
 mkdir "$staging/app"
 git archive "$release_commit" | tar -xf - -C "$staging/app"
 (
     cd "$staging/app"
     export PATH="$node_directory/bin:$PATH"
     export COMPOSER_HOME="$deploy_dir/composer" npm_config_cache="$deploy_dir/npm"
-    "$php" /usr/bin/composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader --no-scripts
+    "$php" "$composer_binary" install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader --no-scripts
     npm ci --no-audit --no-fund
     npm run build
     test -s public/build/manifest.json
