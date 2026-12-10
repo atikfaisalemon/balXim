@@ -68,6 +68,7 @@ git archive "$release_commit" | tar -xf - -C "$staging/app"
     export PATH="$node_directory/bin:$PATH"
     export COMPOSER_HOME="$deploy_dir/composer" npm_config_cache="$deploy_dir/npm"
     "$php" "$composer_binary" install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader --no-scripts
+    "$php" artisan package:discover --no-interaction
     npm ci --no-audit --no-fund
     npm run build
     test -s public/build/manifest.json
@@ -81,6 +82,10 @@ new_vendor=0
 code_changed=0
 migration_started=0
 
+clear_bootstrap_manifests() {
+    rm -f bootstrap/cache/config.php bootstrap/cache/packages.php bootstrap/cache/services.php
+}
+
 rollback() {
     trap - ERR
     trap - EXIT
@@ -93,6 +98,7 @@ rollback() {
     if (( migration_started )); then
         sqlite3 "$database" '.timeout 5000' ".restore '$backup/database.sqlite'" || exit 1
     fi
+    clear_bootstrap_manifests || exit 1
     "$php" artisan optimize:clear --no-interaction || exit 1
     "$php" artisan up --no-interaction
     exit 1
@@ -122,6 +128,7 @@ fi
 mv "$staging/app/public/build" public/build
 new_build=1
 
+clear_bootstrap_manifests
 "$php" artisan optimize:clear --no-interaction
 "$php" artisan package:discover --no-interaction
 migration_started=1
