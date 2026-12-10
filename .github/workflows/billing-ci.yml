@@ -16,9 +16,13 @@ concurrency:
 
 jobs:
   validate:
-    name: Test and build
+    name: Test and build (${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     env:
       APP_ENV: testing
       DB_CONNECTION: sqlite
@@ -55,4 +59,14 @@ jobs:
           npm run build
 
       - name: Run PHP tests
-        run: php -d memory_limit=512M vendor/bin/phpunit --debug
+        env:
+          TEST_SHARD: ${{ matrix.shard }}
+          TEST_SHARDS: ${{ strategy.job-total }}
+        run: |
+          mapfile -t files < <(find tests/Unit tests/Feature -type f -name '*Test.php' | LC_ALL=C sort)
+          shard_files=()
+          for ((index=TEST_SHARD; index<${#files[@]}; index+=TEST_SHARDS)); do
+            shard_files+=("${files[index]}")
+          done
+          test "${#shard_files[@]}" -gt 0
+          php -d memory_limit=512M vendor/bin/phpunit --no-progress "${shard_files[@]}"
