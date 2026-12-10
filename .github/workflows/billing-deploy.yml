@@ -1,0 +1,37 @@
+name: Deploy billing
+
+on:
+  workflow_run:
+    workflows: [Billing CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: billing-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Notify aaPanel of the verified main commit
+        env:
+          WEBHOOK_URL: ${{ secrets.BILLING_DEPLOY_WEBHOOK }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          test -n "$WEBHOOK_URL"
+          jq -n --arg sha "$RELEASE_SHA" --arg repo "$REPOSITORY" \
+            '{ref:"refs/heads/main", after:$sha, deleted:false, forced:false, repository:{full_name:$repo,default_branch:"main"},head_commit:{id:$sha}}' \
+            | curl --proto '=https' --fail --silent --show-error --max-time 25 \
+                --output /dev/null -H 'Content-Type: application/json' -H 'X-GitHub-Event: push' \
+                -H "X-GitHub-Delivery: ${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+                --data-binary @- "$WEBHOOK_URL"
