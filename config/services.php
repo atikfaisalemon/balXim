@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'self_care' => [
+        'api_key' => env('SELF_CARE_API_KEY'),
+    ],
+
 ];
