@@ -74,7 +74,8 @@ git archive "$release_commit" | tar -xf - -C "$staging/app"
     test -s public/build/manifest.json
 )
 
-backup=$(mktemp -d "$deploy_dir/backup-XXXXXXXX")
+backup_retention=10
+backup=$(mktemp -d "$deploy_dir/backup-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")
 old_build=0
 old_vendor=0
 new_build=0
@@ -84,6 +85,18 @@ migration_started=0
 
 clear_bootstrap_manifests() {
     rm -f bootstrap/cache/config.php bootstrap/cache/packages.php bootstrap/cache/services.php
+}
+
+prune_old_backups() {
+    local -a backups=()
+    local dir
+    while IFS= read -r dir; do
+        backups+=("$dir")
+    done < <(ls -1dt -- "$deploy_dir"/backup-* 2>/dev/null || true)
+
+    if (( ${#backups[@]} > backup_retention )); then
+        rm -rf -- "${backups[@]:backup_retention}"
+    fi
 }
 
 rollback() {
@@ -110,6 +123,7 @@ test ! -e storage/framework/down
 if ! sqlite3 -readonly "$database" '.timeout 5000' ".backup '$backup/database.sqlite'" ||
    ! chmod 600 "$backup/database.sqlite" ||
    [[ $(sqlite3 -readonly "$backup/database.sqlite" 'PRAGMA quick_check;') != ok ]]; then
+    rm -rf -- "$backup"
     "$php" artisan up --no-interaction
     exit 1
 fi
@@ -135,4 +149,5 @@ migration_started=1
 "$php" artisan migrate --force --no-interaction
 "$php" artisan up --no-interaction
 trap - ERR
+prune_old_backups
 echo "Deployed $release_commit"

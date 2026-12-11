@@ -160,6 +160,21 @@ class MissingActionPermissionsTest extends TestCase
         $this->assertStringNotContainsString('Corporate client', $report);
     }
 
+    public function test_subscriber_csv_export_requires_export_permission_and_scopes_to_visible_customers(): void
+    {
+        $this->customer(['name' => 'In scope customer']);
+        $this->customer(['name' => 'Out of scope customer', 'pop_id' => Pop::create(['name' => 'Branch POP', 'code' => 'BRANCH'])->id]);
+
+        $this->actingAs(User::factory()->create(['status' => 'active', 'action_permissions' => []]));
+        $this->get(route('subscribers.export-csv'))->assertForbidden();
+
+        $this->actingAs(User::factory()->create(['status' => 'active', 'action_permissions' => ['export_cust_info']]));
+        $csv = $this->get(route('subscribers.export-csv'))->assertOk()->assertStreamed()->streamedContent();
+
+        $this->assertStringContainsString('In scope customer', $csv);
+        $this->assertStringNotContainsString('Out of scope customer', $csv);
+    }
+
     private function customer(array $attributes): Subscriber
     {
         $router = Router::firstOrCreate(

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\SmsSummaryPage;
 use App\Filament\Widgets\IspOverviewWidget;
 use App\Filament\Widgets\MaximLiveStatusWidget;
 use App\Models\CorporateInvoice;
@@ -211,11 +212,14 @@ class DashboardDetailsTest extends TestCase
 
         $this->actingAs($this->admin);
         $dashboard = (new MaximLiveStatusWidget)->getViewData();
+        $smsSummary = (new SmsSummaryPage)->getViewData();
 
         $this->assertSame('December', $dashboard['currentMonthName']);
         $this->assertSame(500.0, $dashboard['todayCollection']);
         $this->assertSame(500.0, $dashboard['monthCollection']);
         $this->assertSame(1, $dashboard['smsSentToday']);
+        $this->assertSame(1, $smsSummary['todaySent']);
+        $this->assertSame(1, $smsSummary['monthSent']);
     }
 
     public function test_zone_dashboard_shows_reseller_cards_and_reports_with_scoped_balances(): void

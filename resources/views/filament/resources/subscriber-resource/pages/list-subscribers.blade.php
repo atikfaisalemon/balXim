@@ -453,7 +453,7 @@
             {{-- 7. DataTables Toolbar: [Excel] [CSV] [PDF] & Show Entries & Search --}}
             <div class="customer-list-toolbar">
                 <div class="customer-list-utilities" style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
-                    @if(auth()->user()?->hasActionPermission('export_cust_info') || auth()->user()?->hasActionPermission('export_data'))
+                    @if((auth()->user()?->hasAnyActionPermission('export_cust_info', 'export_data') ?? false) && auth()->user()->canDownloadCustomers())
                         <div class="dt-buttons" style="display: inline-flex; border: 1px solid #aaa; border-radius: 3px; overflow: hidden; background: #fff;">
                             <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: var(--panel-text-caption); cursor: pointer; color: #333; font-weight: 500;">Excel</button>
                             <button type="button" onclick="window.exportCustomerListCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 3px 10px; font-size: var(--panel-text-caption); cursor: pointer; color: #333; font-weight: 500;">CSV</button>

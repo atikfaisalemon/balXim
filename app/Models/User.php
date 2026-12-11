@@ -594,6 +594,11 @@ class User extends Authenticatable implements FilamentUser
             && $this->operatorZone()?->getSetting('permanent_discount') !== 'NO';
     }
 
+    public function canDownloadCustomers(): bool
+    {
+        return $this->operatorZone()?->getSetting('download_customer') !== 'NO';
+    }
+
     public function canAccessAllCustomerOwners(): bool
     {
         return $this->isMainPop() && $this->hasActionPermission('cross_zone_customers');

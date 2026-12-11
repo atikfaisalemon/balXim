@@ -1295,7 +1295,7 @@ class ListSubscribers extends ListRecords
                 ->color('danger')
                 ->visible(fn (): bool => (Auth::user()?->hasAnyActionPermission('btrc_form_print', 'view_reports') ?? false)
                     && Auth::user()->operatorZone()?->getSetting('show_home_invoice') !== 'NO'
-                    && Auth::user()->operatorZone()?->getSetting('download_customer') !== 'NO')
+                    && Auth::user()->canDownloadCustomers())
                 ->url(route('subscribers.export-csv'))
                 ->openUrlInNewTab(),
             Actions\Action::make('exportCsv')
@@ -1303,13 +1303,14 @@ class ListSubscribers extends ListRecords
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('success')
                 ->visible(fn (): bool => (Auth::user()?->hasAnyActionPermission('export_cust_info', 'export_data') ?? false)
-                    && Auth::user()->operatorZone()?->getSetting('download_customer') !== 'NO')
+                    && Auth::user()->canDownloadCustomers())
                 ->url(route('subscribers.export-csv'))
                 ->openUrlInNewTab(),
             Actions\Action::make('disReport')
                 ->label('DIS Report')
                 ->icon('heroicon-o-document-arrow-down')
-                ->authorize(fn (): bool => Auth::user()?->hasActionPermission('dis_report') ?? false)
+                ->authorize(fn (): bool => (Auth::user()?->hasActionPermission('dis_report') ?? false)
+                    && Auth::user()->canDownloadCustomers())
                 ->url(route('subscribers.export-dis')),
             Actions\Action::make('runCutoff')
                 ->label('Run Expiration Cut-off')

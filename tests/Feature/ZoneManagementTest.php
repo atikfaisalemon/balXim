@@ -301,7 +301,7 @@ class ZoneManagementTest extends TestCase
             'name' => 'Restricted Reseller',
             'login_username' => 'settings-reseller',
             'menu_permissions' => ['subscribers', 'corporate', 'sms'],
-            'action_permissions' => ['add_payment', 'sms_settings', 'permanent_discount'],
+            'action_permissions' => ['add_payment', 'sms_settings', 'permanent_discount', 'export_cust_info', 'dis_report'],
             'reseller_settings' => [
                 'menu_link_permissions' => ['list_corporate' => true],
                 'corporate_menu' => 'NO',
@@ -318,13 +318,31 @@ class ZoneManagementTest extends TestCase
         $this->assertFalse($operator->hasZoneMenuLinkPermission('list_corporate'));
         $this->assertFalse($operator->canReceiveCustomerPayments());
         $this->assertFalse($operator->canSetPermanentDiscount());
+        $this->assertFalse($operator->canDownloadCustomers());
         $this->assertTrue(SmsSettingPage::canAccess());
         $this->assertFalse(SmsSettingPage::canSave());
         Livewire::test(ZoneBalance::class)->assertDontSee('Balance with Main');
         $this->get(route('subscribers.export-csv'))->assertForbidden();
+        $this->get(route('subscribers.export-dis'))->assertForbidden();
+
+        Filament::setCurrentPanel(Filament::getPanel('zone'));
+        Livewire::test(SubscriberResource\Pages\ListSubscribers::class)
+            ->call('showCustomerList')
+            ->assertActionHidden('exportCsv')
+            ->assertActionHidden('disReport')
+            ->assertDontSeeHtml('onclick="window.exportCustomerListCsv()"');
 
         $this->assertTrue($zone->getSetting('menu_link_permissions.list_corporate'));
         $this->assertTrue($operator->hasActionPermission('sms_settings'));
+    }
+
+    public function test_mortuzapur_link_permissions_seeder_does_not_fail_when_zone_is_missing(): void
+    {
+        $otherZone = Zone::create(['name' => 'Other Reseller', 'sdt_id' => '1002']);
+
+        $this->seed(MortuzapurLinkPermissionsSeeder::class);
+
+        $this->assertNull($otherZone->fresh()->getSetting('menu_link_permissions'));
     }
 
     public function test_mortuzapur_link_permissions_match_maxim_without_changing_other_reseller_settings(): void

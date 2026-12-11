@@ -16,7 +16,7 @@ class SubscriberExportController extends Controller
 
         abort_unless($user?->status === 'active'
             && $user->hasActionPermission('dis_report')
-            && $user->operatorZone()?->getSetting('download_customer') !== 'NO'
+            && $user->canDownloadCustomers()
             && SubscriberResource::canViewAny()
             && StaffMenuAccess::allows($user, SubscriberResource::getUrl('index', panel: $user->assignedPanelId())), 403);
 
@@ -60,12 +60,18 @@ class SubscriberExportController extends Controller
     public function exportSubscribers(Request $request): StreamedResponse
     {
         $currentUser = $request->user();
-        abort_if($currentUser?->operatorZone()?->getSetting('download_customer') === 'NO', 403);
-        $query = Subscriber::with(['pop', 'zone', 'box', 'package', 'router']);
 
-        if ($currentUser && ! $currentUser->isMainPop()) {
-            $query->visibleTo($currentUser);
-        }
+        abort_unless($currentUser
+            && $currentUser->status !== 'deactivated'
+            && $currentUser->canDownloadCustomers()
+            && ($currentUser->hasAnyActionPermission('export_cust_info', 'export_data')
+                || ($currentUser->hasAnyActionPermission('btrc_form_print', 'view_reports')
+                    && $currentUser->operatorZone()?->getSetting('show_home_invoice') !== 'NO'))
+            && SubscriberResource::canViewAny()
+            && StaffMenuAccess::allows($currentUser, SubscriberResource::getUrl('index', panel: $currentUser->assignedPanelId())), 403);
+
+        $query = Subscriber::with(['pop', 'zone', 'box', 'package', 'router'])
+            ->visibleTo($currentUser);
 
         $subscribers = $query->orderBy('id', 'desc')->get();
         $filename = 'customer_list_'.now()->format('Ymd_His').'.csv';

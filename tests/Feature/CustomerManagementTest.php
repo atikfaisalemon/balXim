@@ -321,6 +321,8 @@ class CustomerManagementTest extends TestCase
         $branchUser = User::factory()->create([
             'pop_id' => $this->branchPop->id,
             'role' => 'admin',
+            'menu_permissions' => ['subscribers'],
+            'action_permissions' => ['export_cust_info'],
         ]);
 
         $mainSubscriber = Subscriber::create([

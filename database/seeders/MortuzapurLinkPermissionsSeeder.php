@@ -28,7 +28,11 @@ class MortuzapurLinkPermissionsSeeder extends Seeder
         $deniedLinks = ['olt_dashboard', 'olt_ports', 'quick_add_customer', 'bkash_payment'];
 
         DB::transaction(function () use ($grantedLinks, $deniedLinks): void {
-            $zone = Zone::query()->where('sdt_id', '1001')->where('name', 'MORTUZAPUR')->lockForUpdate()->sole();
+            $zone = Zone::query()->where('sdt_id', '1001')->where('name', 'MORTUZAPUR')->lockForUpdate()->first();
+            if ($zone === null) {
+                return;
+            }
+
             $settings = $zone->reseller_settings ?? [];
             $settings['menu_link_permissions'] = array_fill_keys($grantedLinks, true) + array_fill_keys($deniedLinks, false);
 

@@ -29,14 +29,19 @@ class SmsSummaryPage extends Page
     public function getViewData(): array
     {
         $user = Auth::user();
-        $logs = app(PanelDashboardService::class)->smsLogs($user);
+        $dashboard = app(PanelDashboardService::class);
+        $logs = $dashboard->smsLogs($user);
         $totalSent = (clone $logs)->where('status', 'sent')->count();
         $totalFailed = (clone $logs)->where('status', 'failed')->count();
         $totalSms = $totalSent + $totalFailed;
         $deliveryRate = $totalSms > 0 ? round(($totalSent / $totalSms) * 100, 1) : 100.0;
 
-        $todaySent = (clone $logs)->whereDate('sent_at', today())->where('status', 'sent')->count();
-        $monthSent = (clone $logs)->whereMonth('sent_at', now()->month)->whereYear('sent_at', now()->year)->where('status', 'sent')->count();
+        $now = $dashboard->reportingNow();
+        $todayRange = $dashboard->databaseRange($now->copy()->startOfDay(), $now->copy()->endOfDay());
+        $monthRange = $dashboard->databaseRange($now->copy()->startOfMonth(), $now->copy()->endOfMonth());
+
+        $todaySent = (clone $logs)->whereBetween('sent_at', $todayRange)->where('status', 'sent')->count();
+        $monthSent = (clone $logs)->whereBetween('sent_at', $monthRange)->where('status', 'sent')->count();
 
         $providers = $user->isMainPop() ? SmsProvider::all() : collect();
         $totalBalance = $providers->sum('balance');
