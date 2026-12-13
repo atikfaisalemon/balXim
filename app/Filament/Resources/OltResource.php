@@ -149,9 +149,14 @@ class OltResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->header(view('filament.hooks.responsive-table-columns'))
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('OLT Name')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-identity'])
+                    ->extraCellAttributes(['class' => 'responsive-table-identity'])
+                    ->wrapHeader()
+                    ->wrap()
                     ->searchable()
                     ->weight('bold'),
                 Tables\Columns\TextColumn::make('brand')
@@ -209,6 +214,10 @@ class OltResource extends Resource
                     ->color('info'),
                 Tables\Columns\IconColumn::make('is_active')
                     ->label('Active')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-primary'])
+                    ->extraCellAttributes(['class' => 'responsive-table-primary'])
+                    ->wrapHeader()
+                    ->alignCenter()
                     ->boolean(),
                 Tables\Columns\TextColumn::make('last_polled_at')
                     ->label('Last Polled')
@@ -224,7 +233,7 @@ class OltResource extends Resource
                     )),
                 Tables\Filters\TernaryFilter::make('is_active'),
             ])
-            ->actions([
+            ->actions(Tables\Actions\ActionGroup::make([
                 Tables\Actions\Action::make('testOlt')
                     ->label('Ping (ICMP)')
                     ->icon('heroicon-o-signal')
@@ -274,7 +283,7 @@ class OltResource extends Resource
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
-            ])
+            ])->extraAttributes(['aria-label' => 'OLT actions']))
             ->recordAction(Tables\Actions\ViewAction::class)
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([

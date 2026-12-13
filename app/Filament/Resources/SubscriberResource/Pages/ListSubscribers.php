@@ -230,7 +230,15 @@ class ListSubscribers extends ListRecords
 
     public function getHeading(): string|Htmlable
     {
-        return Filament::getCurrentPanel()?->getId() === 'admin' ? '' : parent::getHeading();
+        if ($this->viewMode === 'index') {
+            return Filament::getCurrentPanel()?->getId() === 'admin' ? '' : parent::getHeading();
+        }
+
+        if ($this->newCustomers) {
+            return 'New Customer List';
+        }
+
+        return 'Customer List';
     }
 
     private function setNewCustomerPeriod(): void

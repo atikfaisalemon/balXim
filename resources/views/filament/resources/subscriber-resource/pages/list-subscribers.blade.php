@@ -8,7 +8,7 @@
         {{-- Index Mode: Only the POP Index Matrix is displayed (rendered via getHeaderWidgets). The customer list table is completely hidden. --}}
     @else
         {{-- Customer list for the selected POP and filters --}}
-        <div class="customer-list flex flex-col font-sans text-xs">
+        <div class="customer-list flex flex-col text-xs">
         <script>
         window.exportCustomerListCsv = function() {
             const el = document.getElementById('customer_table');

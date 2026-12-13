@@ -137,6 +137,7 @@ class TicketResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->header(view('filament.hooks.responsive-table-columns'))
             ->columns([
                 Tables\Columns\TextColumn::make('ticket_number')
                     ->label('TKT #')
@@ -146,6 +147,9 @@ class TicketResource extends Resource
                     ->color('primary'),
                 Tables\Columns\TextColumn::make('subscriber.name')
                     ->label('Customer')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-identity'])
+                    ->extraCellAttributes(['class' => 'responsive-table-identity'])
+                    ->wrap()
                     ->description(fn (Ticket $record): string => "{$record->subscriber?->pppoe_username} | {$record->subscriber?->phone}")
                     ->searchable(['name', 'pppoe_username', 'phone'])
                     ->sortable(),
@@ -196,7 +200,9 @@ class TicketResource extends Resource
                     ->label('Open By')
                     ->default('System'),
                 Tables\Columns\BadgeColumn::make('status')
-                    ->label('TKT Status')
+                    ->label('Status')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-primary'])
+                    ->extraCellAttributes(['class' => 'responsive-table-primary'])
                     ->colors([
                         'danger' => 'open',
                         'warning' => 'in_progress',
@@ -210,7 +216,7 @@ class TicketResource extends Resource
                 Tables\Columns\TextColumn::make('closed_at')
                     ->label('Close Dt')
                     ->dateTime('d M Y, h:i A')
-                    ->default('-'),
+                    ->placeholder('-'),
             ])
             ->defaultSort('id', 'desc')
             ->filters([
@@ -230,7 +236,7 @@ class TicketResource extends Resource
                         ->when(! Auth::user()->isMainPop(), fn (Builder $staff) => $staff->visibleTo(Auth::user()))
                         ->pluck('name', 'id')),
             ])
-            ->actions([
+            ->actions(Tables\Actions\ActionGroup::make([
                 Tables\Actions\Action::make('comment')
                     ->label('Comments')
                     ->icon('heroicon-o-chat-bubble-left-right')
@@ -286,7 +292,7 @@ class TicketResource extends Resource
                     }),
 
                 Tables\Actions\EditAction::make(),
-            ])
+            ])->extraAttributes(['aria-label' => 'Ticket actions']))
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\DeleteBulkAction::make(),

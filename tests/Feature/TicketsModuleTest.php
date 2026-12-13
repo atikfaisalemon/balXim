@@ -80,6 +80,16 @@ class TicketsModuleTest extends TestCase
         $this->assertEquals(1, $ticket->comments()->count());
     }
 
+    public function test_ticket_list_renders_an_open_ticket_without_a_close_date(): void
+    {
+        $ticket = Ticket::where('status', 'open')->whereNull('closed_at')->firstOrFail();
+
+        $this->actingAs($this->admin)
+            ->get(route('filament.admin.resources.tickets.index'))
+            ->assertOk()
+            ->assertSee($ticket->ticket_number);
+    }
+
     public function test_can_resolve_and_close_ticket(): void
     {
         $ticket = Ticket::create([

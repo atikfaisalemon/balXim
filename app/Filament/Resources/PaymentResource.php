@@ -133,6 +133,7 @@ class PaymentResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->header(view('filament.hooks.responsive-table-columns'))
             ->columns([
                 Tables\Columns\TextColumn::make('id')
                     ->label('Receipt #')
@@ -141,6 +142,10 @@ class PaymentResource extends Resource
                     ->sortable(),
                 Tables\Columns\TextColumn::make('subscriber.name')
                     ->label('Customer')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-identity'])
+                    ->extraCellAttributes(['class' => 'responsive-table-identity'])
+                    ->wrapHeader()
+                    ->wrap()
                     ->searchable()
                     ->description(fn (Payment $record): string => $record->subscriber?->phone ?? ''),
                 Tables\Columns\TextColumn::make('invoice.invoice_number')
@@ -150,7 +155,11 @@ class PaymentResource extends Resource
                     ->searchable(),
                 Tables\Columns\TextColumn::make('amount')
                     ->label('Amount Paid')
-                    ->money('BDT')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-primary responsive-table-amount'])
+                    ->extraCellAttributes(['class' => 'responsive-table-primary'])
+                    ->wrapHeader()
+                    ->alignEnd()
+                    ->formatStateUsing(fn ($state): string => '৳'.number_format((float) $state, 2))
                     ->sortable()
                     ->weight('bold')
                     ->color('success'),
@@ -188,7 +197,7 @@ class PaymentResource extends Resource
                         'bank_transfer' => 'Bank Transfer',
                     ]),
             ])
-            ->actions([
+            ->actions(Tables\Actions\ActionGroup::make([
                 Tables\Actions\Action::make('printReceipt')
                     ->label('Print Receipt')
                     ->icon('heroicon-o-printer')
@@ -199,7 +208,7 @@ class PaymentResource extends Resource
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),
                 Tables\Actions\DeleteAction::make(),
-            ])
+            ])->extraAttributes(['aria-label' => 'Payment actions']))
             ->recordAction(Tables\Actions\ViewAction::class)
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([

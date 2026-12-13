@@ -48,6 +48,7 @@ class DueReportPage extends Page implements HasForms, HasTable
     {
         return $table
             ->query(fn (): Builder => app(PanelDashboardService::class)->homeSubscribers(Auth::user())->where('balance', '<', 0))
+            ->header(view('filament.hooks.responsive-table-columns', ['label' => 'Show all columns and totals']))
             ->columns([
                 Tables\Columns\TextColumn::make('customer_id')
                     ->label('Cust ID')
@@ -64,6 +65,10 @@ class DueReportPage extends Page implements HasForms, HasTable
 
                 Tables\Columns\TextColumn::make('name')
                     ->label('Customer')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-identity'])
+                    ->extraCellAttributes(['class' => 'responsive-table-identity'])
+                    ->wrapHeader()
+                    ->wrap()
                     ->searchable()
                     ->description(fn (Subscriber $record): string => $record->phone),
 
@@ -86,6 +91,10 @@ class DueReportPage extends Page implements HasForms, HasTable
 
                 Tables\Columns\TextColumn::make('balance')
                     ->label('Outstanding Due')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-primary responsive-table-amount'])
+                    ->extraCellAttributes(['class' => 'responsive-table-primary'])
+                    ->wrapHeader()
+                    ->alignEnd()
                     ->weight('bold')
                     ->color('danger')
                     ->formatStateUsing(fn ($state): string => '৳'.number_format(abs((float) $state), 2))
@@ -126,7 +135,7 @@ class DueReportPage extends Page implements HasForms, HasTable
                     ->label('> 30 Days Expired')
                     ->query(fn (Builder $query): Builder => $query->where('expiry_date', '<', now()->subDays(30))),
             ])
-            ->actions([
+            ->actions(Tables\Actions\ActionGroup::make([
                 Tables\Actions\Action::make('send_sms')
                     ->label('SMS Reminder')
                     ->icon('heroicon-o-chat-bubble-left-ellipsis')
@@ -192,7 +201,7 @@ class DueReportPage extends Page implements HasForms, HasTable
                             ->success()
                             ->send();
                     }),
-            ])
+            ])->extraAttributes(['aria-label' => 'Due report actions']))
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
                     Tables\Actions\BulkAction::make('send_batch_sms')

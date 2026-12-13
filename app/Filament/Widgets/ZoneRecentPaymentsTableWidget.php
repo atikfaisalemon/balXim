@@ -9,6 +9,7 @@ use App\Services\PanelDashboardService;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 
 class ZoneRecentPaymentsTableWidget extends BaseWidget
@@ -30,6 +31,7 @@ class ZoneRecentPaymentsTableWidget extends BaseWidget
 
         return $table
             ->heading('Recent Customer Payments')
+            ->header(fn (Table $table): View => view('filament.hooks.responsive-table-columns', ['table' => $table]))
             ->queryStringIdentifier('dashboardPayments')
             ->query(fn (): Builder => $service->homePayments(auth()->user())->with('subscriber')->latest('payment_date'))
             ->columns([
@@ -48,6 +50,9 @@ class ZoneRecentPaymentsTableWidget extends BaseWidget
 
                 Tables\Columns\TextColumn::make('subscriber.name')
                     ->label('Customer')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-identity'])
+                    ->extraCellAttributes(['class' => 'responsive-table-identity'])
+                    ->wrap()
                     ->weight('bold')
                     ->searchable()
                     ->description(fn (Payment $record): string => $record->subscriber?->pppoe_username ?? '-'),
@@ -67,6 +72,10 @@ class ZoneRecentPaymentsTableWidget extends BaseWidget
 
                 Tables\Columns\TextColumn::make('amount')
                     ->label('Amount Paid')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-primary responsive-table-amount'])
+                    ->extraCellAttributes(['class' => 'responsive-table-primary'])
+                    ->alignEnd()
+                    ->wrapHeader()
                     ->weight('bold')
                     ->color('success')
                     ->formatStateUsing(fn ($state): string => '৳'.number_format((float) $state, 2))
@@ -88,14 +97,14 @@ class ZoneRecentPaymentsTableWidget extends BaseWidget
                     ->url(fn (): string => PaymentResource::getUrl('create'))
                     ->visible(fn (): bool => PaymentResource::canCreate()),
             ])
-            ->actions([
+            ->actions(Tables\Actions\ActionGroup::make([
                 Tables\Actions\Action::make('viewSubscriber')
                     ->label('Customer')
                     ->icon('heroicon-m-user')
                     ->color('gray')
                     ->visible(fn (Payment $record): bool => $record->subscriber && SubscriberResource::canView($record->subscriber))
                     ->url(fn (Payment $record): string => SubscriberResource::getUrl('view', ['record' => $record->subscriber_id])),
-            ])
+            ])->extraAttributes(['aria-label' => 'Recent payment actions']))
             ->emptyStateHeading('No Payments Recorded Yet')
             ->emptyStateDescription('Payments collected from customers in this panel will appear here.')
             ->emptyStateIcon('heroicon-o-currency-dollar')

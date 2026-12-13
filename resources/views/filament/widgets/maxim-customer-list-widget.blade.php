@@ -2,15 +2,14 @@
 <div x-data="{ search: '' }" class="maxim-pop-matrix w-full bg-white dark:bg-gray-900">
 <style>
     .maxim-pop-matrix {
-        --pop-header: #469bad;
+        --pop-header: var(--panel-table-header);
         --pop-row: #f1f1f1;
         --pop-total: #b6dbe1;
         --pop-ink: #212529;
-        --pop-link: #0000ee;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-        font-size: 16px;
+        --pop-link: #15579f;
+        font-size: var(--panel-text-body);
         color: var(--pop-ink);
-        padding-top: 8px;
+        padding: 12px;
     }
     .dark .maxim-pop-matrix {
         --pop-header: #245f6e;
@@ -21,47 +20,54 @@
     }
     .maxim-pop-owner-name {
         margin-block: 2px 0;
-        color: #548e61;
-        text-align: center;
+        color: #356b42;
         font-size: 18px;
         font-weight: 700;
         line-height: 25px;
     }
     .dark .maxim-pop-owner-name { color: #84c78f; }
-    .maxim-pop-controls { display: grid; margin-bottom: 8px; }
-    .maxim-pop-toolbar { position: relative; text-align: center; }
-    .maxim-pop-toolbar > button { position: absolute; left: 0; }
-    .maxim-pop-exports { display: inline-flex; gap: 4px; }
-    .maxim-pop-exports button {
-        padding: 2px 5px !important;
-        border: 2px outset #a0a0a0 !important;
-        background: #f0f0f0 !important;
-        font-size: 16px !important;
-        line-height: 22px;
-        color: #111 !important;
+    .maxim-pop-controls, .maxim-pop-toolbar, .maxim-pop-exports, .maxim-pop-search {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
     }
-    .maxim-pop-search { display: inline-flex; justify-self: center; align-items: center; gap: 8px; }
-    .maxim-pop-search input {
-        width: 185px;
-        height: 30px;
-        border: 2px inset #767676;
-        padding-inline: 4px;
+    .maxim-pop-controls { justify-content: space-between; margin-block: 8px 12px; }
+    .maxim-pop-toolbar button, .maxim-pop-search input {
+        min-height: 36px;
+        padding: 4px 10px;
+        border: 1px solid #aab8c4;
+        border-radius: 4px;
         background: #fff;
         color: #212529;
     }
-    .maxim-pop-matrix #maxim_matrix_table { font-size: 16px !important; }
+    .maxim-pop-toolbar button:hover { background: #eef5f7; }
+    .maxim-pop-search input {
+        flex: 1;
+        min-width: 0;
+        width: 12rem;
+    }
+    .dark .maxim-pop-toolbar button, .dark .maxim-pop-search input {
+        background: #242b33;
+        color: var(--pop-ink);
+    }
+    @media (max-width: 639px) {
+        .maxim-pop-search { width: 100%; }
+        .maxim-pop-toolbar button, .maxim-pop-search input { min-height: 44px; }
+        .maxim-pop-search input { font-size: 1rem; }
+    }
+    .maxim-pop-matrix #maxim_matrix_table { font-size: var(--panel-text-body) !important; }
     .maxim-pop-matrix #maxim_matrix_table :is(thead th, tfoot tr:last-child td) {
-        height: 66px;
-        padding: 10px 16px !important;
+        height: 44px;
+        padding: 8px 12px !important;
         border-color: #dee2e6 !important;
         background: var(--pop-header) !important;
         text-align: center !important;
-        color: var(--pop-ink) !important;
-        font-size: inherit !important;
+        color: #fff !important;
+        font-size: var(--panel-text-caption) !important;
         text-transform: none !important;
         letter-spacing: normal !important;
     }
-    .maxim-pop-matrix #maxim_matrix_table thead th { height: 70px; }
     .maxim-pop-matrix #maxim_matrix_table :is(thead th, tbody td, tfoot td):nth-child(2) { padding-inline: 10px !important; }
     .maxim-pop-matrix #maxim_matrix_table tbody tr { background: var(--pop-row) !important; }
     .maxim-pop-matrix #maxim_matrix_table tbody td { height: 43px; padding-inline: 16px !important; color: var(--pop-ink) !important; }
@@ -74,7 +80,7 @@
     .maxim-pop-matrix #maxim_matrix_table tfoot tr:first-child a { color: inherit !important; text-decoration: none !important; }
     .maxim-pop-matrix #maxim_matrix_table tbody a { color: var(--pop-link) !important; font-weight: 400 !important; }
     .maxim-pop-matrix #maxim_matrix_table tbody td:nth-child(2) button { color: #347fe0 !important; }
-    .maxim-pop-count { margin-top: 20px; }
+    .maxim-pop-count { margin-top: 12px; }
 </style>
 <script>
 window.copyMaximMatrixTable = function() {
@@ -139,15 +145,15 @@ window.exportMaximMatrixCsv = function() {
     <div class="maxim-pop-controls">
         <div class="maxim-pop-toolbar">
             @if(!empty(array_filter($expandedPops)))
-                <button type="button" wire:click="collapseAllPops" title="Back to Summary" style="padding: 4px 10px; border: 1px solid #aaa; background: #fff; border-radius: 3px; cursor: pointer; color: #333; font-weight: bold; display: inline-flex; align-items: center; gap: 4px;">
+                <button type="button" wire:click="collapseAllPops" aria-label="Back to summary" title="Back to Summary">
                     <i class="fa fa-arrow-left"></i>
                 </button>
             @endif
             <div class="maxim-pop-exports">
-                <button type="button" onclick="window.copyMaximMatrixTable()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Copy</button>
-                <button type="button" onclick="window.exportMaximMatrixCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
-                <button type="button" onclick="window.exportMaximMatrixCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
-                <button type="button" onclick="window.print()" style="background: #fdfdfd; border: none; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
+                <button type="button" onclick="window.copyMaximMatrixTable()">Copy</button>
+                <button type="button" onclick="window.exportMaximMatrixCsv()">Excel</button>
+                <button type="button" onclick="window.exportMaximMatrixCsv()">CSV</button>
+                <button type="button" onclick="window.print()">PDF</button>
             </div>
         </div>
         <label class="maxim-pop-search">Search: <input type="search" x-model="search"></label>

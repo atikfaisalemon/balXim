@@ -8,6 +8,7 @@ use App\Services\PanelDashboardService;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget as BaseWidget;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
@@ -30,6 +31,7 @@ class ZoneCustomerDueTableWidget extends BaseWidget
 
         return $table
             ->heading('Customer Outstanding Dues')
+            ->header(fn (Table $table): View => view('filament.hooks.responsive-table-columns', ['table' => $table]))
             ->queryStringIdentifier('dashboardDue')
             ->query(fn (): Builder => $service->homeSubscribers(Auth::user())->where('balance', '<', 0)->orderBy('balance'))
             ->columns([
@@ -42,6 +44,9 @@ class ZoneCustomerDueTableWidget extends BaseWidget
 
                 Tables\Columns\TextColumn::make('name')
                     ->label('Customer')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-identity'])
+                    ->extraCellAttributes(['class' => 'responsive-table-identity'])
+                    ->wrap()
                     ->searchable()
                     ->weight('bold')
                     ->description(fn (Subscriber $record): string => $record->phone ?? '-'),
@@ -82,12 +87,16 @@ class ZoneCustomerDueTableWidget extends BaseWidget
 
                 Tables\Columns\TextColumn::make('balance')
                     ->label('Outstanding Due')
+                    ->extraHeaderAttributes(['class' => 'responsive-table-primary responsive-table-amount'])
+                    ->extraCellAttributes(['class' => 'responsive-table-primary'])
+                    ->alignEnd()
+                    ->wrapHeader()
                     ->weight('bold')
                     ->color('danger')
                     ->formatStateUsing(fn ($state): string => '৳'.number_format(abs((float) $state), 2))
                     ->sortable(),
             ])
-            ->actions([
+            ->actions(Tables\Actions\ActionGroup::make([
                 Tables\Actions\Action::make('collectDue')
                     ->label('Collect Due')
                     ->icon('heroicon-m-banknotes')
@@ -104,7 +113,7 @@ class ZoneCustomerDueTableWidget extends BaseWidget
                     ->color('gray')
                     ->visible(fn (Subscriber $record): bool => SubscriberResource::canView($record))
                     ->url(fn (Subscriber $record): string => SubscriberResource::getUrl('view', ['record' => $record])),
-            ])
+            ])->extraAttributes(['aria-label' => 'Customer due actions']))
             ->emptyStateHeading('No Outstanding Customer Dues')
             ->emptyStateDescription('All customers in this panel have zero overdue balance.')
             ->emptyStateIcon('heroicon-o-check-circle')

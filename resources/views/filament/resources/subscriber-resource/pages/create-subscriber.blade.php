@@ -2,13 +2,7 @@
     <style>
         main.fi-main:has(.maxim-customer-create) {
             max-width: none;
-            padding: 0 clamp(15px, 2.5vw, 36px) 0 clamp(15px, 3.1vw, 44px) !important;
             background: #fff !important;
-        }
-
-        .maxim-customer-create > section {
-            padding-top: 54px;
-            padding-bottom: 36px;
         }
 
         .maxim-registration {
@@ -20,8 +14,8 @@
             width: min(100%, 1140px);
             margin-inline: auto;
             color: var(--ink);
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            font-size: 16px;
+            font-family: inherit;
+            font-size: var(--panel-text-body);
         }
 
         .dark .maxim-registration {
@@ -40,28 +34,17 @@
         .maxim-registration-pane {
             position: relative;
             border: 1px solid var(--line);
-            border-radius: 3px;
-            padding: 0 15px 16px;
+            border-radius: 8px;
+            padding: clamp(16px, 2vw, 24px);
             background: var(--surface);
         }
 
         .maxim-registration h1 {
-            margin: 0 0 20px;
-            padding: 4px 8px 8px;
-            min-height: 45px;
-            border: 1px solid var(--line);
-            border-radius: 10px;
-            font-size: 24px;
-            line-height: 30px;
-            font-weight: 750;
-            text-align: center;
-        }
-
-        .maxim-registration-narrow h1 {
-            border: 0;
-            border-radius: 0;
-            background: var(--teal);
-            color: #14252e;
+            margin: 0 0 24px;
+            font-size: var(--panel-text-title);
+            line-height: 1.2;
+            font-weight: 700;
+            letter-spacing: -0.025em;
         }
 
         .maxim-registration-main-fields {
@@ -77,45 +60,39 @@
         .maxim-registration-pair {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            column-gap: 34px;
-            row-gap: 13px;
+            gap: 16px 24px;
         }
 
         .maxim-registration-row {
             display: grid;
-            grid-template-columns: 30% minmax(0, 1fr);
-            align-items: start;
-            gap: 0 30px;
-            padding-right: 3px;
+            grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+            align-items: baseline;
+            gap: 6px 16px;
         }
-
-        .maxim-registration-main-fields .maxim-registration-row { grid-template-columns: 27% minmax(0, 1fr); }
-        .maxim-registration-narrow-fields .maxim-registration-row { grid-template-columns: 28% minmax(0, 1fr); }
 
         .maxim-registration-main-fields .maxim-registration-row + .maxim-registration-row,
         .maxim-registration-narrow-fields .maxim-registration-row + .maxim-registration-row {
-            margin-top: 14px;
+            margin-top: 16px;
         }
 
         .maxim-registration-label {
-            padding-top: 5px;
             text-align: right;
-            font-weight: 700;
-            line-height: 1.2;
+            font-weight: 600;
+            line-height: 1.4;
         }
 
         .maxim-registration input:not([type='radio']),
         .maxim-registration select {
             width: 100%;
             min-width: 0;
-            height: 26px;
-            padding: 1px 5px;
+            min-height: 36px;
+            padding: 6px 10px;
             border: 1px solid var(--field);
             border-radius: 3px;
             background-color: var(--surface);
             color: var(--ink);
             font: inherit;
-            line-height: 1.2;
+            line-height: 1.4;
         }
 
         .maxim-registration select { padding-right: 1.25rem; }
@@ -134,15 +111,20 @@
             vertical-align: baseline;
         }
 
-        .maxim-registration .maxim-registration-phone { max-width: 336px; }
         .maxim-registration .maxim-registration-choice {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
-            justify-content: center;
-            gap: 4px 10px;
-            font-size: 13px;
-            min-height: 26px;
+            justify-content: flex-start;
+            gap: 4px 12px;
+            font-size: var(--panel-text-caption);
+        }
+
+        .maxim-registration-choice label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 36px;
         }
 
         .maxim-registration hr {
@@ -158,8 +140,6 @@
             gap: 4px 8px;
         }
 
-        .maxim-registration-document .maxim-registration-choice { justify-content: center; }
-        .maxim-registration-document .maxim-registration-choice label:last-child { flex-basis: 100%; text-align: center; }
         .maxim-registration-document .nid { color: #2467ab; }
         .maxim-registration-document .passport { color: #398447; }
         .maxim-registration-document .other { color: #ad413d; }
@@ -168,7 +148,7 @@
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto;
             align-items: start;
-            gap: clamp(8px, 3vw, 44px);
+            gap: 8px;
         }
 
         .maxim-registration-button {
@@ -190,8 +170,8 @@
         .maxim-registration-area-button {
             display: grid;
             place-items: center;
-            width: 32px;
-            height: 33px;
+            width: 36px;
+            height: 36px;
             background: #c93e46;
             border-radius: 4px;
             color: #fff;
@@ -203,16 +183,17 @@
 
         .maxim-registration-skip {
             display: block;
-            margin: -20px 0 18px auto;
+            margin: 0 0 16px auto;
             background: #ffca45;
             color: #212529;
         }
 
         .maxim-registration-skip:hover { background: #ebae16; }
-        .maxim-registration-device { margin-top: 48px; }
         .maxim-registration-cables {
-            max-width: 484px;
-            margin: 15px 8px 24px;
+            width: 100%;
+            max-width: 480px;
+            table-layout: fixed;
+            margin: 16px auto 24px;
         }
 
         .maxim-registration-cables thead th {
@@ -228,34 +209,34 @@
         .maxim-registration-error { margin: 0 0 14px; padding: 6px 10px; color: #a2212d; background: #fff1f2; font-size: 14px; }
         .maxim-registration-billing-cycle { padding-top: 16px; }
 
-        @media (min-width: 1024px) {
-            body:has(.maxim-customer-create) .fi-layout { --sidebar-width: 250px; }
-            .maxim-registration-main-fields { transform: translateX(-24px); }
-            .maxim-registration-narrow-fields { transform: translateX(-25px); }
-        }
-
-        @media (max-width: 900px) {
-            .maxim-registration-pair { column-gap: 16px; }
-            .maxim-registration-row { column-gap: 12px; }
-            .maxim-registration-group { margin-inline: 0; }
-        }
-
         @media (max-width: 760px) {
-            .maxim-customer-create > section { padding-top: 23px; }
-            .maxim-registration-device { margin-top: 0; }
-            .maxim-registration-pair { grid-template-columns: minmax(0, 1fr); }
-            .maxim-registration .maxim-registration-row { grid-template-columns: 34% minmax(0, 1fr); }
-            .maxim-registration-document { grid-template-columns: minmax(0, 1fr); }
-            .maxim-registration-cables { margin-inline: 0; font-size: 13px; }
+            .maxim-registration :is(.maxim-registration-pair, .maxim-registration-row, .maxim-registration-document) {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .maxim-registration :is(.maxim-registration-group, hr) { margin-inline: 0; }
+            .maxim-registration-label { text-align: start; }
+
+            .maxim-registration :is(input:not([type='radio']), select) {
+                min-height: 44px;
+                font-size: 1rem;
+            }
+
+            .maxim-registration :is(.maxim-registration-button, .maxim-registration-area-button, .maxim-registration-choice label) {
+                min-height: 44px;
+            }
+
+            .maxim-registration-area-button { width: 44px; }
+            .maxim-registration-next .maxim-registration-button { width: 100%; }
+            .maxim-registration-cables input:not([type='radio']) { padding-inline: 4px; }
         }
     </style>
 
     @if ($registrationStep === 1)
         <div class="maxim-registration" wire:key="customer-profile">
             <form wire:submit="nextCustomerStep">
+                <h1>Create Customer</h1>
                 <div class="maxim-registration-pane">
-                    <h1>Create Customer</h1>
-
                     @if ($errors->any())
                         <ul class="maxim-registration-error" role="alert">
                             @foreach ($errors->unique() as $message)
@@ -276,7 +257,7 @@
                             <div class="maxim-registration-row">
                                 <label class="maxim-registration-label" for="create-customer-{{ $field }}">{{ $label }}</label>
                                 <input id="create-customer-{{ $field }}" type="{{ $type }}" wire:model="registration.{{ $field }}"
-                                    maxlength="{{ $length }}" @required($required) @class(['maxim-registration-phone' => $field === 'phone'])
+                                    maxlength="{{ $length }}" @required($required)
                                     @if ($field === 'customer_id') value="{{ $registration['customer_id'] ?? '' }}" inputmode="numeric" pattern="[0-9]+" @endif
                                     autocomplete="{{ $type === 'password' ? 'new-password' : 'off' }}" @if ($field === 'name') autofocus @endif>
                             </div>
@@ -400,8 +381,8 @@
         </div>
     @elseif ($registrationStep === 2)
         <form wire:submit="nextDeviceStep" class="maxim-registration maxim-registration-narrow maxim-registration-device" wire:key="customer-device">
+            <h1>Device &amp; Link Info</h1>
             <div class="maxim-registration-pane">
-                <h1>Device &amp; Link Info</h1>
                 <button type="button" class="maxim-registration-button maxim-registration-skip" wire:click="nextDeviceStep(true)" wire:loading.attr="disabled">Skip</button>
 
                 @if ($errors->any())
@@ -482,9 +463,8 @@
         </form>
     @else
         <form wire:submit="finishRegistration" class="maxim-registration maxim-registration-narrow" wire:key="customer-plan">
+            <h1>Package &amp; Billing Cycle</h1>
             <div class="maxim-registration-pane">
-                <h1>Package &amp; Billing Cycle</h1>
-
                 @if ($errors->any())
                     <ul class="maxim-registration-error" role="alert">
                         @foreach ($errors->unique() as $message)

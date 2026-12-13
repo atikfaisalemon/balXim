@@ -28,13 +28,15 @@
         --maxim-red: #dc3545;
         --maxim-bg-gray: #f4f6f9;
         --maxim-border: #dee2e6;
+        --panel-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans Bengali", "Nirmala UI", "Kohinoor Bangla", Vrinda, sans-serif;
         --panel-text-caption: 0.8125rem;
         --panel-text-body: 0.9375rem;
-        --panel-text-title: clamp(1.625rem, 1.3rem + 1.25vw, 2.125rem);
+        --panel-text-title: clamp(1.5rem, 1.25rem + 0.75vw, 2rem);
+        --panel-table-header: #0e6877;
     }
 
     body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol" !important;
+        font-family: var(--panel-font) !important;
         background-color: var(--maxim-bg-gray) !important;
         color: #212529;
     }
@@ -45,7 +47,7 @@
         background-color: var(--maxim-dark) !important;
         border-bottom: 1px solid #343a40 !important;
         box-shadow: 0 2px 4px rgba(0,0,0,0.12) !important;
-        height: 58px !important;
+        height: 64px !important;
     }
 
     .fi-topbar nav {
@@ -501,15 +503,9 @@
     main.fi-main,
     .fi-main {
         background-color: var(--maxim-bg-gray) !important;
-        min-height: calc(100vh - 58px) !important;
-        padding-top: 14px !important;
-    }
-
-    @media (min-width: 1024px) {
-        .fi-main:has(> .fi-resource-list-records-page.fi-resource-subscribers) {
-            margin-inline-start: 0;
-            padding-inline-start: 0;
-        }
+        min-height: calc(100vh - 64px) !important;
+        padding-top: 16px !important;
+        padding-inline: clamp(16px, 2.25vw, 32px) !important;
     }
 
     /* ==========================================
@@ -523,16 +519,16 @@
         background-color: #ffffff !important;
     }
 
-    /* Table Header: Solid Teal (#17a2b8) with bold white text */
+    /* Keep table labels readable at caption size. */
     .fi-ta-header-cell,
     table thead th,
     .fi-ta-table thead tr th {
-        background-color: var(--maxim-cyan) !important;
+        background-color: var(--panel-table-header) !important;
         color: #ffffff !important;
         font-weight: 700 !important;
-        text-transform: uppercase !important;
+        text-transform: none !important;
         font-size: var(--panel-text-caption) !important;
-        letter-spacing: 0.3px !important;
+        letter-spacing: normal !important;
         border: 1px solid var(--maxim-cyan-dark) !important;
         padding: 9px 8px !important;
     }
@@ -543,6 +539,10 @@
         color: #ffffff !important;
         stroke: #ffffff !important;
         font-weight: 700 !important;
+    }
+
+    .fi-ta-header-cell .fi-ta-header-cell-label {
+        font-size: inherit;
     }
 
     .fi-ta-header-cell button:hover {
@@ -568,6 +568,135 @@
         color: #2d3748 !important;
     }
 
+    .responsive-table-columns {
+        display: none;
+    }
+
+    .fi-ta:has(.responsive-table-columns) :is(.fi-ta-cell, .fi-ta-actions-header-cell) {
+        padding: 0 8px !important;
+    }
+
+    .fi-ta:has(.responsive-table-columns) .fi-ta-cell :is(.fi-ta-text, .fi-ta-icon) {
+        padding: 8px 0;
+    }
+
+    .fi-ta:has(.responsive-table-columns) .fi-ta-actions-cell > div {
+        padding: 4px 0;
+    }
+
+    .fi-ta:has(.responsive-table-columns) .fi-ta-actions-cell .fi-dropdown-trigger > button {
+        min-width: 36px;
+        min-height: 36px;
+        margin: 0;
+    }
+
+    .fi-ta-cell.responsive-table-primary {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .fi-ta-cell.responsive-table-identity .fi-ta-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .fi-ta-cell.responsive-table-identity .fi-ta-text-item-label {
+        min-width: 0;
+    }
+
+    .fi-ta:has(.responsive-table-columns) .responsive-table-identity {
+        min-width: 9rem;
+    }
+
+    @media (min-width: 768px) {
+        .fi-ta:has(.responsive-table-columns) .fi-ta-table tbody tr {
+            background-color: #fff;
+        }
+
+        .fi-ta:has(.responsive-table-columns) :is(.responsive-table-identity, .fi-ta-actions-cell, .fi-ta-actions-header-cell) {
+            position: sticky;
+            z-index: 1;
+        }
+
+        .fi-ta:has(.responsive-table-columns) .responsive-table-identity {
+            inset-inline-start: 0;
+        }
+
+        .fi-ta:has(.responsive-table-columns) :is(.fi-ta-actions-cell, .fi-ta-actions-header-cell) {
+            inset-inline-end: 0;
+        }
+
+        .fi-ta:has(.responsive-table-columns) :is(.fi-ta-cell.responsive-table-identity, .fi-ta-actions-cell) {
+            background-color: inherit;
+        }
+    }
+
+    @media (max-width: 767px) {
+        .responsive-table-columns {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 44px;
+            padding: 8px 16px;
+            font-size: var(--panel-text-caption);
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .fi-ta:has(.responsive-table-columns):not(:has(.responsive-table-columns input:checked)) .fi-ta-table :is(
+            .fi-ta-header-cell:not(.responsive-table-identity, .responsive-table-primary),
+            .fi-ta-cell:not(.responsive-table-identity, .responsive-table-primary, .fi-ta-selection-cell, .fi-ta-actions-cell, [colspan]),
+            .fi-ta-summary-header-row,
+            .fi-ta-summary-row
+        ) {
+            display: none;
+        }
+
+        .fi-ta:has(.responsive-table-columns):not(:has(.responsive-table-columns input:checked)) .fi-ta-table {
+            table-layout: fixed;
+        }
+
+        .fi-ta:has(.responsive-table-columns):not(:has(.responsive-table-columns input:checked)) th.responsive-table-identity {
+            width: auto !important;
+            min-width: 0;
+        }
+
+        .fi-ta:has(.responsive-table-columns) .fi-ta-table .fi-ta-selection-cell {
+            width: 36px;
+            padding-inline: 4px !important;
+        }
+
+        .fi-ta:has(.responsive-table-columns) .fi-ta-selection-cell > div {
+            padding: 0;
+        }
+
+        .fi-ta:has(.responsive-table-columns) .fi-ta-actions-header-cell {
+            width: 48px;
+        }
+
+        .fi-ta:has(.responsive-table-columns) .fi-ta-actions-cell {
+            padding-inline: 2px !important;
+        }
+
+        .fi-ta:has(.responsive-table-columns) th.responsive-table-primary {
+            width: 5rem;
+        }
+
+        .fi-ta:has(.responsive-table-columns) th.responsive-table-amount {
+            width: 6rem;
+        }
+
+        .fi-ta-cell.responsive-table-primary :is(.fi-ta-text, .fi-ta-text-item-label) {
+            min-width: 0;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
+
+        .fi-ta:has(.responsive-table-columns) .fi-ta-actions-cell .fi-dropdown-trigger > button {
+            min-width: 44px;
+            min-height: 44px;
+        }
+    }
+
     /* Buttons - maXim style */
     .fi-btn {
         border-radius: 3px !important;
@@ -575,8 +704,8 @@
 
     .fi-btn-primary,
     .fi-btn[type="submit"] {
-        background-color: var(--maxim-cyan) !important;
-        border-color: var(--maxim-cyan-dark) !important;
+        background-color: var(--panel-table-header) !important;
+        border-color: var(--panel-table-header) !important;
         color: #ffffff !important;
         font-weight: 600 !important;
         border-radius: 3px !important;
@@ -585,7 +714,7 @@
 
     .fi-btn-primary:hover,
     .fi-btn[type="submit"]:hover {
-        background-color: var(--maxim-cyan-dark) !important;
+        background-color: #095462 !important;
     }
 
     .fi-btn-success {
@@ -826,14 +955,12 @@
     .fi-page > section {
         padding-top: 4px !important;
         padding-bottom: 16px !important;
-        row-gap: 10px !important;
-        gap: 10px !important;
+        gap: 16px !important;
     }
 
     /* Compact Header Container */
     .fi-header {
-        gap: 6px !important;
-        row-gap: 6px !important;
+        gap: 8px 16px !important;
         margin-bottom: 0 !important;
         padding: 0 !important;
     }
@@ -918,23 +1045,26 @@
         align-self: center !important;
     }
 
+    .dark .fi-header-heading {
+        color: #f3f4f6 !important;
+    }
+
     .fi-header .fi-ac,
     .fi-header-actions {
-        gap: 5px !important;
-        row-gap: 5px !important;
+        gap: 8px !important;
         align-items: center !important;
     }
 
     /* Header Action Buttons - Small, Sleek & Compact */
     .fi-header .fi-btn {
-        padding: 4px 9px !important;
-        min-height: 2rem !important;
+        padding: 6px 12px !important;
+        min-height: 2.25rem !important;
         height: auto !important;
         font-size: var(--panel-text-caption) !important;
         font-weight: 600 !important;
         line-height: 1.35 !important;
         border-radius: 3px !important;
-        gap: 4.5px !important;
+        gap: 6px !important;
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
         white-space: nowrap !important;
         letter-spacing: 0.1px !important;
@@ -997,11 +1127,10 @@
     .maxim-top-actions {
         display: flex;
         align-items: center;
-        gap: 12px;
-        margin-right: 14px;
+        gap: 4px;
     }
 
-    @media (max-width: 991px) {
+    @media (max-width: 1023px) {
         .maxim-top-actions {
             display: none !important;
         }
@@ -1015,6 +1144,8 @@
         font-size: 15px;
         text-decoration: none;
         padding: 5px 6px;
+        min-width: 32px;
+        min-height: 36px;
         border-radius: 3px;
         transition: color 0.15s, background-color 0.15s;
     }
@@ -1140,12 +1271,6 @@
     .maxim-search-suggestions a:is(:hover, :focus-visible) {
         background: #0069d9;
         color: #fff;
-    }
-
-    .fi-dashboard-page:has(.signal-dashboard) .fi-header-heading {
-        font-family: inherit;
-        font-size: 18px !important;
-        letter-spacing: -0.2px;
     }
 
     .signal-dashboard-grid {
@@ -1668,7 +1793,8 @@
 
     @media screen and (max-width: 639px) {
         .fi-topbar > nav:has(> .fi-topbar-open-sidebar-btn) {
-            padding-left: 0 !important;
+            gap: 8px;
+            padding-inline: 16px !important;
         }
 
         .fi-topbar > nav > :is(.fi-topbar-open-sidebar-btn, .fi-topbar-close-sidebar-btn) {
@@ -1676,6 +1802,22 @@
             flex: none;
             width: 2.75rem;
             height: 2.75rem;
+            margin: 0;
+        }
+
+        .fi-topbar .fi-user-menu button {
+            display: grid;
+            width: 2.75rem;
+            height: 2.75rem;
+            place-items: center;
+        }
+
+        .fi-header > div:last-child {
+            align-self: flex-start !important;
+        }
+
+        .fi-header :is(.fi-btn, .fi-icon-btn) {
+            min-height: 2.75rem !important;
         }
 
         .mobile-only {
@@ -1934,16 +2076,12 @@
             flex-wrap: wrap;
         }
 
-        .fi-main:has(> .fi-resource-subscribers .customer-list) {
-            padding-inline: 0.5rem !important;
-        }
-
         .customer-list .customer-list-table {
             --customer-row-height: 2.25rem;
             --customer-header-height: 2.25rem;
             overflow: visible !important;
             border-radius: 0.5rem !important;
-            scroll-margin-top: 58px;
+            scroll-margin-top: 64px;
         }
 
         .customer-list-table #customer_table {
@@ -1962,7 +2100,7 @@
 
         #customer_table thead {
             position: sticky;
-            top: 58px;
+            top: 64px;
             z-index: 1;
         }
 
@@ -2103,12 +2241,19 @@
             position: sticky;
             left: 0;
             z-index: 1;
-            min-width: 6.75rem;
-            max-width: 8rem;
-            white-space: normal !important;
+            min-width: 8rem;
+            max-width: 10rem;
             background: inherit;
-            overflow-wrap: anywhere;
             box-shadow: 2px 0 3px #0002;
+        }
+
+        #maxim_matrix_table thead tr > :first-child {
+            white-space: nowrap !important;
+        }
+
+        #maxim_matrix_table tbody tr > :first-child a {
+            white-space: normal;
+            overflow-wrap: anywhere;
         }
 
         .zone-customer-summary .fi-ta-table tr > :nth-child(2) {
