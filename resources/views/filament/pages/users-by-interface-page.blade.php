@@ -63,7 +63,7 @@
                                 <td class="py-3 font-mono font-bold text-indigo-600 dark:text-indigo-400">{{ $iface['name'] }}</td>
                                 <td class="py-3 text-xs"><span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 font-mono">{{ $iface['type'] }}</span></td>
                                 <td class="py-3 text-gray-600 dark:text-gray-300 text-xs">{{ $iface['description'] }}</td>
-                                <td class="py-3 text-center font-bold text-emerald-600">{{ $iface['users'] }} Users</td>
+                                <td class="py-3 text-center font-bold text-emerald-600">{{ $iface['users'] }} {{ \Illuminate\Support\Str::plural('User', $iface['users']) }}</td>
                                 <td class="py-3 font-mono text-xs font-semibold">{{ $iface['bandwidth'] }}</td>
                                 <td class="py-3">
                                     <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300">

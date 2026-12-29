@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 
 class Payment extends Model
 {
+    public ?int $targetCashBankAccountId = null;
+
     protected $fillable = [
         'invoice_id',
         'subscriber_id',

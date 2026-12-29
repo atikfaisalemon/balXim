@@ -10,6 +10,7 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
 class BillingCycleResource extends Resource
@@ -28,7 +29,27 @@ class BillingCycleResource extends Resource
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('billing_cycle') || $user?->hasActionPermission('change_billing_cycle')) ?? false;
+        return (bool) ($user?->isMainPop() && ($user->hasMenuPermission('billing_cycle') || $user->hasActionPermission('change_billing_cycle')));
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function canEdit(Model $record): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function canDelete(Model $record): bool
+    {
+        return static::canViewAny();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canViewAny();
     }
 
     public static function form(Form $form): Form

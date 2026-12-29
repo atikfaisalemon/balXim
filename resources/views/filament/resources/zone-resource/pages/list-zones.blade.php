@@ -8,35 +8,177 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
     <style>
+        .maxim-zones-page {
+            background-color: #ffffff;
+            padding: 14px 18px 22px;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            font-size: 13.5px;
+            color: #212529;
+        }
+        .maxim-zones-top-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 14px 36px;
+            padding: 6px 0 18px;
+        }
+        .maxim-zones-top-icon {
+            color: #007bff !important;
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 2px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            text-decoration: none;
+            transition: transform 0.12s ease, opacity 0.12s ease;
+        }
+        .maxim-zones-top-icon:hover {
+            transform: scale(1.1);
+            opacity: 0.85;
+        }
+        .maxim-zones-status-select {
+            height: 30px;
+            padding: 2px 10px;
+            font-size: 13.5px;
+            color: #212529;
+            background-color: #ffffff;
+            border: 1px solid #ced4da;
+            border-radius: 3px;
+        }
+        .maxim-dt-export-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+        .maxim-dt-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            height: 30px;
+            padding: 0 14px;
+            font-size: 13px;
+            font-weight: 400;
+            color: #000000 !important;
+            text-decoration: none;
+            border: 1px solid #999999;
+            border-radius: 2px;
+            background: linear-gradient(to bottom, #ffffff 0%, #e9e9e9 100%);
+            cursor: pointer;
+        }
+        .maxim-dt-btn:hover {
+            border-color: #666666;
+            background: linear-gradient(to bottom, #ffffff 0%, #dcdcdc 100%);
+        }
+        .maxim-dt-controls-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+            font-size: 13.5px;
+            color: #333333;
+        }
+        .maxim-dt-controls-row select {
+            height: 28px;
+            padding: 2px 8px;
+            border: 1px solid #aaaaaa;
+            border-radius: 3px;
+            font-size: 13px;
+            background-color: #ffffff;
+            margin: 0 4px;
+        }
+        .maxim-dt-controls-row input[type="search"] {
+            height: 28px;
+            width: 210px;
+            padding: 3px 8px;
+            border: 1px solid #aaaaaa;
+            border-radius: 3px;
+            font-size: 13px;
+            background-color: #ffffff;
+            margin-left: 6px;
+        }
         .maxim-table {
             width: 100%;
             border-collapse: collapse;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            font-size: var(--panel-text-body);
+            font-size: 13.5px;
+            line-height: 1.5;
             color: #212529;
         }
         .maxim-table th, .maxim-table td {
             border: 1px solid #dee2e6;
-            padding: 6px 8px;
-            vertical-align: middle;
+            padding: 12px 10px;
+            vertical-align: top;
         }
         .maxim-table tbody tr:nth-of-type(odd) {
-            background-color: rgba(0, 0, 0, .02);
+            background-color: rgba(0, 0, 0, 0.05);
+        }
+        .maxim-table tbody tr:nth-of-type(even) {
+            background-color: #ffffff;
         }
         .maxim-table tbody tr:hover {
-            background-color: rgba(0, 123, 255, .04);
+            background-color: rgba(0, 0, 0, 0.075);
         }
         .maxim-thead-info {
             background-color: #17a2b8 !important;
-            color: #ffffff !important;
+            color: #212529 !important;
             font-weight: 700;
-            text-align: center;
+            text-align: left;
         }
         .maxim-thead-info th {
-            color: #ffffff !important;
-            border-color: #138496;
-            padding: 8px 6px;
-            white-space: nowrap;
+            background-color: #17a2b8 !important;
+            color: #212529 !important;
+            border: 1px solid #dee2e6;
+            padding: 12px 10px;
+            font-weight: 700;
+            vertical-align: bottom;
+            text-align: left;
+        }
+        .maxim-zones-footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-top: 12px;
+            font-size: 13.5px;
+            color: #333333;
+        }
+        .maxim-dt-paginate {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .maxim-dt-page-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 30px;
+            height: 30px;
+            padding: 0 10px;
+            font-size: 13px;
+            color: #333333;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 2px;
+            cursor: pointer;
+        }
+        .maxim-dt-page-btn.active {
+            border-color: #979797;
+            background: linear-gradient(to bottom, #ffffff 0%, #dcdcdc 100%);
+            font-weight: 600;
+        }
+        .maxim-dt-page-btn:disabled {
+            color: #777777;
+            cursor: default;
         }
         .maxim-table.reseller-rate-table thead th {
             background-color: #f6d47e !important;
@@ -214,168 +356,149 @@
         $canManageZones = \App\Filament\Resources\ZoneResource::canCreate();
     @endphp
 
-    <div class="flex flex-col gap-y-3 font-sans text-xs">
-        <h1 class="text-lg font-semibold">List ZONE</h1>
-
-        <div class="rounded-lg border border-gray-200 bg-white p-3 dark:border-gray-800 dark:bg-gray-900">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-
-                <div class="flex flex-wrap items-center gap-2.5">
-                    @if ($canManageZones)
-                        <button
-                            type="button"
-                            wire:click="$toggle('showSendSms')"
-                            class="btn-maxim-info cursor-pointer"
-                            aria-controls="zone-sms-tools"
-                            aria-expanded="{{ $showSendSms ? 'true' : 'false' }}"
-                        >
-                            <i class="fa fa-sms"></i> Send SMS
-                            @if(count($selectedZoneIds) > 0)
-                                <span class="bg-white text-cyan-800 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
-                                    {{ count($selectedZoneIds) }}
-                                </span>
-                            @endif
-                        </button>
-
-                        <button
-                            type="button"
-                            wire:click="openModal(0, 'chequeReport')"
-                            class="btn-maxim-action p-1"
-                            style="color: #17a2b8;"
-                            title="Cheque Report"
-                            aria-label="Cheque Report"
-                        >
-                            <i class="fas fa-money-check-alt fa-2x"></i>
-                        </button>
-
-                        <button
-                            type="button"
-                            wire:click="openModal(0, 'settingsReport')"
-                            class="btn-maxim-action p-1"
-                            style="color: #495057;"
-                            title="Settings Report"
-                            aria-label="Settings Report"
-                        >
-                            <i class="fas fa-cog fa-2x"></i>
-                        </button>
+    <div class="maxim-zones-page">
+        {{-- Centered maXim Top Toolbar (no heading, exact icon & status spacing) --}}
+        <div class="maxim-zones-top-toolbar">
+            @if ($canManageZones)
+                <button
+                    type="button"
+                    wire:click="$toggle('showSendSms')"
+                    class="btn-maxim-info cursor-pointer"
+                    style="padding: 5px 12px; font-size: 13.5px; font-weight: 500; border-radius: 3px;"
+                    aria-controls="zone-sms-tools"
+                    aria-expanded="{{ $showSendSms ? 'true' : 'false' }}"
+                >
+                    Send SMS
+                    @if(count($selectedZoneIds) > 0)
+                        <span class="bg-white text-cyan-800 text-[10px] font-extrabold px-1.5 py-0.2 rounded-full">
+                            {{ count($selectedZoneIds) }}
+                        </span>
                     @endif
+                </button>
 
-                    <a
-                        href="{{ route('zones.export-csv') }}"
-                        target="_blank"
-                        class="btn-maxim-action p-1"
-                        style="color: #17a2b8;"
-                        title="Download List (CSV)"
-                        aria-label="Download complete Zone list (CSV)"
-                    >
-                        <i class="fas fa-download fa-2x"></i>
-                    </a>
-                </div>
+                <button
+                    type="button"
+                    wire:click="openModal(0, 'chequeReport')"
+                    class="maxim-zones-top-icon"
+                    title="Cheque Report"
+                    aria-label="Cheque Report"
+                >
+                    <i class="fas fa-money-check-alt fa-2x"></i>
+                </button>
 
-                <div class="flex flex-wrap items-center gap-2">
-                    <label for="zone-status-filter" class="text-xs font-semibold text-gray-700 dark:text-gray-300">Status</label>
-                    <select
-                        id="zone-status-filter"
-                        wire:model.live="statusFilter"
-                        class="text-xs rounded border border-gray-300 dark:border-gray-700 dark:bg-gray-800 py-1 px-2.5 font-bold text-gray-800 dark:text-gray-200"
-                    >
-                        <option value="active">Active</option>
-                        <option value="inactive">Inactive</option>
-                        <option value="all">All</option>
-                    </select>
-                </div>
-
-            </div>
-
-            @if($canManageZones && $showSendSms)
-                <div id="zone-sms-tools" class="mt-3 space-y-2.5 rounded border-t border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-800/60">
-                    <div class="flex items-center justify-between">
-                        <label class="flex items-center gap-2 font-bold text-gray-800 dark:text-gray-200 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                wire:click="toggleAllSelection($event.target.checked)"
-                                @checked(count($selectedZoneIds) > 0 && count($selectedZoneIds) === $zones->count())
-                                class="rounded text-cyan-600"
-                            />
-                            <span>Select ALL Visible Zones ({{ count($selectedZoneIds) }} Selected)</span>
-                        </label>
-
-                        <div class="flex items-center gap-3">
-                            {{ $this->getAction('sendSms') }}
-                            <button type="button" wire:click="$set('showSendSms', false)" aria-label="Close SMS tools" class="text-sm text-gray-400 hover:text-gray-600">
-                                <i class="fa fa-times" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-12 gap-2 items-center">
-                        <label class="col-span-12 sm:col-span-2 font-bold text-gray-700 dark:text-gray-300">Message :</label>
-                        <div class="col-span-12 sm:col-span-7">
-                            <textarea
-                                wire:model="smsMessage"
-                                rows="2"
-                                maxlength="1000"
-                                placeholder="Write message to zone operators..."
-                                class="w-full text-xs rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-900 p-2 font-sans"
-                            ></textarea>
-                        </div>
-                        <div class="col-span-12 sm:col-span-3 text-[11px] text-gray-600 dark:text-gray-400 space-y-1">
-                            <div class="font-bold">Keywords:</div>
-                            <div class="flex flex-wrap gap-1">
-                                <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#USERNAME#')">#USERNAME#</span>
-                                <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#DUE_DATE#')">#DUE_DATE#</span>
-                                <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#DUE#')">#DUE#</span>
-                                <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#BALANCE#')">#BALANCE#</span>
-                                <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#CUSTOMER_ID#')">#CUSTOMER_ID#</span>
-                            </div>
-                            <button
-                                type="button"
-                                wire:click="sendBulkSms"
-                                class="mt-1 px-4 py-1 text-xs font-bold text-white bg-green-600 hover:bg-green-700 rounded shadow-xs transition"
-                            >
-                                Submit SMS
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                <button
+                    type="button"
+                    wire:click="openModal(0, 'settingsReport')"
+                    class="maxim-zones-top-icon"
+                    title="Settings Report"
+                    aria-label="Settings Report"
+                >
+                    <i class="fas fa-cog fa-2x"></i>
+                </button>
             @endif
+
+            <a
+                href="{{ route('zones.export-csv') }}"
+                target="_blank"
+                class="maxim-zones-top-icon"
+                title="Download List (CSV)"
+                aria-label="Download complete Zone list (CSV)"
+            >
+                <i class="fas fa-download fa-2x"></i>
+            </a>
+
+            <select
+                id="zone-status-filter"
+                aria-label="Status"
+                wire:model.live="statusFilter"
+                class="maxim-zones-status-select"
+            >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="all">All</option>
+            </select>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-3 px-1">
-            <div class="flex flex-wrap items-center gap-2">
-                <a
-                    href="{{ route('zones.export-xlsx', $exportFilters) }}"
-                    class="px-2.5 py-1 text-[11px] font-semibold text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded hover:bg-gray-50 shadow-2xs"
-                >
-                    Excel
-                </a>
-                <a
-                    href="{{ route('zones.export-csv', $exportFilters) }}"
-                    class="px-2.5 py-1 text-[11px] font-semibold text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded hover:bg-gray-50 shadow-2xs"
-                >
-                    CSV
-                </a>
-                <label class="flex items-center gap-1 text-gray-600 dark:text-gray-400">
-                    Show
-                    <select wire:model.live="perPage" class="rounded border border-gray-300 px-2 py-0.5 text-xs dark:border-gray-700 dark:bg-gray-800">
-                        <option value="10">10</option>
-                        <option value="25">25</option>
-                        <option value="50">50</option>
-                        <option value="100">100</option>
-                    </select>
-                    entries
-                </label>
-            </div>
+        @if($canManageZones && $showSendSms)
+            <div id="zone-sms-tools" class="mb-4 space-y-2.5 rounded border border-gray-200 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-800/60">
+                <div class="flex items-center justify-between">
+                    <label class="flex items-center gap-2 font-bold text-gray-800 dark:text-gray-200 cursor-pointer">
+                        <input
+                            type="checkbox"
+                            wire:click="toggleAllSelection($event.target.checked)"
+                            @checked(count($selectedZoneIds) > 0 && count($selectedZoneIds) === $zones->count())
+                            class="rounded text-cyan-600"
+                        />
+                        <span>Select ALL Visible Zones ({{ count($selectedZoneIds) }} Selected)</span>
+                    </label>
 
-            <label class="flex items-center gap-2 text-gray-700 dark:text-gray-300">
-                Search
-                <input type="search" wire:model.live.debounce.300ms="search" maxlength="255"
-                    class="w-44 rounded border border-gray-300 px-2.5 py-1 text-xs dark:border-gray-700 dark:bg-gray-800 md:w-56" />
+                    <div class="flex items-center gap-3">
+                        {{ $this->getAction('sendSms') }}
+                        <button type="button" wire:click="$set('showSendSms', false)" aria-label="Close SMS tools" class="text-sm text-gray-400 hover:text-gray-600">
+                            <i class="fa fa-times" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-12 gap-2 items-center">
+                    <label class="col-span-12 sm:col-span-2 font-bold text-gray-700 dark:text-gray-300">Message :</label>
+                    <div class="col-span-12 sm:col-span-7">
+                        <textarea
+                            wire:model="smsMessage"
+                            rows="2"
+                            maxlength="1000"
+                            placeholder="Write message to zone operators..."
+                            class="w-full text-xs rounded border border-gray-300 dark:border-gray-600 dark:bg-gray-900 p-2 font-sans"
+                        ></textarea>
+                    </div>
+                    <div class="col-span-12 sm:col-span-3 text-[11px] text-gray-600 dark:text-gray-400 space-y-1">
+                        <div class="font-bold">Keywords:</div>
+                        <div class="flex flex-wrap gap-1">
+                            <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#USERNAME#')">#USERNAME#</span>
+                            <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#DUE_DATE#')">#DUE_DATE#</span>
+                            <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#DUE#')">#DUE#</span>
+                            <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#BALANCE#')">#BALANCE#</span>
+                            <span class="bg-gray-200 dark:bg-gray-700 px-1 py-0.5 rounded cursor-pointer hover:bg-cyan-200" title="Click to insert" onclick="navigator.clipboard.writeText('#CUSTOMER_ID#')">#CUSTOMER_ID#</span>
+                        </div>
+                        <button
+                            type="button"
+                            wire:click="sendBulkSms"
+                            class="mt-1 px-4 py-1 text-xs font-bold text-white bg-green-600 hover:bg-green-700 rounded shadow-xs transition"
+                        >
+                            Submit SMS
+                        </button>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        {{-- Centered DataTables Export Buttons (Excel / CSV) --}}
+        <div class="maxim-dt-export-row">
+            <a href="{{ route('zones.export-xlsx', $exportFilters) }}" class="maxim-dt-btn">Excel</a>
+            <a href="{{ route('zones.export-csv', $exportFilters) }}" class="maxim-dt-btn">CSV</a>
+        </div>
+
+        {{-- Left: Show N entries | Right: Search --}}
+        <div class="maxim-dt-controls-row">
+            <label style="display: inline-flex; align-items: center;">
+                Show
+                <select wire:model.live="perPage">
+                    <option value="10">10</option>
+                    <option value="25">25</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+                entries
+            </label>
+
+            <label style="display: inline-flex; align-items: center;">
+                Search:
+                <input type="search" wire:model.live.debounce.300ms="search" maxlength="255" />
             </label>
         </div>
 
-        <!-- The 14-Column maXim SDT / Zone Table (CPM Replica) -->
-        <div class="overflow-x-auto bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded shadow-xs">
+        <!-- The 14-Column maXim SDT / Zone Table -->
+        <div style="width: 100%; overflow-x: auto;">
             <table class="maxim-table">
                 <thead class="maxim-thead-info">
                     <tr>
@@ -441,18 +564,19 @@
                                 </div>
                             </td>
 
-                            <!-- 3. Balance Column -->
-                            <td class="text-center whitespace-nowrap">
-                                <b class="text-sm {{ (float)$zone->balance < 0 ? 'text-red-600' : ((float)$zone->balance > 0 ? 'text-green-600' : 'text-gray-800 dark:text-gray-200') }}">
+                            <!-- 3. Balance Column (maXim right-aligned) -->
+                            <td style="text-align: right; white-space: nowrap;">
+                                <b style="font-size: 13.5px; color: {{ (float)$zone->balance < 0 ? '#dc3545' : '#212529' }};">
                                     {{ number_format((float)$zone->balance, 2) }}
                                 </b>
                                 <br>
-                                <div class="inline-flex items-center gap-1.5 mt-1">
+                                <div class="inline-flex items-center gap-2 mt-1.5">
                                     @if(Auth::user()->hasActionPermission('view_zone_payment_report'))
                                         <button
                                             type="button"
                                             wire:click="openModal({{ $zone->id }}, 'payrep')"
-                                            class="btn-maxim-action text-blue-700 dark:text-blue-400"
+                                            class="btn-maxim-action"
+                                            style="color: #007bff;"
                                             title="Payment Report"
                                         >
                                             <i class="fa fa-list-alt fa-2x-cpm"></i>
@@ -462,7 +586,8 @@
                                         <button
                                             type="button"
                                             wire:click="openModal({{ $zone->id }}, 'payment')"
-                                            class="btn-maxim-action text-green-600 dark:text-green-400"
+                                            class="btn-maxim-action"
+                                            style="color: #007bff;"
                                             title="Add Payment"
                                         >
                                             <i class="fa fa-money-bill-alt fa-2x-cpm"></i>
@@ -472,15 +597,16 @@
                             </td>
 
                             <!-- 4. OD Column -->
-                            <td class="text-center whitespace-nowrap">
-                                <div class="text-[11px] font-bold text-gray-700 dark:text-gray-300">
-                                    {{ number_format((float)$zone->overdraft_limit, 2) }}
+                            <td style="text-align: left; white-space: nowrap;">
+                                <div style="font-size: 13.5px; font-weight: 600; color: #212529;">
+                                    {{ (float)$zone->overdraft_limit > 0 ? number_format((float)$zone->overdraft_limit, 2) : '' }}
                                 </div>
-                                <div class="inline-flex items-center gap-1.5 mt-1">
+                                <div class="inline-flex items-center gap-2 mt-1.5">
                                     <button
                                         type="button"
                                         wire:click="openModal({{ $zone->id }}, 'od')"
-                                        class="btn-maxim-action text-amber-600 dark:text-amber-400"
+                                        class="btn-maxim-action"
+                                        style="color: #007bff;"
                                         title="ADD OD"
                                     >
                                         <i class="fas fa-hand-holding-usd fa-2x-cpm"></i>
@@ -488,7 +614,8 @@
                                     <button
                                         type="button"
                                         wire:click="openModal({{ $zone->id }}, 'odrep')"
-                                        class="btn-maxim-action text-blue-600 dark:text-blue-400"
+                                        class="btn-maxim-action"
+                                        style="color: #007bff;"
                                         title="OD Report"
                                     >
                                         <i class="fa fa-list-alt fa-2x-cpm"></i>
@@ -497,15 +624,16 @@
                             </td>
 
                             <!-- 5. Creation Date Column -->
-                            <td class="text-center whitespace-nowrap">
-                                <div class="text-[11px] font-medium text-gray-700 dark:text-gray-300">
+                            <td style="text-align: left; white-space: nowrap;">
+                                <div style="font-size: 13.5px; color: #212529;">
                                     {{ $zone->created_at ? $zone->created_at->format('Y-m-d') : 'N/A' }}
                                 </div>
-                                <div class="inline-flex items-center gap-1.5 mt-1">
+                                <div class="inline-flex items-center gap-2 mt-1.5">
                                     @if(\App\Filament\Resources\ZoneResource::canViewPackageRates())
                                         <a
                                             href="{{ \App\Filament\Resources\ZoneResource::getUrl('package-rates', ['record' => $zone]) }}"
-                                            class="btn-maxim-action text-cyan-600 dark:text-cyan-400"
+                                            class="btn-maxim-action"
+                                            style="color: #007bff;"
                                             title="Package & Rates"
                                             aria-label="Package & Rates for {{ $zone->name }}"
                                         >
@@ -516,7 +644,8 @@
                                         <button
                                             type="button"
                                             wire:click="openModal({{ $zone->id }}, 'billCycle')"
-                                            class="btn-maxim-action {{ $zone->allowsBillingCycleChanges() ? 'text-red-600' : 'text-gray-400' }}"
+                                            class="btn-maxim-action"
+                                            style="color: {{ $zone->allowsBillingCycleChanges() ? '#dc3545' : '#6c757d' }};"
                                             title="Add Bill Cycle, Billing Cycle Change {{ $zone->allowsBillingCycleChanges() ? 'Allowed' : 'Disallowed' }}"
                                         >
                                             <i class="fa fa-calendar-alt fa-2x-cpm"></i>
@@ -576,40 +705,52 @@
                             </td>
 
                             <!-- 8. Address Column -->
-                            <td class="text-xs">
-                                <div>
-                                    {{ $zone->address ?: 'N/A' }}
-                                    @if($zone->thana), {{ $zone->thana }} @endif
-                                    @if($zone->district), {{ $zone->district }} @endif
+                            <td style="font-size: 13px; min-width: 150px;">
+                                @php
+                                    $addrText = trim((string) ($zone->address ?: ''));
+                                    $addrParts = $addrText !== '' ? [$addrText] : [];
+                                    if ($zone->thana && ! str_contains(strtolower($addrText), strtolower($zone->thana))) {
+                                        $addrParts[] = $zone->thana;
+                                    }
+                                    if ($zone->district && ! str_contains(strtolower($addrText), strtolower($zone->district))) {
+                                        $addrParts[] = $zone->district;
+                                    }
+                                @endphp
+                                <div style="line-height: 1.45; color: #212529;">
+                                    {{ ! empty($addrParts) ? implode(', ', $addrParts) : 'N/A' }}
                                 </div>
-                                <div class="inline-flex items-center gap-2 mt-1">
+                                <div class="inline-flex items-center gap-2 mt-2">
                                     @if(\App\Filament\Resources\PopResource::canCreateForZone())
                                         <a
                                             href="{{ \App\Filament\Resources\PopResource::getUrl('zone', ['zone' => $zone]) }}"
-                                            class="btn-maxim-action text-cyan-700 dark:text-cyan-400"
+                                            class="btn-maxim-action"
+                                            style="color: #007bff;"
                                             title="Add POP"
+                                            aria-label="Add POP"
                                         >
-                                            <i class="fa fa-map-marker-alt" aria-hidden="true"></i>
-                                            Add POP
+                                            <i class="fa fa-map-marker-alt fa-lg" aria-hidden="true"></i>
                                         </a>
                                     @endif
-                                    &nbsp;
                                     <button
                                         type="button"
                                         wire:click="openModal({{ $zone->id }}, 'createTicket')"
-                                        class="btn-maxim-action text-blue-600"
+                                        class="btn-maxim-action"
+                                        style="color: #007bff;"
                                         title="Create Ticket"
+                                        aria-label="Create Ticket"
                                     >
-                                        <i class="fa fa-ticket-alt"></i>
+                                        <i class="fa fa-ticket-alt fa-lg"></i>
                                     </button>
-                                    <span class="text-gray-300">|</span>
+                                    <span style="color: #adb5bd;">|</span>
                                     <button
                                         type="button"
                                         wire:click="openModal({{ $zone->id }}, 'listTicket')"
-                                        class="btn-maxim-action text-blue-600"
+                                        class="btn-maxim-action"
+                                        style="color: #007bff;"
                                         title="List Ticket"
+                                        aria-label="List Ticket"
                                     >
-                                        <i class="fa fa-indent"></i>
+                                        <i class="fa fa-indent fa-lg"></i>
                                     </button>
                                 </div>
                             </td>
@@ -620,25 +761,21 @@
                             </td>
 
                             <!-- 10. Status Column -->
-                            <td class="text-center whitespace-nowrap">
-                                <b class="{{ $zone->status === 'active' ? 'text-green-600' : 'text-red-600' }}">
-                                    {{ ucfirst($zone->status) }}
-                                </b>
+                            <td style="text-align: left; white-space: nowrap;">
+                                <b style="color: #212529;">{{ ucfirst($zone->status) }}</b>
                                 <br>
                                 <button
                                     type="button"
                                     wire:click="openModal({{ $zone->id }}, 'lock')"
-                                    class="px-2 py-0.5 text-[11px] font-medium rounded border mt-1 shadow-2xs transition cursor-pointer {{ $zone->status === 'active' ? 'border-red-300 text-red-600 hover:bg-red-50' : 'border-green-300 text-green-600 hover:bg-green-50' }}"
+                                    style="margin-top: 6px; padding: 3px 9px; font-size: 12.5px; color: #212529; background: #f8f9fa; border: 1px solid #ced4da; border-radius: 3px; cursor: pointer;"
                                 >
                                     {{ $zone->status === 'active' ? 'Make Inactive' : 'Make Active' }}
                                 </button>
                             </td>
 
                             <!-- 11. Bill Cy Change Column -->
-                            <td class="text-center whitespace-nowrap">
-                                <span class="{{ $zone->billing_cycle_change_allowed ? 'text-green-700 font-semibold' : 'text-gray-500' }}">
-                                    {{ $zone->billing_cycle_change_allowed ? 'Allowed' : 'Disallowed' }}
-                                </span>
+                            <td style="text-align: left; white-space: nowrap;">
+                                {{ $zone->billing_cycle_change_allowed ? 'Allowed' : 'Disallowed' }}
                             </td>
 
                             <!-- 12. Links Column (Menu Permissions, View Pass, Change Pass) -->
@@ -725,12 +862,19 @@
             </table>
         </div>
 
-        <div class="mt-2" role="status">
-            @if ($zones->hasPages())
-                {{ $zones->links() }}
-            @else
+        <div class="maxim-zones-footer" role="status">
+            <div>
                 Showing {{ $zones->firstItem() ?? 0 }} to {{ $zones->lastItem() ?? 0 }} of {{ $zones->total() }} entries
-            @endif
+            </div>
+            <div class="maxim-dt-paginate">
+                @if ($zones->hasPages())
+                    {{ $zones->links() }}
+                @else
+                    <button type="button" class="maxim-dt-page-btn" disabled>Previous</button>
+                    <button type="button" class="maxim-dt-page-btn active">1</button>
+                    <button type="button" class="maxim-dt-page-btn" disabled>Next</button>
+                @endif
+            </div>
         </div>
 
     </div>

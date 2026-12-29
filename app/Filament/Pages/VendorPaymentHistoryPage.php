@@ -28,7 +28,7 @@ class VendorPaymentHistoryPage extends Page implements HasTable
     {
         $user = Auth::user();
 
-        return ($user?->isMainPop() || $user?->hasMenuPermission('vendor')) ?? false;
+        return ($user?->isMainPop() || $user?->hasZoneMenuLinkPermission('my_payments')) ?? false;
     }
 
     public function table(Table $table): Table

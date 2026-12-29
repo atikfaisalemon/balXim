@@ -4,14 +4,17 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\PaymentResource\Pages;
 use App\Models\Payment;
+use App\Models\UserActivityLog;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class PaymentResource extends Resource
 {
@@ -204,6 +207,57 @@ class PaymentResource extends Resource
                     ->color('info')
                     ->url(fn (Payment $record): string => route('payments.print', $record))
                     ->openUrlInNewTab(),
+
+                Tables\Actions\Action::make('undoRecharge')
+                    ->label('Undo Recharge')
+                    ->icon('heroicon-o-arrow-uturn-left')
+                    ->color('danger')
+                    ->visible(fn (): bool => Auth::user()?->canUndoCustomerRecharge() ?? false)
+                    ->requiresConfirmation()
+                    ->modalHeading('Undo Recharge / Reverse Payment')
+                    ->modalDescription('This will reverse the payment amount from the subscriber balance, remove this receipt, and record an Undo Recharge audit log.')
+                    ->form([
+                        Forms\Components\Textarea::make('reason')
+                            ->label('Undo Reason / Remarks')
+                            ->required()
+                            ->placeholder('e.g. Wrong customer recharged or duplicate entry'),
+                    ])
+                    ->action(function (Payment $record, array $data): void {
+                        DB::transaction(function () use ($record, $data): void {
+                            $subscriber = $record->subscriber;
+                            $amount = (float) $record->amount;
+
+                            if ($subscriber) {
+                                $subscriber->decrement('balance', $amount);
+                            }
+
+                            UserActivityLog::create([
+                                'user_id' => Auth::id(),
+                                'subscriber_id' => $subscriber?->id,
+                                'action' => 'Undo Recharge',
+                                'module' => 'HOME / SOHO',
+                                'remarks' => sprintf(
+                                    'Undid receipt %s (৳%s). Reason: %s',
+                                    $record->receipt_number ?? ('#'.$record->id),
+                                    number_format($amount, 2),
+                                    $data['reason']
+                                ),
+                                'amount' => -$amount,
+                                'balance' => $subscriber?->fresh()?->balance,
+                                'pop_id' => $subscriber?->pop_id ?? Auth::user()?->pop_id,
+                                'ip_address' => request()->ip(),
+                                'created_at' => now(),
+                            ]);
+
+                            $record->delete();
+                        });
+
+                        Notification::make()
+                            ->title('Recharge Undone')
+                            ->body('Payment reversed and logged in User Activity Log.')
+                            ->success()
+                            ->send();
+                    }),
 
                 Tables\Actions\ViewAction::make(),
                 Tables\Actions\EditAction::make(),

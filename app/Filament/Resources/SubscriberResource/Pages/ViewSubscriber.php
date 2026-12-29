@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SubscriberResource\Pages;
 
+use App\Filament\Resources\PaymentResource;
 use App\Filament\Resources\SubscriberResource;
 use App\Models\CashBankAccount;
 use App\Models\DistributionBox;
@@ -29,6 +30,74 @@ class ViewSubscriber extends ViewRecord
     protected static string $resource = SubscriberResource::class;
 
     protected static string $view = 'filament.resources.subscriber-resource.pages.view-subscriber';
+
+    protected function isMainPanelViewingResellerCustomer(): bool
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->isMainPop()) {
+            return false;
+        }
+
+        return $this->record->zone_id !== null
+            || ($this->record->pop?->zone_id !== null);
+    }
+
+    public function executeChangeBillingCycle(
+        int $cycleDay,
+        string $paymentMethod = 'cash',
+        ?int $cashBankAccountId = null,
+        ?string $remarks = null,
+    ): void {
+        abort_unless(SubscriberResource::canChangeBillingCycle(), 403);
+
+        $allowedDays = array_keys(SubscriberResource::billingCycleDayOptions());
+        if (! in_array($cycleDay, $allowedDays, true)) {
+            Notification::make()
+                ->title('Invalid Billing Cycle')
+                ->body('The selected billing cycle date is not allowed for your panel.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if ($cycleDay === (int) $this->record->billing_cycle_day) {
+            Notification::make()
+                ->title('No Change')
+                ->body("Customer is already on Day of {$cycleDay}.")
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        try {
+            $newExpiry = $this->record->changeBillingCycle(
+                $this->record->billing_cycle ?? 'monthly_calendar',
+                $cycleDay,
+                $paymentMethod,
+                $cashBankAccountId,
+                $remarks,
+            );
+        } catch (ValidationException $exception) {
+            Notification::make()->title($exception->getMessage())->danger()->send();
+
+            return;
+        }
+
+        $this->record = $this->record->fresh();
+        $this->dispatch('zone-balance-updated');
+
+        Notification::make()
+            ->title('Billing Cycle Updated')
+            ->body("Billing cycle set to Day of {$cycleDay}. Expiry Date updated to {$newExpiry->format('d/M/y')}.")
+            ->success()
+            ->send();
+
+        $this->redirect(
+            SubscriberResource::getUrl('view', ['record' => $this->record], panel: Auth::user()?->assignedPanelId() ?? 'admin')
+        );
+    }
 
     public function executeRecharge(
         int $subscriberId,
@@ -59,6 +128,16 @@ class ViewSubscriber extends ViewRecord
 
         abort_unless(Auth::user()?->hasActionPermission('renew_subscriber'), 403);
         abort_unless($subscriberId === $this->getRecord()->getKey(), 404);
+
+        if ($this->isMainPanelViewingResellerCustomer()) {
+            Notification::make()
+                ->title('Action Restricted')
+                ->body('Reseller customers can only be recharged from their Reseller / Zone panel.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         $months = (int) max(1, $months);
         $grandTotal = (float) $grandTotal;
@@ -162,6 +241,16 @@ class ViewSubscriber extends ViewRecord
     ): void {
         abort_unless(Auth::user()?->canReceiveCustomerPayments(), 403);
         abort_unless($subscriberId === $this->getRecord()->getKey(), 404);
+
+        if ($this->isMainPanelViewingResellerCustomer()) {
+            Notification::make()
+                ->title('Action Restricted')
+                ->body('Cash Receive for reseller customers can only be done from their Reseller / Zone panel.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         $amount = (float) $amount;
         $discount = (float) $discount;
@@ -269,7 +358,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Renew / Recharge')
                 ->icon('heroicon-o-arrow-path')
                 ->color('success')
-                ->authorize(fn (): bool => Auth::user()?->hasActionPermission('renew_subscriber') ?? false)
+                ->authorize(fn (): bool => ! $this->isMainPanelViewingResellerCustomer() && (Auth::user()?->hasActionPermission('renew_subscriber') ?? false))
                 ->modalHeading(false)
                 ->modalWidth('md')
                 ->modalSubmitAction(false)
@@ -291,7 +380,8 @@ class ViewSubscriber extends ViewRecord
                 ->label('Payment Report')
                 ->icon('heroicon-o-list-bullet')
                 ->color('info')
-                ->authorize(fn (): bool => Auth::user()?->hasAnyActionPermission('view_customer_payment_history', 'view_reports') ?? false)
+                ->authorize(fn (): bool => (Auth::user()?->hasAnyActionPermission('view_customer_payment_history', 'view_reports') ?? false)
+                    || PaymentResource::canViewAny())
                 ->modalHeading(fn (): string => "Customer Payment History: {$this->record->name}")
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -312,7 +402,8 @@ class ViewSubscriber extends ViewRecord
                 ->label('Ledger Report')
                 ->icon('heroicon-o-document-text')
                 ->color('info')
-                ->authorize(fn (): bool => Auth::user()?->hasAnyActionPermission('view_customer_ledger', 'view_reports') ?? false)
+                ->authorize(fn (): bool => (Auth::user()?->hasAnyActionPermission('view_customer_ledger', 'view_reports') ?? false)
+                    || (Auth::user()?->hasZoneMenuLinkPermission('ledger_report', false) ?? false))
                 ->modalHeading(fn (): string => "Account Statement / Ledger: {$this->record->name}")
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Close')
@@ -329,7 +420,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Receive Payment')
                 ->icon('heroicon-o-banknotes')
                 ->color('success')
-                ->authorize(fn (): bool => Auth::user()?->canReceiveCustomerPayments() ?? false)
+                ->authorize(fn (): bool => ! $this->isMainPanelViewingResellerCustomer() && (Auth::user()?->canReceiveCustomerPayments() ?? false))
                 ->modalHeading(false)
                 ->modalWidth('md')
                 ->modalSubmitAction(false)
@@ -343,7 +434,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Kick Session')
                 ->icon('heroicon-o-no-symbol')
                 ->color('danger')
-                ->authorize(fn (): bool => Auth::user()?->hasActionPermission('disconnect_session') ?? false)
+                ->authorize(fn (): bool => Auth::user()?->hasAnyActionPermission('disconnect_session', 'disconnect_customer_mikrotik') ?? false)
                 ->requiresConfirmation()
                 ->modalHeading(fn (): string => "Disconnect Active Session: {$this->record->pppoe_username}?")
                 ->modalDescription('Disconnects active PPPoE interface from MikroTik router immediately. User will automatically reconnect.')
@@ -721,7 +812,7 @@ class ViewSubscriber extends ViewRecord
             Actions\Action::make('changeContact')
                 ->label('Change Contact')
                 ->icon('heroicon-o-phone')
-                ->authorize(fn (): bool => (Auth::user()?->hasActionPermission('edit_user_mobile')) ?? false)
+                ->authorize(fn (): bool => ! $this->isMainPanelViewingResellerCustomer() && ((Auth::user()?->hasActionPermission('edit_user_mobile')) ?? false))
                 ->modalHeading(fn (): string => "Update Contact: {$this->record->name}")
                 ->form([
                     Forms\Components\TextInput::make('phone')
@@ -755,7 +846,7 @@ class ViewSubscriber extends ViewRecord
                 ->action(function (array $data, MikrotikService $mikrotik) {
                     /** @var Subscriber $subscriber */
                     $subscriber = $this->record;
-                    $newPackage = Package::findOrFail($data['package_id']);
+                    $newPackage = Package::availableForZone(Auth::user()?->operatorZone())->findOrFail($data['package_id']);
                     $subscriber->changePackage($newPackage, $mikrotik);
 
                     Notification::make()
@@ -765,47 +856,20 @@ class ViewSubscriber extends ViewRecord
                         ->send();
                 }),
 
-            // 20. Change Billing Cycle (fa-calendar-alt)
+            // 20. Change Billing Cycle (fa-calendar-alt) — maXim ibcyclechangelst pixel-to-pixel modal
             Actions\Action::make('changeBillingCycle')
                 ->label('Billing Cycle')
                 ->icon('heroicon-o-calendar')
                 ->color('gray')
+                ->authorize(fn (): bool => SubscriberResource::canChangeBillingCycle())
                 ->visible(fn (): bool => SubscriberResource::canChangeBillingCycle())
-                ->modalHeading(fn (): string => "Change Billing Cycle: {$this->record->name}")
-                ->form([
-                    Forms\Components\Select::make('billing_cycle')
-                        ->label('Billing Cycle Type')
-                        ->options([
-                            'monthly_rolling' => 'Monthly Rolling (30 days from payment date)',
-                            'monthly_calendar' => 'Calendar Month (1st to end of month)',
-                        ])
-                        ->default(fn (): string => $this->record->billing_cycle ?? 'monthly_rolling')
-                        ->required(),
-                    Forms\Components\Select::make('billing_cycle_day')
-                        ->label('* New Bill Cycle')
-                        ->options(fn (): array => SubscriberResource::billingCycleDayOptions())
-                        ->in(fn (): array => array_keys(SubscriberResource::billingCycleDayOptions()))
-                        ->default(fn (): ?int => array_key_exists($this->record->billing_cycle_day, SubscriberResource::billingCycleDayOptions()) ? $this->record->billing_cycle_day : null)
-                        ->required(),
-                ])
-                ->action(function (Actions\Action $action, array $data) {
-                    abort_unless(SubscriberResource::canChangeBillingCycle(), 403);
-
-                    $cycleDay = (int) $data['billing_cycle_day'];
-                    try {
-                        $newExpiry = $this->record->changeBillingCycle($data['billing_cycle'], $cycleDay);
-                    } catch (ValidationException $exception) {
-                        Notification::make()->title($exception->getMessage())->danger()->send();
-                        $action->halt();
-                    }
-
-                    $this->dispatch('zone-balance-updated');
-                    Notification::make()
-                        ->title('Billing Cycle Updated')
-                        ->body("Billing cycle set to Day {$cycleDay}. Expiry Date updated to {$newExpiry->format('d/M/y')}.")
-                        ->success()
-                        ->send();
-                }),
+                ->modalHeading(false)
+                ->modalWidth('4xl')
+                ->modalSubmitAction(false)
+                ->modalCancelAction(false)
+                ->modalContent(fn () => view('filament.resources.subscriber-resource.components.change-billing-cycle-modal', [
+                    'subscriber' => $this->record,
+                ])),
 
             // 21. Lock / Unlock Account
             Actions\Action::make('toggleLock')
@@ -924,7 +988,7 @@ class ViewSubscriber extends ViewRecord
             Actions\Action::make('addDiscount')
                 ->label('Permanent Discount')
                 ->icon('heroicon-o-receipt-percent')
-                ->authorize(fn (): bool => Auth::user()?->canSetPermanentDiscount() ?? false)
+                ->authorize(fn (): bool => ! $this->isMainPanelViewingResellerCustomer() && (Auth::user()?->canSetPermanentDiscount() ?? false))
                 ->modalHeading(fn (): string => "Permanent Monthly Discount: {$this->record->name}")
                 ->form([
                     Forms\Components\TextInput::make('monthly_discount')
@@ -972,7 +1036,7 @@ class ViewSubscriber extends ViewRecord
                 ->form([
                     Forms\Components\Select::make('box_id')
                         ->label('Distribution Box / Splitter')
-                        ->options(DistributionBox::pluck('name', 'id'))
+                        ->options(fn () => DistributionBox::visibleTo(Auth::user())->pluck('name', 'id'))
                         ->default(fn () => $this->record->box_id)
                         ->searchable()
                         ->preload(),
@@ -987,7 +1051,7 @@ class ViewSubscriber extends ViewRecord
                 ->label('Transfer POP')
                 ->icon('heroicon-o-arrows-right-left')
                 ->color('warning')
-                ->authorize(fn (): bool => Auth::user()?->canAccessAllCustomerOwners() && Auth::user()->hasActionPermission('edit_user_pop'))
+                ->authorize(fn (): bool => ! $this->isMainPanelViewingResellerCustomer() && Auth::user()?->canAccessAllCustomerOwners() && Auth::user()->hasActionPermission('edit_user_pop'))
                 ->modalHeading(fn (): string => "Transfer {$this->record->name} to Another POP")
                 ->form([
                     Forms\Components\Select::make('target_pop_id')

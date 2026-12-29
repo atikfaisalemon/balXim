@@ -14,6 +14,8 @@
 
     <style>
         /* Hide Filament default top header action buttons to keep page clean */
+        .subscriber-profile-page .fi-header .fi-ac,
+        .subscriber-profile-page .fi-header-actions,
         .fi-header-actions {
             display: none !important;
         }
@@ -112,10 +114,10 @@
         .maxim-toolbar-cell {
             background-color: #ffffff !important;
             text-align: center;
-            padding: 10px 4px !important;
+            padding: 10px 8px !important;
             border: 1px solid #cccccc !important;
-            white-space: nowrap;
-            overflow-x: auto;
+            white-space: normal;
+            line-height: 2;
         }
 
         .dark .maxim-toolbar-cell {
@@ -411,7 +413,7 @@
                         @if($this->getAction('paymentReport')?->isVisible())
                             <span class="maxim-toolbar-divider">|</span>
                             {{-- 3. Payment Report --}}
-                            <a href="javascript:void(0)" wire:click="mountAction('paymentReport')" title="Payment Report &amp; History">
+                            <a href="{{ \App\Filament\Resources\PaymentResource::getUrl('index', ['cust_id' => $subscriber->id]) }}" title="Payment Report &amp; History">
                                 <i class="fa fa-list fa-2x" style="color: #007bff;"></i>
                             </a>
 

@@ -43,7 +43,13 @@ class MaximLiveStatusWidget extends Widget
         $visibleCustomers = Subscriber::visibleTo($user);
         $subscribers = (clone $visibleCustomers)->toBase()
             ->selectRaw("COUNT(CASE WHEN status = 'active' AND NOT is_locked THEN 1 END) AS active_count")
+            ->selectRaw("COUNT(CASE WHEN status = 'active' AND NOT is_locked AND zone_id IS NULL THEN 1 END) AS active_main_count")
+            ->selectRaw("COUNT(CASE WHEN status = 'active' AND NOT is_locked AND zone_id IS NOT NULL THEN 1 END) AS active_zone_count")
             ->selectRaw("COUNT(CASE WHEN is_online AND status = 'active' AND NOT is_locked THEN 1 END) AS online_count")
+            ->selectRaw("COUNT(CASE WHEN is_online AND status = 'active' AND NOT is_locked AND zone_id IS NULL THEN 1 END) AS online_main_ac")
+            ->selectRaw("COUNT(CASE WHEN is_online AND status = 'active' AND NOT is_locked AND zone_id IS NOT NULL THEN 1 END) AS online_zone_ac")
+            ->selectRaw("COUNT(CASE WHEN is_online AND (status != 'active' OR is_locked) AND zone_id IS NULL THEN 1 END) AS online_main_ed")
+            ->selectRaw("COUNT(CASE WHEN is_online AND (status != 'active' OR is_locked) AND zone_id IS NOT NULL THEN 1 END) AS online_zone_ed")
             ->selectRaw('COUNT(CASE WHEN is_online THEN 1 END) AS online_total')
             ->selectRaw('COUNT(CASE WHEN created_at >= ? THEN 1 END) AS new_count', [now()->subDays(7)])
             ->first();
@@ -85,6 +91,12 @@ class MaximLiveStatusWidget extends Widget
 
         return $overview + [
             'isZoneOperator' => $zone !== null,
+            'activeMainCount' => (int) $subscribers->active_main_count,
+            'activeZoneCount' => (int) $subscribers->active_zone_count,
+            'onlineMainAc' => (int) $subscribers->online_main_ac,
+            'onlineZoneAc' => (int) $subscribers->online_zone_ac,
+            'onlineMainEd' => (int) $subscribers->online_main_ed,
+            'onlineZoneEd' => (int) $subscribers->online_zone_ed,
             'otherOnline' => (int) $subscribers->online_total - (int) $subscribers->online_count,
             'freeTotal' => (int) $freeCustomers->total,
             'freeOnline' => (int) $freeCustomers->online,

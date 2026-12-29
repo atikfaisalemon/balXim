@@ -358,7 +358,15 @@ class AccountingService
         $subscriberName = $subscriber ? "{$subscriber->name} ({$subscriber->username})" : 'Customer';
 
         return DB::transaction(function () use ($payment, $operatorAccount, $incomeHead, $subscriberName, $subscriber, $zone, $actor, $isZoneCollection, $createdById, $entryByName, $mainCollector) {
-            if ($isZoneCollection) {
+            if ($payment->targetCashBankAccountId && $actor) {
+                $operatorAccount = CashBankAccount::active()
+                    ->availableTo($actor, 'can_deposit')
+                    ->lockForUpdate()
+                    ->find($payment->targetCashBankAccountId);
+                if (! $operatorAccount) {
+                    throw ValidationException::withMessages(['amount' => 'Selected Cash/Bank account is not available for your panel.']);
+                }
+            } elseif ($isZoneCollection) {
                 $operatorAccount = null;
                 if ($zone && $actor->operatorZone()?->id === $zone->id) {
                     $ledgerId = $zone->getSetting('bkash_ledger_id');

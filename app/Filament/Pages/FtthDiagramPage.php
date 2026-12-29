@@ -28,7 +28,7 @@ class FtthDiagramPage extends Page
 
     public function getViewData(): array
     {
-        $routers = Router::with('olts')->get();
+        $routers = Router::query()->get();
         $olts = Olt::with(['onus.subscriber'])->get();
         $boxes = DistributionBox::with('subscribers')->get();
         $pops = Pop::with(['boxes', 'subscribers'])->get();

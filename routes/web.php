@@ -65,6 +65,9 @@ Route::match(['get', 'post'], '/mainPage.jsp', function (Request $request) {
         'list_sms' => 'resources.sms-logs.index',
         'oltdash' => 'pages.olt-dashboard-page',
         'tasks' => 'resources.tasks.index',
+        'file_upload' => 'pages.import-customer-page',
+        'vas_user_report' => 'pages.vas-user-report-page',
+        'schk' => 'pages.security-check-page',
         default => null,
     };
 

@@ -19,14 +19,17 @@
         $sms = SmsLogResource::canViewAny() ? SmsLogResource::getUrl(panel: $panel) : null;
 
         $activity = [
-            ['Active Customers', 'heroicon-o-users', number_format($activeCount), $active, '#4e9258'],
+            ['Active Customers', 'heroicon-o-users', ! $isZoneOperator ? number_format($activeMainCount).' / '.number_format($activeZoneCount) : number_format($activeCount), $active, '#4e9258'],
             ['New Users', 'heroicon-o-user-plus', number_format($newCount), $new, '#0275d8'],
             ['Open Tickets', 'heroicon-o-ticket', number_format($openTickets).' of '.number_format($totalTickets), $tickets, '#d9534f'],
             ['SMS Today', 'heroicon-o-envelope', number_format($smsSentToday).' of '.number_format($smsTotalToday), $sms, '#f0ad4e'],
         ];
 
         $metrics = [
-            ['User Status / Online Users', '#28a745', [
+            [! $isZoneOperator ? 'Online User [Main / Zone]' : 'User Status / Online Users', '#28a745', ! $isZoneOperator ? [
+                ['Online (AC)', number_format($onlineMainAc).' / '.number_format($onlineZoneAc)],
+                ['Online (E/D)', number_format($onlineMainEd).' / '.number_format($onlineZoneEd)],
+            ] : [
                 ['Online active', number_format($onlineCount)],
                 ['Online (other statuses)', number_format($otherOnline)],
             ], OnlineUsersPage::canAccess() ? OnlineUsersPage::getUrl(panel: $panel) : null],

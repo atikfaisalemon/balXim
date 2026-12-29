@@ -14,9 +14,10 @@ class SubscriberSearchSuggestionController extends Controller
     public function __invoke(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->canAccessPanel(Filament::getPanel('admin'))
+        $panelId = $user->assignedPanelId();
+        abort_unless($user->canAccessPanel(Filament::getPanel($panelId))
             && SubscriberResource::canViewAny()
-            && StaffMenuAccess::allows($user, SubscriberResource::getUrl(panel: 'admin')), 403);
+            && StaffMenuAccess::allows($user, SubscriberResource::getUrl(panel: $panelId)), 403);
 
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:120']]);
         $search = trim($validated['search'] ?? '');
@@ -35,7 +36,7 @@ class SubscriberSearchSuggestionController extends Controller
             ->map(fn (Subscriber $subscriber): array => [
                 'username' => $subscriber->pppoe_username,
                 'customerId' => $subscriber->customer_id ?? (string) $subscriber->id,
-                'url' => SubscriberResource::getUrl('view', ['record' => $subscriber], isAbsolute: false, panel: 'admin'),
+                'url' => SubscriberResource::getUrl('view', ['record' => $subscriber], isAbsolute: false, panel: $panelId),
             ]);
 
         return response()->json($suggestions)->header('Cache-Control', 'private, no-store');

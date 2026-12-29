@@ -69,22 +69,44 @@ class CashBankAccountResource extends Resource
     public static function canCreate(): bool
     {
         $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
 
-        return $user && (($user->isMainPop() && $user->hasActionPermission('bank_manage_accounts')) || (
-            $user->managedZone
-            && $user->hasZoneMenuLinkPermission('cash_bank_list')
-            && $user->hasActionPermission('bank_manage_accounts')
-        ));
+        if ($user->isMainPop()) {
+            return $user->hasActionPermission('bank_manage_accounts');
+        }
+
+        return $user->operatorZone() !== null
+            && ($user->managedZone !== null || $user->hasActionPermission('bank_manage_accounts'))
+            && $user->hasZoneMenuLinkPermission('cash_bank_list');
     }
 
     public static function canEdit(Model $record): bool
     {
-        return Auth::user()?->isMainPop() && Auth::user()->hasActionPermission('bank_manage_accounts')
-            && CashBankAccount::mainPanel()->whereKey($record->id)->exists();
+        $user = Auth::user();
+        if (! $user || ! $record instanceof CashBankAccount) {
+            return false;
+        }
+
+        if ($user->isMainPop()) {
+            return $user->hasActionPermission('bank_manage_accounts')
+                && CashBankAccount::mainPanel()->whereKey($record->id)->exists();
+        }
+
+        $zone = $user->operatorZone();
+
+        return $zone !== null
+            && $record->zone_id === $zone->id
+            && ($user->managedZone !== null || $user->hasActionPermission('bank_manage_accounts'));
     }
 
     public static function canDelete(Model $record): bool
     {
+        if (! $record instanceof CashBankAccount || $record->is_default) {
+            return false;
+        }
+
         return static::canEdit($record) && ! $record->ledgerEntries()->exists();
     }
 
@@ -141,7 +163,6 @@ class CashBankAccountResource extends Resource
                             ->default(fn (): ?int => $isMain ? null : $accountPops()->whereKey($user->pop_id)->value('id'))
                             ->searchable()
                             ->preload()
-                            ->required(! $isMain)
                             ->nullable(),
 
                         Forms\Components\TextInput::make('bank_name')
@@ -171,7 +192,8 @@ class CashBankAccountResource extends Resource
                             ->numeric()
                             ->prefix('৳')
                             ->default(0.00)
-                            ->disabled(fn (?CashBankAccount $record): bool => ! $isMain && ($record?->ledgerEntries()->exists() ?? false))
+                            ->disabled(fn (string $operation): bool => $operation === 'edit')
+                            ->dehydrated(fn (string $operation): bool => $operation === 'create')
                             ->required(),
 
                         Forms\Components\Toggle::make('is_active')

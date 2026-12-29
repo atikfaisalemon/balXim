@@ -27,7 +27,12 @@ class IpManagementPage extends Page
 
     public function getViewData(): array
     {
-        $staticSubscribers = Subscriber::whereNotNull('static_ip')->get();
+        $staticSubscribers = Subscriber::with(['pop', 'package'])
+            ->whereNotNull('static_ip')
+            ->where('static_ip', '!=', '')
+            ->get()
+            ->filter(fn (Subscriber $sub): bool => filter_var(trim((string) $sub->static_ip), FILTER_VALIDATE_IP) !== false)
+            ->values();
 
         $subnets = [
             [

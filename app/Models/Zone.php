@@ -180,23 +180,37 @@ class Zone extends Model
                 $zone->pop->update(['permissions' => $targetPermissions]);
             }
 
-            // Auto-provision a dedicated cash collection drawer for this Zone
-            if ($zone->pop_id && $zone->pop && ! $zone->pop->isMain() && (! $zone->pop->zone_id || $zone->pop->zone_id === $zone->id)) {
-                $pop = $zone->pop;
-                $accountName = $pop ? $pop->name : ($zone->contact_name ?: $zone->name);
-                $existingAcc = CashBankAccount::where('pop_id', $zone->pop_id)->where('type', 'cash')->first();
+            // Always auto-provision a non-deletable default bank/cash account in the Reseller's name
+            $defaultAccount = CashBankAccount::where('zone_id', $zone->id)
+                ->where('is_default', true)
+                ->first()
+                ?? CashBankAccount::where('zone_id', $zone->id)->orderBy('id')->first();
 
-                if (! $existingAcc) {
-                    CashBankAccount::create([
-                        'name' => $accountName,
-                        'type' => 'cash',
-                        'pop_id' => $zone->pop_id,
-                        'user_id' => $user?->id,
-                        'current_balance' => 0.00,
-                        'cash_limit' => 0.00,
-                        'is_active' => true,
-                    ]);
+            $targetPopId = ($zone->pop && ! $zone->pop->isMain() && (! $zone->pop->zone_id || $zone->pop->zone_id === $zone->id))
+                ? $zone->pop_id
+                : null;
+
+            if (! $defaultAccount) {
+                CashBankAccount::create([
+                    'zone_id' => $zone->id,
+                    'name' => $zone->name,
+                    'type' => 'cash',
+                    'pop_id' => $targetPopId,
+                    'user_id' => $user?->id,
+                    'current_balance' => 0.00,
+                    'cash_limit' => 0.00,
+                    'is_active' => true,
+                    'is_default' => true,
+                ]);
+            } else {
+                $updates = ['is_default' => true];
+                if ($targetPopId && ! $defaultAccount->pop_id) {
+                    $updates['pop_id'] = $targetPopId;
                 }
+                if ($user && ! $defaultAccount->user_id) {
+                    $updates['user_id'] = $user->id;
+                }
+                $defaultAccount->update($updates);
             }
         });
     }

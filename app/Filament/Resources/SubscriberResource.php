@@ -447,12 +447,16 @@ class SubscriberResource extends Resource
                                 'monthly_calendar' => 'Calendar Month (1st - 30th)',
                             ])
                             ->default('monthly_rolling')
+                            ->disabled(fn (?Subscriber $record): bool => $record !== null && ! static::canChangeBillingCycle())
+                            ->dehydrated(fn (?Subscriber $record): bool => $record === null || static::canChangeBillingCycle())
                             ->required(),
                         Forms\Components\Select::make('billing_cycle_day')
                             ->label('Billing Day')
                             ->options(fn (): array => static::billingCycleDayOptions())
                             ->in(fn (): array => array_keys(static::billingCycleDayOptions()))
                             ->default(fn (): ?int => array_key_first(static::billingCycleDayOptions()))
+                            ->disabled(fn (?Subscriber $record): bool => $record !== null && ! static::canChangeBillingCycle())
+                            ->dehydrated(fn (?Subscriber $record): bool => $record === null || static::canChangeBillingCycle())
                             ->required()
                             ->live()
                             ->afterStateUpdated(function ($state, Forms\Set $set, Forms\Get $get) {

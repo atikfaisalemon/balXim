@@ -75,16 +75,24 @@
     /* ==========================================
        Dropdown Panels & Sign Out Menu Fix
        ========================================== */
-    .fi-dropdown-panel {
+    .fi-dropdown-panel,
+    .fi-topbar .fi-dropdown-panel {
         background-color: #ffffff !important;
+        opacity: 1 !important;
         border: 1px solid #dee2e6 !important;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15) !important;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18) !important;
         border-radius: 6px !important;
         z-index: 9999 !important;
+        color: #111827 !important;
     }
 
-    .fi-dropdown-panel * {
-        color: #212529 !important;
+    .fi-dropdown-panel *,
+    .fi-topbar .fi-dropdown-panel *,
+    .fi-topbar .fi-dropdown-panel span,
+    .fi-topbar .fi-dropdown-panel button,
+    .fi-topbar .fi-dropdown-panel a {
+        color: #111827 !important;
+        opacity: 1 !important;
     }
 
     .fi-dropdown-header {
@@ -418,10 +426,10 @@
         filter: drop-shadow(0 0 3px rgb(255 255 255 / 65%));
     }
 
-    /* Active Item */
-    .fi-sidebar-item.fi-active .fi-sidebar-item-button:not(:hover),
-    .fi-sidebar-item-button[aria-current="page"]:not(:hover) {
-        background-color: var(--maxim-cyan) !important;
+    /* Active Item — clean soft white text glow, no solid blue/cyan bar */
+    .fi-sidebar-item.fi-active .fi-sidebar-item-button,
+    .fi-sidebar-item-button[aria-current="page"] {
+        background-color: transparent !important;
         color: #ffffff !important;
         font-weight: 600 !important;
     }
@@ -432,6 +440,7 @@
     .fi-sidebar-item-button[aria-current="page"] .fi-sidebar-item-label {
         color: #ffffff !important;
         font-weight: 600 !important;
+        text-shadow: 0 0 6px rgb(255 255 255 / 65%) !important;
     }
 
     .fi-sidebar-item.fi-active .fi-sidebar-item-icon,
@@ -1053,6 +1062,35 @@
     .fi-header-actions {
         gap: 8px !important;
         align-items: center !important;
+        flex-wrap: wrap !important;
+    }
+
+    /* Fix global double-chevron on select controls (remove duplicate Tailwind SVG chevron, keep crisp native maXim arrow) */
+    select:not([multiple]) {
+        -webkit-appearance: menulist !important;
+        -moz-appearance: menulist !important;
+        appearance: auto !important;
+        background-image: none !important;
+        padding-right: 0.75rem !important;
+    }
+
+    /* Ensure wide Filament tables scroll horizontally cleanly */
+    .fi-ta-content {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Fix Filament toggle switch visual state */
+    button.fi-fo-toggle[role="switch"][aria-checked="true"] {
+        background-color: var(--maxim-cyan) !important;
+    }
+
+    button.fi-fo-toggle[role="switch"][aria-checked="true"] > span {
+        transform: translateX(1.25rem) !important;
+    }
+
+    button.fi-fo-toggle[role="switch"][aria-checked="false"] > span {
+        transform: translateX(0) !important;
     }
 
     /* Header Action Buttons - Small, Sleek & Compact */

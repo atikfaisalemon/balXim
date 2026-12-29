@@ -12,6 +12,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 
@@ -39,6 +40,20 @@ class PackageResource extends Resource
         }
 
         return $user->hasZoneMenuLinkPermission('customer_packages', $user->hasActionPermission('change_package'));
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = Auth::user();
+
+        if ($user && ! $user->isMainPop()) {
+            $zone = $user->operatorZone();
+
+            return $zone ? $query->availableForZone($zone) : $query->whereRaw('1 = 0');
+        }
+
+        return $query;
     }
 
     public static function canCreate(): bool
@@ -139,8 +154,19 @@ class PackageResource extends Resource
                     ->label('Plan Name')
                     ->searchable()
                     ->weight('bold'),
+                Tables\Columns\TextColumn::make('own_rate')
+                    ->label('Own Rate (Wholesale)')
+                    ->visible(fn (): bool => Auth::user() !== null && ! Auth::user()->isMainPop())
+                    ->state(function (Package $record): string {
+                        $zone = Auth::user()?->operatorZone();
+                        $rate = $zone?->packageRates()->where('package_id', $record->id)->value('custom_price');
+
+                        return $rate !== null ? '৳'.number_format((float) $rate, 2) : '—';
+                    })
+                    ->badge()
+                    ->color('warning'),
                 Tables\Columns\TextColumn::make('price')
-                    ->label('Monthly Rate')
+                    ->label(fn (): string => Auth::user() && ! Auth::user()->isMainPop() ? 'Customer Rate (Retail)' : 'Monthly Rate')
                     ->money('BDT')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('download_speed')

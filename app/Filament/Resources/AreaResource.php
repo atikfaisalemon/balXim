@@ -9,7 +9,9 @@ use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rules\Unique;
 
 class AreaResource extends Resource
 {
@@ -30,6 +32,11 @@ class AreaResource extends Resource
         return ($user?->isMainPop() || $user?->hasMenuPermission('distribution_boxes') || $user?->hasMenuPermission('settings')) ?? false;
     }
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->visibleTo(Auth::user());
+    }
+
     public static function form(Form $form): Form
     {
         return $form
@@ -39,7 +46,17 @@ class AreaResource extends Resource
                         Forms\Components\TextInput::make('name')
                             ->label('Area / Zone Name')
                             ->required()
-                            ->unique(ignoreRecord: true)
+                            ->unique(
+                                ignoreRecord: true,
+                                modifyRuleUsing: function (Unique $rule): Unique {
+                                    $user = Auth::user();
+                                    $zoneId = $user && ! $user->isMainPop() ? $user->operatorZone()?->id : null;
+
+                                    return $zoneId === null
+                                        ? $rule->whereNull('zone_id')
+                                        : $rule->where('zone_id', $zoneId);
+                                }
+                            )
                             ->maxLength(255)
                             ->placeholder('e.g. Dhanmondi, Mirpur-10, Sector 3 Uttara'),
                         Forms\Components\TextInput::make('code')

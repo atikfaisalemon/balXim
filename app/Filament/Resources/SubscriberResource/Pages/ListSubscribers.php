@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SubscriberResource\Pages;
 
+use App\Filament\Resources\InvoiceResource;
 use App\Filament\Resources\SubscriberResource;
 use App\Filament\Resources\SubscriberResource\Widgets\MaximCustomerListWidget;
 use App\Models\Area;
@@ -711,10 +712,35 @@ class ListSubscribers extends ListRecords
         $this->resetTable();
     }
 
+    public function isMainPanelViewingResellerList(): bool
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->isMainPop()) {
+            return false;
+        }
+
+        if ($this->zoneId !== null || filled($this->reseller_id)) {
+            return true;
+        }
+
+        $popId = $this->matrixPopId ?: (is_numeric($this->pop_id) ? (int) $this->pop_id : null);
+        if ($popId !== null) {
+            return Pop::whereKey($popId)->whereNotNull('zone_id')->exists();
+        }
+
+        return false;
+    }
+
     public function bulkRecharge(): void
     {
         if (! Auth::user()?->hasActionPermission('bulk_recharge')) {
             Notification::make()->title('Permission Denied')->body('You do not have permission to recharge subscribers.')->danger()->send();
+
+            return;
+        }
+
+        if ($this->isMainPanelViewingResellerList()) {
+            Notification::make()->title('Action Restricted')->body('Reseller customers can only be recharged from their Reseller / Zone panel.')->danger()->send();
 
             return;
         }
@@ -731,7 +757,12 @@ class ListSubscribers extends ListRecords
             return;
         }
 
-        $subscribers = SubscriberResource::getEloquentQuery()->findOrFail($this->selectedCustomers)->sortBy('id');
+        $subscribers = SubscriberResource::getEloquentQuery()->with('pop')->findOrFail($this->selectedCustomers)->sortBy('id');
+        if (Auth::user()?->isMainPop() && $subscribers->contains(fn (Subscriber $s): bool => $s->zone_id !== null || $s->pop?->zone_id !== null)) {
+            Notification::make()->title('Action Restricted')->body('Reseller customers cannot be recharged from the Main Panel.')->danger()->send();
+
+            return;
+        }
         try {
             DB::transaction(function () use ($subscribers): void {
                 foreach ($subscribers as $subscriber) {
@@ -766,6 +797,12 @@ class ListSubscribers extends ListRecords
     {
         if (! Auth::user()?->canReceiveCustomerPayments()) {
             Notification::make()->title('Permission Denied')->body('You do not have permission to receive payments.')->danger()->send();
+
+            return;
+        }
+
+        if ($this->isMainPanelViewingResellerList()) {
+            Notification::make()->title('Action Restricted')->body('Cash Receive for reseller customers can only be done from their Reseller / Zone panel.')->danger()->send();
 
             return;
         }
@@ -1185,22 +1222,40 @@ class ListSubscribers extends ListRecords
 
     public function getPopsListProperty(): Collection
     {
+        $user = Auth::user();
+        if ($user && ! $user->isMainPop()) {
+            $zone = $user->operatorZone();
+
+            return $zone
+                ? $zone->customerPops()->orderBy('name')->get()
+                : Pop::whereKey($user->pop_id)->orderBy('name')->get();
+        }
+
         return Pop::orderBy('name')->get();
     }
 
     public function getPackagesListProperty(): Collection
     {
+        $user = Auth::user();
+        if ($user && ! $user->isMainPop()) {
+            $zone = $user->operatorZone();
+
+            return $zone
+                ? Package::availableForZone($zone)->orderBy('name')->get()
+                : collect();
+        }
+
         return Package::orderBy('name')->get();
     }
 
     public function getAreasListProperty(): Collection
     {
-        return Area::orderBy('name')->get();
+        return Area::visibleTo(Auth::user())->orderBy('name')->get();
     }
 
     public function getBoxesListProperty(): Collection
     {
-        return DistributionBox::orderBy('name')->get();
+        return DistributionBox::visibleTo(Auth::user())->orderBy('name')->get();
     }
 
     public function getOltsListProperty(): Collection
@@ -1304,8 +1359,7 @@ class ListSubscribers extends ListRecords
                 ->visible(fn (): bool => (Auth::user()?->hasAnyActionPermission('btrc_form_print', 'view_reports') ?? false)
                     && Auth::user()->operatorZone()?->getSetting('show_home_invoice') !== 'NO'
                     && Auth::user()->canDownloadCustomers())
-                ->url(route('subscribers.export-csv'))
-                ->openUrlInNewTab(),
+                ->url(fn (): string => InvoiceResource::getUrl(panel: Auth::user()?->assignedPanelId() ?? 'admin')),
             Actions\Action::make('exportCsv')
                 ->label('Download ALL (CSV)')
                 ->icon('heroicon-o-arrow-down-tray')

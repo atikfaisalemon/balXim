@@ -50,9 +50,10 @@ class CreateUser extends CreateRecord
         }
 
         if (! $user->isMainPop()) {
-            $data['pop_id'] = $user->pop_id;
+            $zone = $user->operatorZone();
+            $data['pop_id'] = $zone?->pop_id ?? $user->pop_id;
             $data['reseller_staff'] = true;
-            $data['staff_zone_id'] = $user->managedZone->id;
+            $data['staff_zone_id'] = $zone?->id;
             $data['account_heads'] = [];
         }
 

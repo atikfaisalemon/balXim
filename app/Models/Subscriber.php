@@ -6,6 +6,7 @@ use App\Services\MikrotikService;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -176,34 +177,191 @@ class Subscriber extends Model
         return $newExpiry;
     }
 
-    public function changeBillingCycle(string $cycle, int $cycleDay): CarbonInterface
+    /**
+     * Exact maXim calendar-month daily proration over [startDate, endDate).
+     */
+    public static function calculateProratedAmount(CarbonInterface $startDate, CarbonInterface $endDate, float $monthlyRate): float
     {
-        return DB::transaction(function () use ($cycle, $cycleDay): CarbonInterface {
+        $cursor = $startDate->copy()->startOfDay();
+        $end = $endDate->copy()->startOfDay();
+
+        if ($monthlyRate <= 0 || ! $cursor->lt($end)) {
+            return 0.0;
+        }
+
+        $total = 0.0;
+        while ($cursor->lt($end)) {
+            $total += $monthlyRate / $cursor->daysInMonth;
+            $cursor->addDay();
+        }
+
+        return (float) round($total);
+    }
+
+    /**
+     * Preview exact maXim Bill Cycle Change dates, days, retail charge/credit, and wholesale zone charge/credit.
+     *
+     * @return array{
+     *     old_expiry: CarbonInterface,
+     *     new_expiry: CarbonInterface,
+     *     extra_days: int,
+     *     is_credit: bool,
+     *     rate: float,
+     *     charge_amount: float,
+     *     zone_rate: ?float,
+     *     zone_charge: ?float
+     * }
+     */
+    public function previewBillingCycleChange(int $cycleDay): array
+    {
+        $tz = (string) config('app.dashboard_timezone', 'Asia/Dhaka');
+        $localToday = today($tz)->startOfDay();
+        $oldExpiry = ($this->expiry_date?->copy()->startOfDay() ?? $localToday)->max($localToday);
+
+        $sameMonthCandidate = $oldExpiry->copy()->day(min($cycleDay, $oldExpiry->daysInMonth));
+        if ($cycleDay > $oldExpiry->day) {
+            $newExpiry = $sameMonthCandidate;
+        } elseif ($oldExpiry->isSameMonth($localToday) && $sameMonthCandidate->gte($localToday)) {
+            $newExpiry = $sameMonthCandidate;
+        } else {
+            $nextMonth = $oldExpiry->copy()->addMonthNoOverflow();
+            $newExpiry = $nextMonth->copy()->day(min($cycleDay, $nextMonth->daysInMonth));
+        }
+
+        $isCredit = $newExpiry->lt($oldExpiry);
+        $extraDays = $isCredit
+            ? -(int) $newExpiry->diffInDays($oldExpiry)
+            : (int) $oldExpiry->diffInDays($newExpiry);
+
+        $rate = (float) ($this->net_monthly_bill ?: ($this->package?->price ?? 0));
+        $chargeAmount = $isCredit
+            ? -static::calculateProratedAmount($newExpiry, $oldExpiry, $rate)
+            : static::calculateProratedAmount($oldExpiry, $newExpiry, $rate);
+
+        $zone = $this->prepaidBillingZone();
+        $zoneRate = null;
+        $zoneCharge = null;
+        if ($zone) {
+            $configuredRate = $zone->packageRates()->where('package_id', $this->package_id)->where('is_enabled', true)->value('custom_price');
+            $zoneRate = $configuredRate !== null ? (float) $configuredRate : $rate;
+            $zoneCharge = $isCredit
+                ? -static::calculateProratedAmount($newExpiry, $oldExpiry, $zoneRate)
+                : static::calculateProratedAmount($oldExpiry, $newExpiry, $zoneRate);
+        }
+
+        return [
+            'old_expiry' => $oldExpiry,
+            'new_expiry' => $newExpiry,
+            'extra_days' => $extraDays,
+            'is_credit' => $isCredit,
+            'rate' => $rate,
+            'charge_amount' => $chargeAmount,
+            'zone_rate' => $zoneRate,
+            'zone_charge' => $zoneCharge,
+        ];
+    }
+
+    public function changeBillingCycle(
+        string $cycle,
+        int $cycleDay,
+        string $paymentMethod = 'cash',
+        ?int $cashBankAccountId = null,
+        ?string $remarks = null,
+    ): CarbonInterface {
+        return DB::transaction(function () use ($cycle, $cycleDay, $paymentMethod, $cashBankAccountId, $remarks): CarbonInterface {
             $subscriber = static::query()->lockForUpdate()->findOrFail($this->id);
-            $coveredUntil = $subscriber->expiry_date?->startOfDay() ?? today();
-            $coveredUntil = $coveredUntil->max(today());
+            $oldCycleDay = (int) ($subscriber->billing_cycle_day ?? 1);
+            $preview = $subscriber->previewBillingCycleChange($cycleDay);
+            $newExpiry = $preview['new_expiry'];
+            $extraDays = $preview['extra_days'];
+            $isCredit = $preview['is_credit'];
+            $chargeAmount = $preview['charge_amount'];
+            $zoneCharge = (float) ($preview['zone_charge'] ?? 0);
+            $zoneRate = (float) ($preview['zone_rate'] ?? 0);
+
             $subscriber->billing_cycle = $cycle;
             $subscriber->billing_cycle_day = $cycleDay;
-            $newExpiry = $subscriber->alignExpiryWithBillingCycle($cycleDay);
-            $extraDays = (int) $coveredUntil->diffInDays($newExpiry->copy()->startOfDay());
-            $zone = $extraDays > 0 ? $subscriber->prepaidBillingZone() : null;
+            $subscriber->expiry_date = $newExpiry;
 
-            if ($zone) {
-                $periodDays = max(1, $subscriber->package?->validity_days ?: 30);
-                $wholesale = $zone->debitRecharge($subscriber->package_id, $extraDays / $periodDays);
-                $subscriber->invoices()->create([
-                    'invoice_number' => 'BC-'.Str::ulid(),
-                    'package_id' => $subscriber->package_id,
-                    'amount' => 0,
-                    'due_date' => today(),
-                    'status' => 'paid',
-                    'paid_at' => now(),
-                    ...$wholesale,
-                    'notes' => "Billing cycle changed to day {$cycleDay}, adding {$extraDays} day(s) through {$newExpiry->toDateString()}.",
-                ]);
+            $zone = $extraDays !== 0 ? $subscriber->prepaidBillingZone() : null;
+            $wholesale = [];
+            $actor = Auth::user();
+            $method = $isCredit ? 'balance_credit' : (strtolower($paymentMethod) === 'credit' ? 'credit' : 'cash');
+            $daysLabel = $isCredit ? abs($extraDays).' day(s) credit' : "{$extraDays} days";
+            $note = trim("Bill Cycle Change (Day {$oldCycleDay} -> Day {$cycleDay}, {$daysLabel})".($remarks ? " — {$remarks}" : ''));
+
+            if ($isCredit) {
+                $refundAmount = abs($chargeAmount);
+                if ($refundAmount > 0) {
+                    $subscriber->balance = round((float) $subscriber->balance + $refundAmount, 2);
+                }
+
+                if ($zone && $zoneCharge < 0) {
+                    $zoneRefund = abs($zoneCharge);
+                    Zone::query()->whereKey($zone->id)->increment('balance', $zoneRefund);
+                }
+            } else {
+                if ($zone && $zoneCharge > 0 && $zoneRate > 0) {
+                    $wholesale = $zone->debitRecharge($subscriber->package_id, $zoneCharge / $zoneRate);
+                }
+
+                if ($chargeAmount > 0 || ! empty($wholesale)) {
+                    $invoice = $subscriber->invoices()->create([
+                        'invoice_number' => 'BC-'.Str::ulid(),
+                        'package_id' => $subscriber->package_id,
+                        'amount' => $chargeAmount,
+                        'due_date' => today(),
+                        'status' => $method === 'cash' ? 'paid' : 'unpaid',
+                        'paid_at' => $method === 'cash' ? now() : null,
+                        ...$wholesale,
+                        'notes' => $note,
+                    ]);
+
+                    if ($chargeAmount > 0) {
+                        if ($method === 'cash') {
+                            $account = null;
+                            if ($actor) {
+                                $availableAccounts = CashBankAccount::active()->availableTo($actor, 'can_deposit');
+                                $account = $cashBankAccountId
+                                    ? (clone $availableAccounts)->lockForUpdate()->findOrFail($cashBankAccountId)
+                                    : (clone $availableAccounts)->orderByDesc('is_default')->orderBy('id')->lockForUpdate()->first();
+                            }
+
+                            $payment = new Payment([
+                                'subscriber_id' => $subscriber->id,
+                                'invoice_id' => $invoice->id,
+                                'amount' => $chargeAmount,
+                                'payment_method' => 'cash',
+                                'payment_date' => now(),
+                                'received_by' => $account?->name ?? $actor?->name ?? 'Admin',
+                                'notes' => $note,
+                            ]);
+                            $payment->targetCashBankAccountId = $account?->id;
+                            $payment->save();
+                        } else {
+                            $subscriber->balance = round((float) $subscriber->balance - $chargeAmount, 2);
+                        }
+                    }
+                }
             }
 
             $subscriber->save();
+
+            UserActivityLog::create([
+                'user_id' => $actor?->id,
+                'subscriber_id' => $subscriber->id,
+                'action' => 'Bill Cycle Change',
+                'module' => 'HOME / SOHO',
+                'remarks' => $note." ({$method}, ৳".abs($chargeAmount).')',
+                'amount' => $chargeAmount,
+                'balance' => $subscriber->balance,
+                'old_value' => "Day of {$oldCycleDay}",
+                'new_value' => "Day of {$cycleDay}",
+                'pop_id' => $subscriber->pop_id,
+                'ip_address' => request()?->ip(),
+                'created_at' => now(),
+            ]);
+
             $this->refresh();
 
             return $newExpiry;

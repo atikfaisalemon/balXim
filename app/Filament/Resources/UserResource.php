@@ -148,11 +148,18 @@ class UserResource extends Resource
     public static function canCreate(): bool
     {
         $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
 
-        return static::canManageStaff('user_create_staff') && ($user->isMainPop() || (
-            $user->managedZone->customerPops()->whereKey($user->pop_id)->exists()
-            && $user->hasZoneMenuLinkPermission('add_staff', default: true)
-        ));
+        if ($user->isMainPop()) {
+            return static::canManageStaff('user_create_staff');
+        }
+
+        return static::canViewAny()
+            && $user->operatorZone() !== null
+            && ($user->managedZone !== null || $user->hasActionPermission('user_create_staff'))
+            && $user->hasZoneMenuLinkPermission('add_staff');
     }
 
     public static function canEdit(Model $record): bool

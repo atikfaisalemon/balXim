@@ -7,6 +7,7 @@ use App\Filament\Pages\DueReportPage;
 use App\Filament\Pages\MisReportPage;
 use App\Filament\Pages\SmsSettingPage;
 use App\Filament\Pages\ZoneCustomerSummary;
+use App\Filament\Resources\BillingCycleResource;
 use App\Filament\Resources\PopResource;
 use App\Filament\Resources\SubscriberResource;
 use App\Filament\Resources\ZonePaymentResource;
@@ -515,6 +516,23 @@ class ZoneManagementTest extends TestCase
         $this->actingAs($zone->getOperatorUser());
         $this->assertTrue(SubscriberResource::canChangeBillingCycle());
         $this->assertSame([5 => 'Day 5'], SubscriberResource::billingCycleDayOptions());
+
+        // Global BillingCycleResource must never be accessible to resellers
+        $this->assertFalse(BillingCycleResource::canViewAny());
+        $this->assertFalse(BillingCycleResource::canCreate());
+        $this->get('/zone/billing-cycles')->assertForbidden();
+
+        // Disabling billing cycle change from SDT/Zone blocks reseller billing cycle changes
+        Livewire::actingAs($this->adminUser)->test(ZoneResource\Pages\ListZones::class)
+            ->call('openModal', $zone->id, 'billCycle')
+            ->set('billCycleForm.billing_cycle_change_allowed', false)
+            ->call('saveBillCyclePolicy')
+            ->assertHasNoErrors();
+
+        $this->actingAs($zone->fresh()->getOperatorUser());
+        $this->assertFalse(SubscriberResource::canChangeBillingCycle());
+        $this->assertFalse(BillingCycleResource::canViewAny());
+        $this->get('/zone/billing-cycles')->assertForbidden();
     }
 
     public function test_zone_list_overdraft_history_filters_by_date(): void

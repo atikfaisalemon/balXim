@@ -14,90 +14,134 @@
     $sms = SmsLogResource::canViewAny() ? SmsLogResource::getUrl(panel: 'zone') : null;
     $tickets = TicketResource::canViewAny()
         ? TicketResource::getUrl(parameters: ['tableFilters' => ['status' => ['value' => 'open']]], panel: 'zone') : null;
-    $home = DueReportPage::canAccess() ? DueReportPage::getUrl(panel: 'zone') : null;
-    $corporate = CorporateInvoiceResource::canViewAny() ? CorporateInvoiceResource::getUrl(panel: 'zone') : null;
+    $homeDueUrl = DueReportPage::canAccess() ? DueReportPage::getUrl(panel: 'zone') : null;
+    $corpDueUrl = CorporateInvoiceResource::canViewAny() ? CorporateInvoiceResource::getUrl(panel: 'zone') : null;
+    $paymentsUrl = PaymentResource::canViewAny() ? PaymentResource::getUrl(panel: 'zone') : null;
 
     $counters = [
-        ['Active Customers', 'heroicon-o-user-group', $number($activeCount), $active],
-        ['New Users', 'heroicon-o-user-plus', $number($newCount), $new],
-        ['SMS', 'heroicon-o-envelope', $number($smsSentToday).' of '.$number($smsTotalToday), $sms],
+        ['Active Customers', 'heroicon-o-users', $number($activeCount), $active, '#4e9258'],
+        ['New Users', 'heroicon-o-user-plus', $number($newCount), $new, '#0275d8'],
+        ['SMS', 'heroicon-o-envelope', $number($smsSentToday).' of '.$number($smsTotalToday), $sms, '#f0ad4e'],
     ];
 
-    $cards = [
-        ['User Status', 'heroicon-o-signal', [
-            ['Active', $number($activeCount)],
-            ['Online', $number($onlineCount)],
+    $metrics = [
+        ['User Status', '#28a745', [
+            ['Active', $number($activeCount), null],
+            ['Online', $number($onlineCount), null],
         ], $active],
-        ['New Users', 'heroicon-o-identification', [
-            ['Own/SDT', $number($newCount)],
+        ['New Users', '#007bff', [
+            ['Own/SDT', $number($newCount), null],
         ], $new],
-        ['Collection [Home]', 'heroicon-o-banknotes', [
-            ['Today', $taka($todayCollection)],
-            [$currentMonthName, $taka($monthCollection)],
-        ], PaymentResource::canViewAny() ? PaymentResource::getUrl(panel: 'zone') : null],
-        ['Total Due', 'heroicon-o-receipt-percent', [
-            ['Home', $taka($homeDue), $home],
-            ['Corporate', $taka($corpDue), $corporate],
-        ], null],
-        ['Open Tickets', 'heroicon-o-ticket', [
-            ['Open', $number($openTickets)],
-            ['Closed', $number($closedTickets)],
+        ['Collection [Home]', '#151b8d', [
+            ['Today', $taka($todayCollection), null],
+            [$currentMonthName, $taka($monthCollection), null],
+        ], $paymentsUrl],
+        ['Total Due', '#28b463', [
+            ['Home', $taka($homeDue), $homeDueUrl],
+            ['Corporate', $taka($corpDue), $corpDueUrl],
+        ], $homeDueUrl],
+        ['Open Tickets', '#3498db', [
+            ['Open', $number($openTickets), null],
+            ['Closed', $number($closedTickets), null],
         ], $tickets],
-        ['SMS Sent', 'heroicon-o-chat-bubble-left-right', [
-            ['Today', $number($smsSentToday)],
+        ['SMS Sent', '#d4ac0d', [
+            ['Today', $number($smsSentToday), null],
         ], $sms],
     ];
 @endphp
 
-<x-filament-widgets::widget class="reseller-dashboard">
-    <section class="reseller-dashboard-counters" aria-label="Dashboard counters">
-        @foreach ($counters as [$label, $icon, $value, $url])
-            <{{ $url ? 'a' : 'div' }} @if ($url) href="{{ $url }}" @endif class="reseller-dashboard-counter flex items-center gap-3">
-                <x-filament::icon :icon="$icon" class="reseller-dashboard-icon" aria-hidden="true" />
+<x-filament-widgets::widget class="signal-dashboard maxim-reseller-dashboard space-y-3">
+    <style>
+        .maxim-reseller-dashboard .maxim-reseller-top-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .maxim-reseller-dashboard .maxim-reseller-kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .maxim-reseller-dashboard .maxim-reseller-due-link {
+            color: #ffffff !important;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        .maxim-reseller-dashboard .maxim-reseller-due-link:hover {
+            opacity: 0.9;
+        }
+
+        .maxim-reseller-dashboard .maxim-reseller-updated {
+            text-align: right;
+            font-size: 11.5px;
+            color: #6c757d;
+            margin-top: 2px;
+        }
+
+        @media (max-width: 960px) {
+            .maxim-reseller-dashboard .maxim-reseller-top-grid,
+            .maxim-reseller-dashboard .maxim-reseller-kpi-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 600px) {
+            .maxim-reseller-dashboard .maxim-reseller-top-grid,
+            .maxim-reseller-dashboard .maxim-reseller-kpi-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
+        }
+    </style>
+
+    {{-- Row 1: 3 maXim Outlined Top Counter Cards --}}
+    <section class="maxim-reseller-top-grid" aria-label="Reseller summary counters">
+        @foreach ($counters as [$label, $icon, $value, $url, $color])
+            <{{ $url ? 'a' : 'div' }} @if ($url) href="{{ $url }}" @endif class="signal-dashboard-counter" style="--dashboard-card-color: {{ $color }}">
                 <div>
-                    <span class="reseller-dashboard-counter-label">{{ $label }}</span>
-                    <strong class="reseller-dashboard-counter-value">{{ $value }}</strong>
-                    @if ($icon === 'heroicon-o-envelope')
-                        <progress class="reseller-dashboard-sms-progress" aria-label="SMS sent" value="{{ $smsSentToday }}" max="{{ max(1, $smsTotalToday) }}"></progress>
-                    @endif
+                    <span class="signal-dashboard-counter-label">{{ $label }}</span>
+                    <strong class="signal-dashboard-count">{{ $value }}</strong>
                 </div>
-                @if ($url)
-                    <x-filament::icon icon="heroicon-m-arrow-up-right" class="reseller-dashboard-arrow" aria-hidden="true" />
-                @endif
+                <x-filament::icon :icon="$icon" class="signal-dashboard-counter-icon" aria-hidden="true" />
             </{{ $url ? 'a' : 'div' }}>
         @endforeach
     </section>
 
-    <section class="reseller-dashboard-cards" aria-label="Dashboard status">
-        @foreach ($cards as [$label, $icon, $rows, $url])
-            <article class="reseller-dashboard-card">
-                <h2>
-                    <{{ $url ? 'a' : 'span' }} @if ($url) href="{{ $url }}" @endif class="reseller-dashboard-card-title flex items-center gap-3">
-                        <x-filament::icon :icon="$icon" class="reseller-dashboard-icon" aria-hidden="true" />
-                        {{ $label }}
-                        @if ($url)
-                            <x-filament::icon icon="heroicon-m-arrow-up-right" class="reseller-dashboard-arrow" aria-hidden="true" />
-                        @endif
-                    </{{ $url ? 'a' : 'span' }}>
-                </h2>
-
-                <dl class="reseller-dashboard-values">
-                    @foreach ($rows as $row)
+    {{-- Rows 2 & 3: 6 maXim Solid Colored KPI Cards (3x2) --}}
+    <section class="maxim-reseller-kpi-grid" aria-label="Reseller billing and service overview">
+        @foreach ($metrics as [$label, $color, $rows, $url])
+            <article class="signal-dashboard-card" style="--dashboard-card-color: {{ $color }}">
+                <dl class="signal-dashboard-values">
+                    @foreach ($rows as [$description, $value, $rowUrl])
                         <div>
                             <dt>
-                                @if ($row[2] ?? null)
-                                    <a href="{{ $row[2] }}">{{ $row[0] }}</a>
+                                @if ($rowUrl)
+                                    <a href="{{ $rowUrl }}" class="maxim-reseller-due-link">{{ $description }}</a>
                                 @else
-                                    {{ $row[0] }}
+                                    {{ $description }}
                                 @endif
                             </dt>
-                            <dd>{{ $row[1] }}</dd>
+                            <dd>{{ $value }}</dd>
                         </div>
                     @endforeach
                 </dl>
+                <h2 class="signal-dashboard-card-title">
+                    <{{ $url ? 'a' : 'span' }} @if ($url) href="{{ $url }}" @endif>
+                        {{ $label }}
+                        @if ($url)
+                            <x-filament::icon icon="heroicon-m-chevron-right" class="signal-dashboard-card-chevron" aria-hidden="true" />
+                        @endif
+                    </{{ $url ? 'a' : 'span' }}>
+                </h2>
             </article>
         @endforeach
     </section>
+
+    <div class="maxim-reseller-updated">
+        Last updated: {{ now(config('app.dashboard_timezone', 'Asia/Dhaka'))->format('d M Y, h:i A') }}
+    </div>
 
     <div id="dashboard-reports" tabindex="-1" aria-label="Dashboard reports"></div>
 </x-filament-widgets::widget>

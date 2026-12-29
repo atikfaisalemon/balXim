@@ -64,12 +64,17 @@ class BankMappingResource extends Resource
     public static function canCreate(): bool
     {
         $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
 
-        return $user && (($user->canManageMainBankMappings() && ! UserResource::isStaffPreview()) || (
-            $user->managedZone
+        if ($user->isMainPop()) {
+            return $user->canManageMainBankMappings() && ! UserResource::isStaffPreview();
+        }
+
+        return $user->operatorZone() !== null
             && $user->hasZoneMenuLinkPermission('bank_mapping')
-            && $user->hasActionPermission('bank_manage_mappings')
-        ));
+            && ($user->managedZone !== null || $user->hasActionPermission('bank_manage_mappings'));
     }
 
     public static function canEdit(Model $record): bool

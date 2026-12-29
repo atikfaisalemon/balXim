@@ -131,7 +131,7 @@ class QuickAddCustomerPage extends Page implements HasForms
 
                         Forms\Components\Select::make('box_id')
                             ->label('Distribution Box / Splitter')
-                            ->options(DistributionBox::pluck('name', 'id'))
+                            ->options(fn () => DistributionBox::visibleTo(Auth::user())->pluck('name', 'id'))
                             ->searchable()
                             ->preload(),
 

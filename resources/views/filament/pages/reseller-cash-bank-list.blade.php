@@ -1,6 +1,14 @@
 <x-filament-panels::page>
     <section class="reseller-cash-list" aria-labelledby="cash-balance-heading">
-        <h1 id="cash-balance-heading">Cash Balance List</h1>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
+            <h1 id="cash-balance-heading" style="margin: 0;">Cash Balance List</h1>
+            @if (\App\Filament\Resources\CashBankAccountResource::canCreate())
+                <a href="{{ \App\Filament\Resources\CashBankAccountResource::getUrl('create') }}"
+                   style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; background: #17a2b8; color: #ffffff; border-radius: 4px; font-size: 13px; font-weight: 700; text-decoration: none;">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Add Bank / Cash
+                </a>
+            @endif
+        </div>
         <div class="reseller-cash-list-overflow">
             <table role="table" class="mobile-card-table">
                 <colgroup>
@@ -25,6 +33,9 @@
                         <tr role="row">
                             <td role="cell">
                                 {{ $account->name }}
+                                @if ($account->is_default)
+                                    <span style="display: inline-block; margin-left: 4px; padding: 1px 6px; font-size: 10px; font-weight: 700; border-radius: 3px; background: #e2e8f0; color: #334155;">Default</span>
+                                @endif
                                 @if ($showLedger)
                                     <a href="{{ \App\Filament\Resources\CashBankAccountResource::getUrl('ledger', ['record' => $account]) }}">ledger</a>
                                 @endif

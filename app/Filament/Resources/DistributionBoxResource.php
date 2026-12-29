@@ -34,14 +34,7 @@ class DistributionBoxResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery();
-        $user = Auth::user();
-
-        if ($user && ! $user->isMainPop()) {
-            $query->where('pop_id', $user->pop_id);
-        }
-
-        return $query;
+        return parent::getEloquentQuery()->visibleTo(Auth::user());
     }
 
     public static function form(Form $form): Form

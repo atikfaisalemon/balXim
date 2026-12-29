@@ -277,9 +277,9 @@
                                     <label for="customer-filter-bill_cycle">Billing Cycle</label>
                                     <select id="customer-filter-bill_cycle" wire:model="bill_cycle">
                                         <option value="-1">ALL</option>
-                                        @for($d = 1; $d <= 31; $d++)
+                                        @foreach(\App\Filament\Resources\SubscriberResource::billingCycleDayOptions() as $d => $label)
                                             <option value="{{ $d }}">Day of {{ $d }}</option>
-                                        @endfor
+                                        @endforeach
                                     </select>
                                 </div>
 
@@ -353,7 +353,11 @@
                                 <div>
                                     <label for="customer-filter-reseller_id">Owner</label>
                                     <select id="customer-filter-reseller_id" wire:model="reseller_id">
-                                        <option value="">Signal Icon (Main)</option>
+                                        @if (auth()->user()?->isMainPop())
+                                            <option value="">Signal Icon (Main)</option>
+                                        @else
+                                            <option value="">{{ auth()->user()?->operatorZone()?->name ?? auth()->user()?->pop?->name ?? 'My Zone' }}</option>
+                                        @endif
                                         @foreach($this->popsList as $p)
                                             <option value="{{ $p->id }}">{{ $p->name }}</option>
                                         @endforeach
@@ -411,12 +415,12 @@
                         <span style="font-size: var(--panel-text-caption); font-weight: bold; color: #007bff; margin-right: 4px;">
                             ({{ count($selectedCustomers) }} selected)
                         </span>
-                        @if(auth()->user()?->hasActionPermission('bulk_recharge'))
+                        @if(auth()->user()?->hasActionPermission('bulk_recharge') && ! $this->isMainPanelViewingResellerList())
                             <button type="button" wire:click="bulkRecharge" class="btn btn-success" style="background-color: #28a745; border: 1px solid #218838; color: white; padding: 3px 12px; font-size: var(--panel-text-caption); font-weight: bold; border-radius: 3px; cursor: pointer;">
                                 Recharge Selected
                             </button>
                         @endif
-                        @if(auth()->user()?->canReceiveCustomerPayments())
+                        @if(auth()->user()?->canReceiveCustomerPayments() && ! $this->isMainPanelViewingResellerList())
                             <button type="button" wire:click="bulkCashReceive" class="btn btn-primary" style="background-color: #007bff; border: 1px solid #0069d9; color: white; padding: 3px 12px; font-size: var(--panel-text-caption); font-weight: bold; border-radius: 3px; cursor: pointer;">
                                 Cash Rcv Entry
                             </button>

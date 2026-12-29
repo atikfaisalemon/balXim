@@ -9,7 +9,7 @@
                     <div class="border border-indigo-200 dark:border-gray-700 rounded-xl p-5 bg-indigo-50/30 dark:bg-gray-900">
                         <!-- Router Core Node -->
                         <div class="flex items-center gap-3">
-                            <span class="p-2.5 rounded-lg bg-indigo-600 text-white font-bold text-xs uppercase shadow">BRAS ROUTER</span>
+                            <span style="padding: 6px 10px; border-radius: 6px; background-color: #17a2b8; color: #ffffff; font-weight: 700; font-size: 11px; text-transform: uppercase;">BRAS ROUTER</span>
                             <div>
                                 <h4 class="font-bold text-gray-900 dark:text-white">{{ $r->name }}</h4>
                                 <span class="text-xs text-gray-500 font-mono">{{ $r->ip_address }} | Identity: {{ $r->identity }}</span>
@@ -22,7 +22,7 @@
                                 <div class="border border-emerald-200 dark:border-gray-700 rounded-xl p-4 bg-emerald-50/40 dark:bg-gray-800/80">
                                     <div class="flex items-center justify-between">
                                         <div class="flex items-center gap-3">
-                                            <span class="p-2 rounded-lg bg-emerald-600 text-white font-bold text-xs uppercase shadow">EPON/GPON OLT</span>
+                                            <span style="padding: 5px 9px; border-radius: 6px; background-color: #28a745; color: #ffffff; font-weight: 700; font-size: 11px; text-transform: uppercase;">EPON/GPON OLT</span>
                                             <div>
                                                 <h5 class="font-bold text-gray-900 dark:text-white">{{ $olt->name }}</h5>
                                                 <span class="text-xs text-gray-500 font-mono">Brand: {{ strtoupper($olt->brand) }} | IP: {{ $olt->ip_address }}</span>

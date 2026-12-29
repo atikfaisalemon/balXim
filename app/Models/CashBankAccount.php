@@ -7,10 +7,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Auth;
 
 class CashBankAccount extends Model
 {
     protected $fillable = [
+        'zone_id',
         'name',
         'type',
         'user_id',
@@ -22,13 +24,37 @@ class CashBankAccount extends Model
         'cash_limit',
         'account_head_id',
         'is_active',
+        'is_default',
+    ];
+
+    protected $attributes = [
+        'is_default' => false,
     ];
 
     protected $casts = [
         'current_balance' => 'decimal:2',
         'cash_limit' => 'decimal:2',
         'is_active' => 'boolean',
+        'is_default' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (CashBankAccount $account): void {
+            if ($account->zone_id === null && Auth::check() && ! Auth::user()->isMainPop()) {
+                $account->zone_id = Auth::user()->operatorZone()?->id;
+            }
+        });
+
+        static::deleting(function (CashBankAccount $account): bool {
+            return ! $account->is_default;
+        });
+    }
+
+    public function zone(): BelongsTo
+    {
+        return $this->belongsTo(Zone::class);
+    }
 
     public function user(): BelongsTo
     {
@@ -69,7 +95,7 @@ class CashBankAccount extends Model
 
     public function scopeMainPanel(Builder $query): Builder
     {
-        return $query->where(function (Builder $accounts): void {
+        return $query->whereNull('zone_id')->where(function (Builder $accounts): void {
             $accounts->whereHas('pop', fn (Builder $pop) => $pop->where('is_main', true))
                 ->orWhere(fn (Builder $unassigned) => $unassigned->whereNull('pop_id')
                     ->where(fn (Builder $owner) => $owner->whereNull('user_id')
@@ -103,20 +129,14 @@ class CashBankAccount extends Model
             return $query->whereRaw('1 = 0');
         }
 
-        $query->whereIn('pop_id', $zone->customerPops()->select('id'));
+        $query->where('zone_id', $zone->id);
 
         if (! $user->managedZone) {
             return $query->active()->whereHas('mappings', fn (Builder $mapping) => $mapping->where('user_id', $user->id)
                 ->when($entryPermission, fn (Builder $mapping) => $mapping->where($entryPermission, true)));
         }
 
-        return $query->where(function (Builder $accounts) use ($user, $entryPermission): void {
-            $accounts->whereHas('mappings', fn (Builder $mapping) => $mapping->where('user_id', $user->id)
-                ->when($entryPermission, fn (Builder $mapping) => $mapping->where($entryPermission, true)))
-                ->orWhere(fn (Builder $owned) => $owned->where('user_id', $user->id)
-                    ->whereDoesntHave('mappings', fn (Builder $mapping) => $mapping->where('user_id', $user->id)))
-                ->orWhere(fn (Builder $unassigned) => $unassigned->whereNull('user_id')->whereDoesntHave('mappings'));
-        });
+        return $query;
     }
 
     public function deposit(float $amount): void
@@ -141,16 +161,18 @@ class CashBankAccount extends Model
 
     public static function zoneCollectionAccount(User $operator, bool $lock = false): ?self
     {
-        $popId = $operator->operatorZone()?->effective_pop?->id;
-        if (! $popId || $operator->isMainPop()) {
+        $zone = $operator->operatorZone();
+        if (! $zone || $operator->isMainPop()) {
             return null;
         }
 
-        $defaultAccount = static::query()->where('type', 'cash')->where('pop_id', $popId)->orderBy('id')->limit(1)->select('id');
-
-        return static::active()->where('type', 'cash')->availableTo($operator, 'can_deposit')
-            ->when($operator->managedZone, fn (Builder $accounts) => $accounts->where('id', $defaultAccount))
-            ->orderBy('id')->when($lock, fn (Builder $accounts) => $accounts->lockForUpdate())->first();
+        return static::active()
+            ->where('type', 'cash')
+            ->availableTo($operator, 'can_deposit')
+            ->orderByDesc('is_default')
+            ->orderBy('id')
+            ->when($lock, fn (Builder $accounts) => $accounts->lockForUpdate())
+            ->first();
     }
 
     public function withdraw(float $amount): void

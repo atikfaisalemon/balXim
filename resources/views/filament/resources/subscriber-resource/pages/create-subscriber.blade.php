@@ -137,6 +137,7 @@
         .maxim-registration-document {
             display: grid;
             grid-template-columns: minmax(0, 1fr) minmax(130px, 1fr);
+            align-items: start;
             gap: 4px 8px;
         }
 

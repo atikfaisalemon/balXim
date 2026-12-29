@@ -1,4 +1,4 @@
-@php($customerListUrl = \App\Filament\Resources\SubscriberResource::getUrl())
+@php($customerListUrl = \App\Filament\Resources\SubscriberResource::getUrl(panel: auth()->user()?->assignedPanelId() ?? 'admin'))
 
 @if (\App\Filament\Resources\SubscriberResource::canViewAny() && \App\Support\StaffMenuAccess::allows(auth()->user(), $customerListUrl))
     <div class="maxim-sidebar-search-box">

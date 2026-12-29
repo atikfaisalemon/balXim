@@ -205,7 +205,7 @@ window.exportMaximMatrixCsv = function() {
                         Grace <span style="font-size: 10px; opacity: 0.85;">↑ ↓</span>
                     </th>
                     <th style="padding: 7px 8px; text-align: right; border: 1px solid #117a8b; white-space: nowrap;">
-                        Unverifed <span style="font-size: 10px; opacity: 0.85;">↑ ↓</span>
+                        Unverified <span style="font-size: 10px; opacity: 0.85;">↑ ↓</span>
                     </th>
                     <th style="padding: 7px 8px; text-align: right; border: 1px solid #117a8b; white-space: nowrap;">
                         Disabled <span style="font-size: 10px; opacity: 0.85;">↑ ↓</span>
@@ -312,7 +312,7 @@ window.exportMaximMatrixCsv = function() {
                             </a>
                         </td>
 
-                        <!-- Unverifed -->
+                        <!-- Unverified -->
                         <td style="padding: 6px 8px; text-align: right; border: 1px solid #dee2e6;">
                             <a href="javascript:void(0)" wire:click="applyFilter('unverified', {{ $row['id'] }})" style="color: #0044cc; text-decoration: underline; font-weight: 500;">
                                 {{ $row['unverified'] }}
@@ -416,7 +416,7 @@ window.exportMaximMatrixCsv = function() {
                                     </a>
                                 </td>
 
-                                <!-- Column 13: Unverifed -->
+                                <!-- Column 13: Unverified -->
                                 <td style="padding: 5px 8px; text-align: right; border: 1px solid #dee2e6;">
                                     <a href="javascript:void(0)" wire:click="applyFilter('unverified', {{ $row['id'] }}, {{ $cycle['day_num'] }})" style="color: #0044cc; text-decoration: underline; font-weight: 500;">
                                         {{ $cycle['unverified'] }}
@@ -526,7 +526,7 @@ window.exportMaximMatrixCsv = function() {
                     <td style="padding: 6px 8px; text-align: right; border: 1px solid #117a8b;"><b>Locked</b></td>
                     <td style="padding: 6px 8px; text-align: right; border: 1px solid #117a8b; white-space: nowrap;"><b>NO NID<br>Blocked</b></td>
                     <td style="padding: 6px 8px; text-align: right; border: 1px solid #117a8b;"><b>Grace</b></td>
-                    <td style="padding: 6px 8px; text-align: right; border: 1px solid #117a8b;"><b>Unverifed</b></td>
+                    <td style="padding: 6px 8px; text-align: right; border: 1px solid #117a8b;"><b>Unverified</b></td>
                     <td style="padding: 6px 8px; text-align: right; border: 1px solid #117a8b;"><b>Disabled</b></td>
                 </tr>
             </tfoot>

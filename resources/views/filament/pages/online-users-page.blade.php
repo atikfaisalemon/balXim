@@ -1,42 +1,5 @@
 <x-filament-panels::page>
-<div x-data="{
-    search: '',
-    copyTable() {
-        const el = document.getElementById('online_users_table');
-        if (!el) return;
-        let text = '';
-        for (let row of el.rows) {
-            let rowText = [];
-            for (let cell of row.cells) {
-                rowText.push(cell.innerText.trim().replace(/\n/g, ' '));
-            }
-            text += rowText.join('\t') + '\n';
-        }
-        navigator.clipboard.writeText(text).then(() => {
-            alert('Online Users table copied to clipboard!');
-        });
-    },
-    exportCsv() {
-        const el = document.getElementById('online_users_table');
-        if (!el) return;
-        let csv = [];
-        for (let row of el.rows) {
-            let rowData = [];
-            for (let cell of row.cells) {
-                let cellText = cell.innerText.trim().replace(/\n/g, ' ').replace(/\"/g, '\"\"');
-                rowData.push('\"' + cellText + '\"');
-            }
-            csv.push(rowData.join(','));
-        }
-        let csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv.join('\n'));
-        let link = document.createElement('a');
-        link.setAttribute('href', csvContent);
-        link.setAttribute('download', 'online_users.csv');
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    }
-}" class="w-full bg-white dark:bg-gray-900 rounded-lg p-4 shadow-sm border border-gray-200 dark:border-gray-800 font-sans text-xs">
+<div x-data="{ search: '' }" class="w-full bg-white dark:bg-gray-900 rounded-lg p-4 shadow-sm border border-gray-200 dark:border-gray-800 font-sans text-xs">
 
     <!-- Header Titles -->
     <div style="text-align: center; margin-bottom: 12px;">
@@ -101,9 +64,9 @@
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
         <div style="display: inline-flex; border: 1px solid #ccc; border-radius: 3px; overflow: hidden; background: #fff;">
             <button type="button" wire:click="syncFromMikrotik" style="background: #17a2b8; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #fff; font-weight: 600;">🔄 Sync MikroTik</button>
-            <button type="button" @click="copyTable()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Copy</button>
-            <button type="button" @click="exportCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
-            <button type="button" @click="exportCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
+            <button type="button" onclick="onlineUsersCopyTable()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Copy</button>
+            <button type="button" onclick="onlineUsersExportCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">Excel</button>
+            <button type="button" onclick="onlineUsersExportCsv()" style="background: #fdfdfd; border: none; border-right: 1px solid #ccc; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">CSV</button>
             <button type="button" onclick="window.print()" style="background: #fdfdfd; border: none; padding: 4px 12px; font-size: 12px; cursor: pointer; color: #333; font-weight: 500;">PDF</button>
         </div>
         <div style="font-size: 12px; color: #64748b;">
@@ -135,7 +98,7 @@
             </thead>
             <tbody>
                 @forelse($rows as $row)
-                    <tr x-show="!search || '{{ strtolower($row['username'].' '.$row['name'].' '.$row['ip'].' '.$row['mac']) }}'.includes(search.toLowerCase())"
+                    <tr x-show="!search || {{ json_encode(strtolower($row['username'].' '.$row['name'].' '.$row['ip'].' '.$row['mac'])) }}.includes(search.toLowerCase())"
                         style="background-color: #ffffff; border-bottom: 1px solid #eee;">
                         <td style="padding: 6px 8px; text-align: center; border: 1px solid #dee2e6; color: #555;">{{ $row['sl'] }}</td>
                         
@@ -184,7 +147,45 @@
 
     <!-- Status Text -->
     <div style="margin-top: 10px; font-size: 12px; color: #64748b;">
-        Showing 1 to {{ $totalCount }} of {{ $totalCount }} entries
+        Showing {{ $totalCount > 0 ? 1 : 0 }} to {{ $totalCount }} of {{ $totalCount }} entries
     </div>
 </div>
+<script>
+    function onlineUsersCopyTable() {
+        const el = document.getElementById('online_users_table');
+        if (!el) return;
+        let text = '';
+        for (let row of el.rows) {
+            let rowText = [];
+            for (let cell of row.cells) {
+                rowText.push(cell.innerText.trim().replace(/\n/g, ' '));
+            }
+            text += rowText.join('\t') + '\n';
+        }
+        navigator.clipboard.writeText(text).then(() => {
+            alert('Online Users table copied to clipboard!');
+        });
+    }
+
+    function onlineUsersExportCsv() {
+        const el = document.getElementById('online_users_table');
+        if (!el) return;
+        let csv = [];
+        for (let row of el.rows) {
+            let rowData = [];
+            for (let cell of row.cells) {
+                let cellText = cell.innerText.trim().replace(/\n/g, ' ').replace(/"/g, '""');
+                rowData.push('"' + cellText + '"');
+            }
+            csv.push(rowData.join(','));
+        }
+        let csvContent = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv.join('\n'));
+        let link = document.createElement('a');
+        link.setAttribute('href', csvContent);
+        link.setAttribute('download', 'online_users.csv');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+</script>
 </x-filament-panels::page>

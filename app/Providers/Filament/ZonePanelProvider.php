@@ -49,6 +49,14 @@ class ZonePanelProvider extends PanelProvider
                 fn () => view('filament.hooks.zone-header'),
             )
             ->renderHook(
+                PanelsRenderHook::USER_MENU_BEFORE,
+                fn () => view('filament.hooks.maxim-topbar-end'),
+            )
+            ->renderHook(
+                PanelsRenderHook::SIDEBAR_NAV_START,
+                fn () => view('filament.hooks.maxim-sidebar-search'),
+            )
+            ->renderHook(
                 PanelsRenderHook::PAGE_START,
                 fn () => view('filament.hooks.impersonation-banner'),
             )

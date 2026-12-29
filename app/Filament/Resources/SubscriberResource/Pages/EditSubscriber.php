@@ -9,6 +9,7 @@ use App\Services\MikrotikService;
 use App\Support\BangladeshGeoData;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
 class EditSubscriber extends EditRecord
@@ -226,7 +227,10 @@ class EditSubscriber extends EditRecord
             return;
         }
 
-        $area = Area::firstOrCreate(['name' => $name]);
+        $targetZoneId = Auth::user() && ! Auth::user()->isMainPop()
+            ? Auth::user()->operatorZone()?->id
+            : $this->record->zone_id;
+        $area = Area::firstOrCreate(['zone_id' => $targetZoneId, 'name' => $name]);
         $this->area_id = $area->id;
         $this->showAreaModal = false;
         $this->new_area_name = '';
@@ -241,7 +245,15 @@ class EditSubscriber extends EditRecord
 
     public function getAreasProperty(): array
     {
-        return Area::orderBy('name')->pluck('name', 'id')->toArray();
+        $targetZoneId = Auth::user() && ! Auth::user()->isMainPop()
+            ? Auth::user()->operatorZone()?->id
+            : $this->record->zone_id;
+
+        return Area::query()
+            ->when($targetZoneId === null, fn ($q) => $q->whereNull('zone_id'), fn ($q) => $q->where('zone_id', $targetZoneId))
+            ->orderBy('name')
+            ->pluck('name', 'id')
+            ->toArray();
     }
 
     public function getDistrictsProperty(): array

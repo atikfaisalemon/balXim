@@ -115,7 +115,11 @@ class CreateSubscriber extends CreateRecord
 
         $this->areaName = trim($this->areaName);
         $this->validate(['areaName' => ['required', 'string', 'max:255']], attributes: ['areaName' => 'area name']);
-        $this->registration['area_id'] = Area::firstOrCreate(['name' => $this->areaName])->id;
+        $zoneId = Auth::user() && ! Auth::user()->isMainPop() ? Auth::user()->operatorZone()?->id : null;
+        $this->registration['area_id'] = Area::firstOrCreate([
+            'zone_id' => $zoneId,
+            'name' => $this->areaName,
+        ])->id;
         $this->reset('areaName', 'showAreaForm');
     }
 
@@ -207,7 +211,7 @@ class CreateSubscriber extends CreateRecord
                 'customerTypes' => array_replace(array_fill_keys(self::CUSTOMER_TYPES, ''), array_intersect_key(Subscriber::CONNECTION_TYPES, array_flip(self::CUSTOMER_TYPES))),
                 'districts' => BangladeshGeoData::getDistricts(),
                 'thanas' => BangladeshGeoData::getThanas($this->registration['district'] ?? null),
-                'areas' => Area::orderBy('name')->pluck('name', 'id'),
+                'areas' => Area::visibleTo(Auth::user())->orderBy('name')->pluck('name', 'id'),
             ],
             2 => [
                 'boxes' => $this->availableBoxes()->orderBy('name')->pluck('name', 'id'),
@@ -249,7 +253,19 @@ class CreateSubscriber extends CreateRecord
             'registration.flat_level' => ['nullable', 'string', 'max:100'],
             'registration.house_no' => ['required', 'string', 'max:120'],
             'registration.road_no' => ['nullable', 'string', 'max:100'],
-            'registration.area_id' => ['nullable', 'integer', Rule::exists(Area::class, 'id')],
+            'registration.area_id' => [
+                'nullable',
+                'integer',
+                Rule::exists(Area::class, 'id')->where(function ($query): void {
+                    $user = Auth::user();
+                    $zoneId = $user && ! $user->isMainPop() ? $user->operatorZone()?->id : null;
+                    if ($zoneId === null) {
+                        $query->whereNull('zone_id');
+                    } else {
+                        $query->where('zone_id', $zoneId);
+                    }
+                }),
+            ],
             'registration.district' => ['required', Rule::in(array_keys(BangladeshGeoData::getDistricts()))],
             'registration.thana' => ['required', Rule::in(array_keys(BangladeshGeoData::getThanas($this->registration['district'] ?? null)))],
             'registration.postcode' => ['nullable', 'string', 'max:20'],

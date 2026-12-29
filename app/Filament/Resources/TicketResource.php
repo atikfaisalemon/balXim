@@ -147,6 +147,7 @@ class TicketResource extends Resource
                     ->color('primary'),
                 Tables\Columns\TextColumn::make('subscriber.name')
                     ->label('Customer')
+                    ->placeholder('General / Unassigned')
                     ->extraHeaderAttributes(['class' => 'responsive-table-identity'])
                     ->extraCellAttributes(['class' => 'responsive-table-identity'])
                     ->wrap()

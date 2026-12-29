@@ -418,6 +418,19 @@ class User extends Authenticatable implements FilamentUser
         return $this->role === 'admin';
     }
 
+    /**
+     * Matches maXim: only Main Panel administrators can undo a customer recharge
+     * (never Resellers or restricted Staff Users).
+     */
+    public function canUndoCustomerRecharge(): bool
+    {
+        if (! $this->isMainPop()) {
+            return false;
+        }
+
+        return $this->isAdmin() || ($this->menu_permissions === null && $this->action_permissions === null);
+    }
+
     public function canManageMainBankMappings(): bool
     {
         return $this->isMainPop() && $this->hasActionPermission('bank_manage_mappings')
@@ -584,8 +597,16 @@ class User extends Authenticatable implements FilamentUser
 
     public function canReceiveCustomerPayments(): bool
     {
-        return $this->hasActionPermission('add_payment')
-            && $this->operatorZone()?->getSetting('cash_receive_disabled') !== 'YES';
+        if ($this->operatorZone()?->getSetting('cash_receive_disabled') === 'YES') {
+            return false;
+        }
+
+        if ($this->isMainPop()) {
+            return $this->hasActionPermission('add_payment');
+        }
+
+        return $this->hasAnyActionPermission('add_payment', 'due_entry', 'renew_subscriber')
+            || ($this->managedZone !== null && $this->hasZoneMenuLinkPermission('customer_payments'));
     }
 
     public function canSetPermanentDiscount(): bool

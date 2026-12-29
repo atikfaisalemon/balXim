@@ -5,14 +5,14 @@
 @if ($zone)
     <style data-zone-topbar-styles>
         .fi-topbar:has(.zone-topbar-account) {
-            height: auto !important;
+            height: 64px !important;
         }
 
         .fi-topbar nav:has(> .zone-topbar-account) {
             min-height: 4rem;
-            height: auto;
-            gap: 0.65rem;
-            padding: 0.45rem clamp(0.625rem, 2.4vw, 1.75rem);
+            height: 100%;
+            gap: 0.75rem;
+            padding: 0 clamp(0.625rem, 2vw, 1.5rem);
         }
 
         .fi-topbar nav:has(> .zone-topbar-account) > :is(.fi-topbar-open-sidebar-btn, .fi-topbar-close-sidebar-btn) {
@@ -20,142 +20,104 @@
             flex-shrink: 0;
         }
 
-        .zone-topbar-account,
-        .zone-topbar-identity {
-            display: flex;
-            align-items: center;
-            min-width: 0;
-        }
-
         .zone-topbar-account {
-            gap: clamp(0.75rem, 2vw, 1.5rem);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            min-width: 0;
+            white-space: nowrap;
+        }
+
+        .zone-topbar-arrow {
+            color: #fd7e14;
+            font-size: 1rem;
+            font-weight: 700;
+            line-height: 1;
+            flex-shrink: 0;
         }
 
         .zone-topbar-identity {
-            gap: 0.65rem;
-        }
-
-        .zone-topbar-icon {
-            width: 2.25rem;
-            height: 2.25rem;
-            padding: 0.5rem;
-            flex: none;
-            border: 1px solid #365256;
-            border-radius: 0.55rem;
-            background-color: #233c3f;
-            color: #8de2e1;
-        }
-
-        .zone-topbar-details {
-            display: grid;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
             min-width: 0;
+            font-size: 0.95rem;
+            line-height: 1.25;
         }
 
         .zone-topbar-sdt {
-            color: #9bbdc1;
-            font-size: 0.69rem;
-            font-weight: 650;
-            letter-spacing: 0.045em;
+            color: #adb5bd;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
         }
 
         .zone-topbar-name {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            color: #f8fafc;
-            font-size: 0.95rem;
-            line-height: 1.25;
+            color: #ffffff;
+            font-weight: 700;
+            letter-spacing: 0.01em;
         }
 
         .zone-topbar-balance {
-            display: grid;
-            gap: 0.125rem;
-            flex: none;
-            padding: 0.35rem 0.65rem;
-            border: 1px solid #49545b;
-            border-radius: 0.5rem;
-            background-color: #292f34;
-        }
-
-        .zone-topbar-balance dt {
-            color: #c5cdd3;
-            font-size: 0.69rem;
-            line-height: 1.15;
-        }
-
-        .zone-topbar-balance dd {
-            color: #fff;
-            font-size: 0.99rem;
-            font-weight: 750;
+            display: inline-flex;
+            align-items: center;
+            margin: 0;
+            padding: 0.22rem 0.6rem;
+            border-radius: 4px;
+            background-color: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            font-size: 0.94rem;
+            font-weight: 700;
             font-variant-numeric: tabular-nums;
-            line-height: 1.2;
+            line-height: 1.25;
             white-space: nowrap;
+            color: #f8fafc;
         }
 
-        .zone-topbar-balance-due dd {
-            color: #ffd487;
+        .zone-topbar-balance-credit {
+            color: #4ade80;
+            border-color: rgba(74, 222, 128, 0.35);
+            background-color: rgba(74, 222, 128, 0.08);
         }
 
-        .zone-topbar-balance-credit dd {
-            color: #9ce5ce;
+        .zone-topbar-balance-due {
+            color: #ff6b6b;
+            border-color: rgba(255, 107, 107, 0.4);
+            background-color: rgba(255, 107, 107, 0.1);
         }
 
-        @media (max-width: 639px) {
-            .fi-topbar nav:has(> .zone-topbar-account) {
-                display: grid;
-                grid-template-columns: auto minmax(0, 1fr) auto;
-            }
-
-            .fi-topbar nav:has(> .zone-topbar-account) > .ms-auto {
-                display: contents;
-            }
-
-            .fi-topbar nav:has(> .zone-topbar-account) > :is(.fi-topbar-open-sidebar-btn, .fi-topbar-close-sidebar-btn) {
-                grid-area: 1 / 1;
-            }
-
-            .fi-topbar nav:has(> .zone-topbar-account) .fi-user-menu {
-                grid-area: 1 / 3;
+        @media (max-width: 767px) {
+            .fi-topbar:has(.zone-topbar-account) {
+                height: auto !important;
             }
 
             .zone-topbar-account {
-                display: grid;
-                grid-area: 1 / 2;
-                grid-template-columns: minmax(0, 1fr);
-                gap: 0.28rem;
+                flex-wrap: wrap;
+                gap: 0.25rem 0.5rem;
+                padding: 0.35rem 0;
             }
 
-            .zone-topbar-icon {
+            .zone-topbar-arrow {
                 display: none;
             }
 
+            .zone-topbar-identity,
             .zone-topbar-balance {
-                display: flex;
-                flex-wrap: wrap;
-                align-items: baseline;
-                gap: 0.1rem 0.5rem;
-                padding: 0.25rem 0.4rem;
-            }
-
-            .fi-topbar nav:has(> .zone-topbar-account) .fi-global-search {
-                grid-area: 2 / 1 / 3 / -1;
-            }
-
-            .fi-topbar nav:has(> .zone-topbar-account) .fi-global-search > div {
-                width: 100%;
+                font-size: 0.84rem;
             }
         }
     </style>
 
     <div class="zone-topbar-account" role="group" aria-label="Zone account">
+        <span class="zone-topbar-arrow" aria-hidden="true">➔</span>
         <div class="zone-topbar-identity">
-            <x-filament::icon icon="heroicon-o-building-office-2" class="zone-topbar-icon" width="36" height="36" aria-hidden="true" />
-            <div class="zone-topbar-details">
-                @if (filled($zone->sdt_id))
-                    <span class="zone-topbar-sdt">SDT {{ $zone->sdt_id }}</span>
-                @endif
-                <strong class="zone-topbar-name" title="{{ $zone->name }}">{{ $zone->name }}</strong>
-            </div>
+            @if (filled($zone->sdt_id))
+                <span class="zone-topbar-sdt">( {{ $zone->sdt_id }} )</span>
+            @endif
+            <strong class="zone-topbar-name" title="{{ $zone->name }}">{{ $zone->name }}</strong>
         </div>
         @livewire(\App\Filament\Widgets\ZoneBalance::class)
     </div>

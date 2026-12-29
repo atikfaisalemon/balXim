@@ -32,7 +32,13 @@ class AuthenticatorAppPage extends Page
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasZoneMenuLinkPermission('authenticator_app') ?? false;
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        return $user->hasZoneMenuLinkPermission('authenticator_app')
+            || $user->hasZoneMenuLinkPermission('change_password');
     }
 
     protected function getHeaderActions(): array

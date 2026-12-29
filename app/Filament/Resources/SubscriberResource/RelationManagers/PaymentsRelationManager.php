@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\SubscriberResource\RelationManagers;
 
+use App\Filament\Resources\PaymentResource;
 use App\Models\Payment;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
@@ -18,7 +19,8 @@ class PaymentsRelationManager extends RelationManager
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
-        return (auth()->user()?->hasAnyActionPermission('view_customer_payment_history', 'view_reports') ?? false)
+        return ((auth()->user()?->hasAnyActionPermission('view_customer_payment_history', 'view_reports') ?? false)
+            || PaymentResource::canViewAny())
             && parent::canViewForRecord($ownerRecord, $pageClass);
     }
 
