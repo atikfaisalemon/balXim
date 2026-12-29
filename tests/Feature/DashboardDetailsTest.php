@@ -251,7 +251,7 @@ class DashboardDetailsTest extends TestCase
             ->assertSuccessful()
             ->assertSeeTextInOrder([
                 'Active Customers', 'New Users', 'SMS', 'User Status', 'New Users',
-                'Collection [Home]', 'Total Due', '220.75', '330.25', 'Open Tickets', 'SMS Sent',
+                'Collection [Home]', '220.75', '330.25', 'Total Due', 'Open Tickets', 'SMS Sent',
                 'Ticket Report', 'Disconnect Analysis (last 1 hour)', 'Revenue & Collection Report', 'Average SMS Sending Report',
             ])
             ->assertSee(route('filament.zone.resources.subscribers.index', ['matrixFilter' => 'recently_added']))

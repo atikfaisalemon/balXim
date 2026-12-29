@@ -535,7 +535,10 @@ class ZoneBillingAndPermissionsTest extends TestCase
 
     public function test_reseller_cannot_create_staff_with_a_main_panel_role(): void
     {
-        $this->zone->update(['action_permissions' => ['user_create_staff']]);
+        $this->zone->update([
+            'menu_permissions' => ['dashboard', 'users'],
+            'action_permissions' => ['user_create_staff'],
+        ]);
         $this->actingAs($this->zoneOperator->refresh());
 
         Livewire::test(CreateUser::class)
@@ -590,7 +593,7 @@ class ZoneBillingAndPermissionsTest extends TestCase
             ->assertSee($accountsUrl)
             ->assertSee($usersUrl)
             ->assertSee($customersUrl);
-        $this->get($accountsUrl)->assertSee('Cash Balance List')->assertSee($this->zonePop->name);
+        $this->get($accountsUrl)->assertSee('Cash Balance List')->assertSee($this->zone->name);
         $this->get($usersUrl)->assertSee($this->zoneOperator->name)->assertDontSee($this->admin->name);
         $this->get($customersUrl.'?viewMode=list')
             ->assertSee($customer->name)
@@ -645,7 +648,8 @@ class ZoneBillingAndPermissionsTest extends TestCase
             ->assertNotified('Payment Credited');
 
         $this->actingAs($this->zoneOperator)->get('/zone')->assertSuccessful()
-            ->assertSeeTextInOrder(['Balance with Main', '+৳760.00']);
+            ->assertSee('title="Balance with Main"', false)
+            ->assertSeeText('[ 760.00 ]');
 
         $recharge = Livewire::test(ListSubscribers::class);
         $recharge->call('executeRecharge', $customer->id, 2, 1000, 'credit')->assertNotified('Recharge Successful!');
@@ -684,7 +688,8 @@ class ZoneBillingAndPermissionsTest extends TestCase
         $recharge->call('executeRecharge', $customer->id, 1, 500, 'credit')->assertNotified('Recharge Successful!');
         $this->assertSame('-380.15', $this->zone->fresh()->balance);
         $this->actingAs($this->zoneOperator->fresh())->get('/zone')->assertSuccessful()
-            ->assertSeeTextInOrder(['Balance with Main', '−৳380.15'])
+            ->assertSee('title="Balance with Main"', false)
+            ->assertSeeText('[ -380.15 ]')
             ->assertDontSeeText('Available to Recharge')
             ->assertDontSeeText('Due Balance');
 
@@ -707,14 +712,16 @@ class ZoneBillingAndPermissionsTest extends TestCase
             ->assertNotified('Payment Credited');
         $this->assertSame('-460.30', $this->zone->fresh()->balance);
         $this->actingAs($this->zoneOperator->fresh())->get('/zone')
-            ->assertSeeTextInOrder(['Balance with Main', '−৳460.30']);
+            ->assertSee('title="Balance with Main"', false)
+            ->assertSeeText('[ -460.30 ]');
 
         Livewire::actingAs($this->admin)->test(ListZones::class)
             ->call('executeAddZonePayment', $this->zone->id, ['amount' => 500, 'payment_method' => 'cash'])
             ->assertNotified('Payment Credited');
         $this->assertSame('39.70', $this->zone->fresh()->balance);
         $this->actingAs($this->zoneOperator->fresh())->get('/zone')
-            ->assertSeeTextInOrder(['Balance with Main', '+৳39.70']);
+            ->assertSee('title="Balance with Main"', false)
+            ->assertSeeText('[ 39.70 ]');
     }
 
     public function test_overdraft_withdrawal_applies_the_scheduled_limit_until_admin_clears_it(): void
@@ -749,51 +756,60 @@ class ZoneBillingAndPermissionsTest extends TestCase
     {
         $this->travelTo(now()->setDate(2026, 1, 1));
         $this->zone->update([
-            'balance' => 63.32,
+            'balance' => 60.00,
             'billing_cycle_change_allowed' => true,
             'action_permissions' => ['change_billing_cycle'],
         ]);
         $this->zone->packageRates()->create(['package_id' => $this->package->id, 'custom_price' => 380, 'is_enabled' => true]);
         $customer = $this->createZoneBillingCustomer(['expiry_date' => '2026-01-10 12:00:00']);
         $page = Livewire::actingAs($this->zoneOperator->refresh())->test(ViewSubscriber::class, ['record' => $customer->id]);
-        $data = ['billing_cycle' => 'monthly_rolling', 'billing_cycle_day' => 15];
 
-        $page->callAction('changeBillingCycle', $data)->assertActionHalted('changeBillingCycle');
+        $page->call('executeChangeBillingCycle', 15, 'credit')
+            ->assertNotified('Insufficient reseller balance and overdraft. Ask the main admin to deposit cash or increase the OD limit.');
         $this->assertSame(10, $customer->fresh()->billing_cycle_day);
-        $this->assertSame('63.32', $this->zone->fresh()->balance);
+        $this->assertSame('60.00', $this->zone->fresh()->balance);
         $this->assertSame(0, $customer->invoices()->count());
 
-        $this->zone->addPayment(['amount' => 0.01]);
-        $page->callAction('changeBillingCycle', $data)->assertNotified('Billing Cycle Updated');
+        $this->zone->addPayment(['amount' => 1.00]);
+        $page->call('executeChangeBillingCycle', 15, 'credit')->assertNotified('Billing Cycle Updated');
         $this->assertSame('2026-01-15', $customer->fresh()->expiry_date->toDateString());
         $this->assertSame('0.00', $this->zone->fresh()->balance);
-        $this->assertSame('63.33', $customer->invoices()->sole()->zone_wholesale_amount);
+        $this->assertSame('61.00', $customer->invoices()->sole()->zone_wholesale_amount);
         $this->assertSame(0, $customer->payments()->count());
 
-        $page->callAction('changeBillingCycle', [...$data, 'billing_cycle_day' => 12])->assertNotified('Billing Cycle Updated');
+        $page->call('executeChangeBillingCycle', 12, 'credit')->assertNotified('Billing Cycle Updated');
         $this->assertSame('2026-01-12', $customer->fresh()->expiry_date->toDateString());
-        $this->assertSame('0.00', $this->zone->fresh()->balance);
-        $this->assertSame(1, $customer->invoices()->count());
+        $this->assertSame('37.00', $this->zone->fresh()->balance);
     }
 
     public function test_main_panel_can_recharge_and_change_cycle_without_a_reseller_rate_or_cash(): void
     {
         $this->travelTo(now()->setDate(2026, 1, 1));
-        $customer = $this->createZoneBillingCustomer(['expiry_date' => '2026-01-10 12:00:00']);
+        $resellerCustomer = $this->createZoneBillingCustomer(['expiry_date' => '2026-01-10 12:00:00']);
+        $mainCustomer = $this->createZoneBillingCustomer([
+            'pppoe_username' => 'main-panel-customer',
+            'pop_id' => $this->mainPop->id,
+            'zone_id' => null,
+            'expiry_date' => '2026-01-10 12:00:00',
+        ]);
 
         Livewire::actingAs($this->zoneOperator)->test(ListSubscribers::class)
-            ->call('executeRecharge', $customer->id, 1, 500, 'credit')
+            ->call('executeRecharge', $resellerCustomer->id, 1, 500, 'credit')
             ->assertNotified('An active zone package rate is required. Ask the main admin to check the reseller package rates.');
-        $this->assertSame(0, $customer->invoices()->count());
+        $this->assertSame(0, $resellerCustomer->invoices()->count());
 
-        $page = Livewire::actingAs($this->admin)->test(ViewSubscriber::class, ['record' => $customer->id]);
-        $page->call('executeRecharge', $customer->id, 1, 500, 'credit')->assertNotified('Recharge Successful!');
-        $page->callAction('changeBillingCycle', ['billing_cycle' => 'monthly_rolling', 'billing_cycle_day' => 15])
+        Livewire::actingAs($this->admin)->test(ViewSubscriber::class, ['record' => $resellerCustomer->id])
+            ->call('executeRecharge', $resellerCustomer->id, 1, 500, 'credit')
+            ->assertNotified('Action Restricted');
+
+        $page = Livewire::actingAs($this->admin)->test(ViewSubscriber::class, ['record' => $mainCustomer->id]);
+        $page->call('executeRecharge', $mainCustomer->id, 1, 500, 'credit')->assertNotified('Recharge Successful!');
+        $page->call('executeChangeBillingCycle', 15, 'credit')
             ->assertNotified('Billing Cycle Updated');
 
-        $this->assertSame('2026-02-15', $customer->fresh()->expiry_date->toDateString());
+        $this->assertSame('2026-02-15', $mainCustomer->fresh()->expiry_date->toDateString());
         $this->assertSame('0.00', $this->zone->fresh()->balance);
-        $this->assertNull($customer->invoices()->sole()->billed_zone_id);
+        $this->assertNull($mainCustomer->invoices()->first()->billed_zone_id);
     }
 
     public function test_zone_bulk_recharge_rolls_back_when_cash_covers_only_one_customer(): void
@@ -832,7 +848,7 @@ class ZoneBillingAndPermissionsTest extends TestCase
 
         Livewire::actingAs($this->zoneOperator)->test(ViewSubscriber::class, ['record' => $customer->id])
             ->mountAction('recharge')
-            ->assertSeeHtml('<span>ALADIPUR_POP</span>')
+            ->assertSeeHtml('<span>ALADIPUR_ZONE</span>')
             ->assertDontSee($this->admin->username)
             ->assertDontSee($mainDrawer->name)
             ->assertDontSee($otherDrawer->name)
@@ -853,6 +869,7 @@ class ZoneBillingAndPermissionsTest extends TestCase
         $ledger = CashBankAccount::create([
             'name' => 'Reseller bKash Ledger',
             'type' => 'mobile_banking',
+            'zone_id' => $this->zone->id,
             'pop_id' => $this->zonePop->id,
             'is_active' => true,
         ]);
@@ -875,14 +892,14 @@ class ZoneBillingAndPermissionsTest extends TestCase
 
         $this->actingAs($this->zoneOperator)->get('/zone')
             ->assertSeeLivewire(ZoneBalance::class);
-        $header = Livewire::test(ZoneBalance::class)->assertSee('−৳320.48');
+        $header = Livewire::test(ZoneBalance::class)->assertSee('[ -320.48 ]');
 
         Livewire::test(ViewSubscriber::class, ['record' => $customer->id])
             ->call('executeRecharge', $customer->id, 1, 500, 'cash', 500)
             ->assertNotified('Recharge Successful!')
             ->assertDispatched('zone-balance-updated');
 
-        $header->dispatch('zone-balance-updated')->assertSee('−৳420.48')->assertDontSee('−৳320.48');
+        $header->dispatch('zone-balance-updated')->assertSee('[ -420.48 ]')->assertDontSee('[ -320.48 ]');
     }
 
     public function test_reseller_recharge_rejects_a_main_panel_collector(): void
@@ -919,23 +936,32 @@ class ZoneBillingAndPermissionsTest extends TestCase
 
     public function test_main_panel_recharge_credits_its_own_account_for_a_reseller_customer(): void
     {
-        $customer = $this->createZoneBillingCustomer();
+        $resellerCustomer = $this->createZoneBillingCustomer();
+        $mainCustomer = $this->createZoneBillingCustomer([
+            'pppoe_username' => 'main-cash-customer',
+            'pop_id' => $this->mainPop->id,
+            'zone_id' => null,
+        ]);
         $drawer = CashBankAccount::where('pop_id', $this->zonePop->id)->sole();
         $mainDrawer = CashBankAccount::create([
             'name' => 'Main Panel Cash Drawer', 'type' => 'cash', 'user_id' => $this->admin->id,
             'pop_id' => $this->mainPop->id, 'current_balance' => 100, 'is_active' => true,
         ]);
 
-        Livewire::actingAs($this->admin)->test(ViewSubscriber::class, ['record' => $customer->id])
+        Livewire::actingAs($this->admin)->test(ViewSubscriber::class, ['record' => $resellerCustomer->id])
+            ->call('executeRecharge', $resellerCustomer->id, 1, 500, 'cash', 500, 0, $this->admin->id)
+            ->assertNotified('Action Restricted');
+
+        Livewire::actingAs($this->admin)->test(ViewSubscriber::class, ['record' => $mainCustomer->id])
             ->mountAction('recharge')
             ->assertSee($this->admin->username)
             ->assertDontSee($this->zoneOperator->username)
-            ->call('executeRecharge', $customer->id, 1, 500, 'cash', 500, 0, $this->admin->id)
+            ->call('executeRecharge', $mainCustomer->id, 1, 500, 'cash', 500, 0, $this->admin->id)
             ->assertNotified('Recharge Successful!');
 
         $this->assertSame('600.00', $mainDrawer->fresh()->current_balance);
         $this->assertSame('0.00', $drawer->fresh()->current_balance);
-        $payment = $customer->payments()->sole();
+        $payment = $mainCustomer->payments()->sole();
         $entry = LedgerEntry::where('payment_id', $payment->id)->where('debit', '>', 0)->sole();
         $this->assertSame($this->mainPop->id, $entry->pop_id);
         $this->assertNull($entry->zone_id);

@@ -188,6 +188,7 @@ class SubscriberProfileTest extends TestCase
             'record' => $this->subscriber->getKey(),
         ])
             ->assertSuccessful()
+            ->assertDontSee('View Subscriber')
             ->assertSee('Shakib Al Hasan')
             ->assertSee('01711778899')
             ->assertSee('shakib_75')
@@ -256,13 +257,11 @@ class SubscriberProfileTest extends TestCase
         Livewire::test(ViewSubscriber::class, [
             'record' => $this->subscriber->getKey(),
         ])
-            ->callAction('changeBillingCycle', [
-                'billing_cycle' => 'monthly_calendar',
-            ])
-            ->assertHasNoActionErrors();
+            ->call('executeChangeBillingCycle', 1)
+            ->assertHasNoErrors();
 
         $this->subscriber->refresh();
-        $this->assertEquals('monthly_calendar', $this->subscriber->billing_cycle);
+        $this->assertEquals(1, $this->subscriber->billing_cycle_day);
     }
 
     public function test_invoices_ledger_relation_manager_renders_on_profile(): void

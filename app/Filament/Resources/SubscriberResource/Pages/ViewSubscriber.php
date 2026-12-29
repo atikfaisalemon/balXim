@@ -31,6 +31,11 @@ class ViewSubscriber extends ViewRecord
 
     protected static string $view = 'filament.resources.subscriber-resource.pages.view-subscriber';
 
+    public function getHeading(): string
+    {
+        return '';
+    }
+
     protected function isMainPanelViewingResellerCustomer(): bool
     {
         $user = Auth::user();

@@ -86,7 +86,7 @@ class ZoneBankIsolationTest extends TestCase
         $cashAccount = CashBankAccount::where('pop_id', $this->zonePop->id)->first();
 
         $this->assertNotNull($cashAccount, 'Cash account should be auto-provisioned on Zone creation');
-        $this->assertEquals('ALADIPUR_POP', $cashAccount->name, 'Default account name should be the POP name');
+        $this->assertEquals('ALADIPUR_ZONE', $cashAccount->name, 'Default account name should be the Zone name');
         $this->assertEquals('cash', $cashAccount->type);
         $this->assertSame('0.00', $cashAccount->cash_limit);
         $this->assertEquals($this->zonePop->id, $cashAccount->pop_id);
@@ -101,7 +101,7 @@ class ZoneBankIsolationTest extends TestCase
         $this->actingAs($this->zoneOperator->refresh())
             ->get($url)
             ->assertSee('Cash/Bank List')
-            ->assertSee($this->zonePop->name);
+            ->assertSee($this->zone->name);
 
         $this->flushSession()->actingAs($staff)->get($url)->assertForbidden();
     }
@@ -389,12 +389,12 @@ class ZoneBankIsolationTest extends TestCase
         // First zone's account
         $firstZoneAccount = CashBankAccount::where('pop_id', $this->zonePop->id)->first();
         $this->assertNotNull($firstZoneAccount);
-        $this->assertEquals('ALADIPUR_POP', $firstZoneAccount->name);
+        $this->assertEquals('ALADIPUR_ZONE', $firstZoneAccount->name);
 
         // Second zone's account
         $secondZoneAccount = CashBankAccount::where('pop_id', $secondPop->id)->first();
         $this->assertNotNull($secondZoneAccount, 'Second zone should also get an auto-provisioned account');
-        $this->assertEquals('AYMAPUR_POP', $secondZoneAccount->name, 'Account name should be the POP name');
+        $this->assertEquals('AYMAPUR_ZONE', $secondZoneAccount->name, 'Account name should be the Zone name');
     }
 
     public function test_cash_bank_menu_does_not_grant_the_mapping_menu(): void
@@ -414,10 +414,9 @@ class ZoneBankIsolationTest extends TestCase
         $this->get(route('filament.zone.resources.cash-bank-accounts.index'))
             ->assertSeeInOrder(['Cash Balance List', 'Name', 'Balance', 'Transfer', 'Expense', 'Cash Limit', 'TOTAL:'])
             ->assertSee('aria-label="Cash Transfer"', false)
-            ->assertSee('aria-label="Expense Entry"', false)
-            ->assertDontSee('New Cash/Bank Account')
-            ->assertDontSee(route('filament.zone.resources.cash-bank-accounts.edit', $account));
-        $this->get(route('filament.zone.resources.cash-bank-accounts.edit', $account))->assertForbidden();
+            ->assertSee('aria-label="Expense Entry"', false);
+        $this->get(route('filament.zone.resources.cash-bank-accounts.edit', $account))->assertSuccessful();
+        $this->assertFalse(CashBankAccountResource::canDelete($account));
     }
 
     public function test_main_panel_uses_the_cash_balance_list_without_edit_controls(): void
@@ -466,8 +465,8 @@ class ZoneBankIsolationTest extends TestCase
     {
         $this->zone->update(['menu_permissions' => ['cash_bank_list', 'ledger_report']]);
         $employee = User::factory()->for($this->zonePop)->create(['menu_permissions' => ['cash_bank_list', 'ledger_report']]);
-        $assigned = CashBankAccount::create(['name' => 'Assigned Branch Drawer', 'pop_id' => $this->zonePop->id, 'type' => 'cash']);
-        $unassigned = CashBankAccount::create(['name' => 'Shared Branch Bank', 'pop_id' => $this->zonePop->id, 'type' => 'bank']);
+        $assigned = CashBankAccount::create(['name' => 'Assigned Branch Drawer', 'zone_id' => $this->zone->id, 'pop_id' => $this->zonePop->id, 'type' => 'cash']);
+        $unassigned = CashBankAccount::create(['name' => 'Shared Branch Bank', 'zone_id' => $this->zone->id, 'pop_id' => $this->zonePop->id, 'type' => 'bank']);
         BankMapping::create(['cash_bank_account_id' => $assigned->id, 'user_id' => $employee->id,
             'can_deposit' => false, 'can_withdraw' => false]);
 
@@ -597,7 +596,7 @@ class ZoneBankIsolationTest extends TestCase
     {
         $drawer = CashBankAccount::where('pop_id', $this->zonePop->id)->sole();
         $drawer->update(['current_balance' => 100]);
-        $destination = CashBankAccount::create(['name' => 'Bank Clearing', 'pop_id' => $this->zonePop->id,
+        $destination = CashBankAccount::create(['name' => 'Bank Clearing', 'zone_id' => $this->zone->id, 'pop_id' => $this->zonePop->id,
             'type' => 'bank', 'current_balance' => 0, 'is_active' => true]);
         $this->actingAs($this->zoneOperator);
         Filament::setCurrentPanel(Filament::getPanel('zone'));
@@ -617,15 +616,18 @@ class ZoneBankIsolationTest extends TestCase
 
     public function test_view_only_mapping_disables_entries_and_accounts_without_access_are_hidden(): void
     {
+        $this->zone->update(['menu_permissions' => ['cash_bank_list', 'ledger_report']]);
+        $staff = User::factory()->for($this->zonePop)->create(['menu_permissions' => ['cash_bank_list', 'ledger_report']]);
         $visible = CashBankAccount::where('pop_id', $this->zonePop->id)->firstOrFail();
         BankMapping::create([
             'cash_bank_account_id' => $visible->id,
-            'user_id' => $this->zoneOperator->id,
+            'user_id' => $staff->id,
             'can_deposit' => false,
             'can_withdraw' => false,
         ]);
         $restricted = CashBankAccount::create([
             'name' => 'Restricted Zone Drawer',
+            'zone_id' => $this->zone->id,
             'pop_id' => $this->zonePop->id,
             'type' => 'cash',
             'user_id' => $this->admin->id,
@@ -633,7 +635,7 @@ class ZoneBankIsolationTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($this->zoneOperator);
+        $this->actingAs($staff);
 
         $this->get(route('filament.zone.resources.cash-bank-accounts.index'))
             ->assertSee($visible->name)

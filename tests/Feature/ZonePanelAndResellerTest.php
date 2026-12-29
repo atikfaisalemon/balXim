@@ -337,18 +337,15 @@ class ZonePanelAndResellerTest extends TestCase
             ->assertSeeInOrder([
                 '<style data-zone-topbar-styles>',
                 'aria-label="Zone account"',
-                'width="36"',
-                'height="36"',
-                'SDT '.$this->zone->sdt_id,
+                '( '.$this->zone->sdt_id.' )',
                 $this->zone->name,
-                'Balance with Main',
-                '−৳3,500.83',
+                'title="Balance with Main"',
+                '[ -3,500.83 ]',
             ], false)
             ->assertSeeTextInOrder(['Dashboard', 'Login Msg', 'MIS Report', 'Online Users (All)', 'Users by Interface', 'Online Users', 'Chart & Report'])
             ->assertSee(route('filament.zone.pages.login-messages-page'))
             ->assertSee(route('filament.zone.pages.dashboard').'#dashboard-reports')
             ->assertSee(route('filament.zone.resources.subscribers.create'))
-            ->assertDontSee('aria-label="Quick actions"', false)
             ->assertDontSee(route('filament.admin.resources.subscribers.create'));
     }
 

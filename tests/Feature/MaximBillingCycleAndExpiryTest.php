@@ -145,6 +145,8 @@ class MaximBillingCycleAndExpiryTest extends TestCase
 
     public function test_change_billing_cycle_action_updates_billing_cycle_and_aligns_expiry_date(): void
     {
+        $this->travelTo(Carbon::parse('2026-10-01 00:00:00'));
+
         $subscriber = Subscriber::create([
             'customer_id' => '1107',
             'name' => 'Arifa',
@@ -168,11 +170,8 @@ class MaximBillingCycleAndExpiryTest extends TestCase
         Livewire::test(ViewSubscriber::class, [
             'record' => $subscriber->getKey(),
         ])
-            ->callAction('changeBillingCycle', [
-                'billing_cycle' => 'monthly_rolling',
-                'billing_cycle_day' => 1,
-            ])
-            ->assertHasNoActionErrors();
+            ->call('executeChangeBillingCycle', 1)
+            ->assertHasNoErrors();
 
         $subscriber->refresh();
 
